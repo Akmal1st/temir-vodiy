@@ -404,7 +404,7 @@ func tuman_ruda() -> void:
 	view.free()
 	S.close()
 
-## Ruda o'zidan o'zi paydo bo'lmaydi: burg'i bo'lak otadi, uyum keyin o'sadi; yig'uvchi qazish va to'kishda jonli
+## Ruda o'zidan o'zi paydo bo'lmaydi: burg'i uni yer ostidan suradi, uyum keyin o'sadi; yig'uvchi qazish va to'kishda jonli
 func ruda_qazish() -> void:
 	var S := Sim.new(5, 48)
 	S.show_all = true
@@ -417,12 +417,12 @@ func ruda_qazish() -> void:
 	S.ore[i] = 0
 	v._ore_ov = Rect2(p - Vector2(300, 300), Vector2(600, 600))
 	var none := v._ore_change(i, [], p)
-	ok(v._lumps.is_empty() and v._ore_anim.is_empty() and none[2] == 0, "birinchi ko'rinishda jonlantirildi")
+	ok(v._pushes.is_empty() and v._ore_anim.is_empty() and none[2] == 0, "birinchi ko'rinishda jonlantirildi")
 	S.ore[i] = 100
 	var o := v._ore_change(i, none, p)
-	ok(v._lumps.size() == 5 and v._ore_anim.has(i), "burg'i ruda otmadi")
+	ok(v._pushes.size() == 1 and v._ore_anim.has(i), "burg'i rudani surmadi")
 	v._ore_blend(i, o)
-	ok(v._ore.is_empty(), "ruda bo'laklar tushmasdan paydo bo'ldi")
+	ok(v._ore.is_empty(), "ruda turtki yetmasdan paydo bo'ldi")
 	v.clk += WorldView.ORE_FLY + 0.1
 	v._ore_blend(i, o)
 	ok(v._ore.size() == 1 and v._ore[0][4] > 0 and v._ore[0][4] < 1, "ruda asta o'smadi")
@@ -430,10 +430,10 @@ func ruda_qazish() -> void:
 	v._ore.clear()
 	v._ore_blend(i, o)
 	ok(v._ore.size() == 1 and v._ore[0].size() == 4 and v._ore_anim.is_empty(), "o'sish tugamadi")
-	v._lumps.clear()
+	v._pushes.clear()
 	S.ore[i] = 0
 	var gone := v._ore_change(i, o, p)
-	ok(v._lumps.is_empty() and v._ore_anim.has(i) and gone[2] == 0, "qazilgan ruda asta yo'qolmadi")
+	ok(v._pushes.is_empty() and v._ore_anim.has(i) and gone[2] == 0, "qazilgan ruda asta yo'qolmadi")
 	S.ore[i] = 100
 	v._ore_ov = Rect2()
 	v._ore_anim.clear()
@@ -442,6 +442,22 @@ func ruda_qazish() -> void:
 	var h := S.create_unit(0, "harvester", (w % S.W) * 32.0 + 80, (w / S.W) * 32.0 + 16)
 	h.hs = "mine"
 	ok(WorldView._digs(h), "qazish ko'rinmaydi")
+	# kuzov: orqasi zavodga qaragach ko'tariladi, hamma bosqich va yo'nalishda rasmi bor
+	var ref := S.create_building(0, "refinery", 20, 20)
+	h.x = ref.x; h.y = ref.y + 80
+	h.hs = "unload"
+	h.cargo = 700
+	ok(is_equal_approx(WorldView._away(h, ref), PI / 2), "zavodga orqasi bilan turmadi")
+	ok(WorldView._tip(0, h, 1.0, 0.1) == 0 and WorldView._tip(0, h, 0, 0.1) > 0, "kuzov burilmasdan ko'tarildi")
+	h.cargo = 0
+	ok(WorldView._tip(1, h, 0, 0.1) < 1, "bo'sh kuzov tushmadi")
+	for who in 2:   # Shimol va Legion
+		h.owner = who
+		for q in 32: for lift in 5: for c in 5:
+			h.cargo = c * 175.0
+			var key := Sprites.unit_key(h, 0.0, 0.0, q * TAU / 32, lift)
+			ok(Sprites.has(key), "kuzov rasmi yo'q: " + key)
+	h.hs = "mine"
 	h.order = "move"
 	ok(not WorldView._digs(h), "yurayotgan yig'uvchi qazib ko'rindi")
 	v.free()

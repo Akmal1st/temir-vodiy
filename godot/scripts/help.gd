@@ -15,7 +15,7 @@ const PAGES: Array[Array] = [
 	["Boşqaruv", "mouse", [
 		["mouse", "Siçqonça", KEYS, "mouse"],
 		["amove", "Buyruqlar", KEYS, [["A", "hujumkor yuriş"], ["S", "töxtaş"], ["X", "joyida turiş"], ["C", "öt oçmaslik"], ["Z", "patrul"], ["F", "qat'iy saf"], ["D", "ştabni joylaştiriş"], ["B", "maşinaga çiqiş, tuşiş"], ["Shift", "buyruqni navbatga qöşiş"], ["Ctrl", "hujumkor bosiş"]]],
-		["infantry", "Tanlaş va guruhlar", KEYS, [["Ctrl+1..9", "guruh saqlaş"], ["Shift+1..9", "guruhga qöşiş"], ["1..9", "guruhni tanlaş"], ["Ctrl+A", "butun qöşin"], ["N", "bekor yiğuvçi"], ["Probel", "tanlanganga ötiş"]]],
+		["infantry", "Tanlaş va guruhlar", KEYS, [["Ctrl+1..9", "guruh saqlaş"], ["Shift+1..9", "guruhga qöşiş"], ["1..9", "guruhni tanlaş"], ["Tab", "şu turdagi hammasi"], ["Ctrl+A", "butun qöşin"], ["N", "bekor yiğuvçi"], ["Probel", "tanlanganga ötiş"]]],
 		["building", "Baza", KEYS, [["Q W E R T", "quriş bölimlari"], ["G", "ta'mirlaş rejimi"], ["Y", "sotiş rejimi"], ["Delete ×2", "tanlangan binoni sotiş"]]],
 		["radar", "Köriniş", KEYS, [["H", "bazaga ötiş"], ["V", "oxirgi voqea joyi"], ["M", "katta radar"], ["F3", "FPS hisoblagiçi"], ["F4", "HP çiziği hammada"], ["F11", "butun ekran"], ["P", "pauza"], ["+ -", "öyin tezligi"], ["Esc", "bekor qiliş, menyu"]]]]],
 	["Quriş", "building", [

@@ -12,11 +12,12 @@ const TESTS := {
 	ulkan = CHUQUR,
 	koloniya = CHUQUR,
 	match = OLCHOV,
+	turnir = OLCHOV,
 	matrix = OLCHOV,
 	duels = ESKI,
 }
 
-# match, matrix, koloniya va duels parametr oladi: match=3:x-wall, koloniya=arctic
+# match, turnir, matrix, koloniya va duels parametr oladi: match=3:x-wall, koloniya=arctic
 const COLONIES: Array[String] = ["arctic", "sky", "port", "oasis", "fort", "caravan", "aurora", "geyser", "quake", "scorpion"]
 
 ## 2x2: ittifoqchi ko'rinadi, unga otilmaydi; mag'lubiyat va g'alaba
@@ -331,6 +332,28 @@ func _match(n: int, both_old := false, eco := false, off := []) -> void:
 		var st := [S.players[side].stats, S.players[1 - side].stats]
 		print("match %d tomon %d: natija %.1f, %d s, mulk %d/%d, yig'gan %d/%d, yo'qotgan %d/%d, to'lqin %d/%d, chekinish %d, ov %d, qanot %d, yaxshilash %d, eng yomon qadam %d ms, ustunlik %+.2f" % [n, side, r, S.time, worth[side], worth[1 - side],
 			st[0].harvested, st[1].harvested, st[0].units_lost, st[1].units_lost, (S.rival if side == 0 else S.ai).waves, (S.ai if side == 0 else S.rival).waves, (S.rival if side == 0 else S.ai).fallbacks, (S.rival if side == 0 else S.ai).raids, (S.rival if side == 0 else S.ai).flanks, S.players[side].upgrades.size(), worst / 1000, lead])
+		S.close()
+
+## Koloniyalar turniri: turnir=N — N % 25 — juftlik (Shimol x Legion), N / 25 — davra (xarita urug'i). 2 o'yin, tomonlar almashadi.
+## Natijasini tools/godot-turnir.py yig'adi
+func turnir(p: String) -> void:
+	var n := int(p)
+	var pair: Array[String] = [DB.colonies_of(0)[n % 5], DB.colonies_of(1)[n / 5 % 5]]
+	for side in 2:   # Shimol koloniyasi egallagan tomon
+		var seed_ := 500 + n * 37
+		seed(seed_ + side)
+		var S := Sim.new(seed_, 74, side, "normal", pair[side], pair[1 - side])
+		S.rival = AI.new(S, 0)
+		var used := [0, 0]
+		while S.over == "" and S.time < 60 * 15:
+			S.step(0.1)
+			S.events.clear()
+			S.sounds.clear()
+		for i in 2: used[i] = (S.rival if i == side else S.ai).used.get("support", 0)
+		var worth: Array[float] = [1, 1]
+		for e in S.entities: if e.owner < 2 and not e.dead and not e.def.has("point"): worth[e.owner] += e.def.cost * e.hp / e.max_hp
+		print("turnir %d %s %s tomon %d natija %s vaqt %d ustunlik %+.2f yordam %d %d" % [n, pair[0], pair[1], side,
+			"-" if S.over == "" else "1" if (S.over == "win") == (side == 0) else "0", S.time, clampf(log(worth[side] / worth[1 - side]) / log(2), -3, 3), used[0], used[1]])
 		S.close()
 
 func matrix(p: String) -> void:

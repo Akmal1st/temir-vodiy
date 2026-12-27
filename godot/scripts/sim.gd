@@ -785,7 +785,7 @@ func base_speed(e: Ent) -> float:
 func speed_mult(u: Ent) -> float:
 	if u.frozen_t > time: return 0.0
 	var k := 1.0 - u.slow_k if u.slow_t > time else 1.0
-	if players[u.owner].rush_t > time and Support.rushes(u): k *= Support.info(players[u.owner]).get("k", 1.0)
+	if Support.active(self, players[u.owner], "rush") and Support.rushes(u): k *= Support.info(players[u.owner]).k
 	return k * 0.75 if u.mode == Pathfinder.LAND and ramp[tile_of(u.x, u.y)] else k
 
 func _arrive(u: Ent) -> bool:

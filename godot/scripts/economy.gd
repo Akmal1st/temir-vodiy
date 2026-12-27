@@ -17,6 +17,10 @@ static func cost_of(kind: String) -> int:
 static func price(p: Player, kind: String) -> int:
 	return roundi(cost_of(kind) * float(p.perks.get("cost", {}).get(kind, 1.0)))
 
+## Navbatdagi narx: To'liq quvvat paytida arzonroq
+static func due(S: Sim, p: Player, kind: String) -> float:
+	return price(p, kind) * (float(Support.info(p).price) if Support.active(S, p, "surge") else 1.0)
+
 static func count_and_power(S: Sim) -> void:
 	for p in S.players:
 		p.counts = {}
@@ -34,9 +38,10 @@ static func count_and_power(S: Sim) -> void:
 		var pw: float = e.def.power
 		# Qurilayotgan bino energiya bermaydi, lekin iste'moli darhol hisobga olinadi
 		if pw > 0:
-			if e.built >= 1: prod[e.owner] += pw * (0.5 + 0.5 * e.hp / e.max_hp)
+			if e.built >= 1: prod[e.owner] += pw * (p.perks.get("power", 1.0) if e.kind == "power" else 1.0) * (0.5 + 0.5 * e.hp / e.max_hp)
 		else: p.power_used -= int(pw)
 	for p in S.players:
+		if Support.active(S, p, "surge"): p.power_used += int(Support.info(p).need)   # To'liq quvvat ortiqcha energiyani yeydi
 		p.power = roundi(prod[p.owner])
 		p.low_power = p.power_used > prod[p.owner]
 
@@ -74,7 +79,7 @@ static func plane_room(S: Sim, owner: int, producing := false) -> int:
 static func build_time(S: Sim, owner: int, kind: String) -> float:
 	var p := S.players[owner]
 	var n: int = p.counts.get(DB.c.PRODUCER[cat_of(kind)], 1)
-	var t := price(p, kind) / 75.0 / (1 + 0.4 * (n - 1)) / p.build_mult
+	var t := price(p, kind) / 75.0 / (1 + 0.4 * (n - 1)) / p.build_mult / (2.0 if Support.active(S, p, "surge") else 1.0)
 	return maxf(1.5, t * 2 if p.low_power else t)
 
 static func enqueue(S: Sim, owner: int, kind: String, count := 1) -> bool:
@@ -139,7 +144,7 @@ static func production(S: Sim, owner: int, dt: float) -> void:
 				q.progress = 0
 			q.list.push_front(q.list.pop_at(i))
 		var kind := q.list[0]
-		var cost := float(price(p, kind))
+		var cost := due(S, p, kind)
 		if q.progress >= cost - 0.01:
 			if is_struct(cat):
 				q.progress = cost
@@ -569,7 +574,7 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 				u.bonus -= extra
 				u.cargo -= amt
 				var p := S.players[u.owner]
-				var gain: float = (amt + extra) * p.income_mult * r.def.get("dock", 1.0) * p.up("mining")
+				var gain: float = (amt + extra) * p.income_mult * float(p.perks.get("ore", 1.0)) * r.def.get("dock", 1.0) * p.up("mining")
 				p.credits += gain
 				p.stats.harvested += gain
 				if u.owner == 0: S.sound("unload", u.x, u.y)

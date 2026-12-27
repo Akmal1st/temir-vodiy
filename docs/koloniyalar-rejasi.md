@@ -1,6 +1,6 @@
 # Koloniyalarni qayta tuziş rejasi
 
-Holati: **1-bosqiç öyinda, qolgani reja.** Har koloniya bitta öynaş uslubi bölsin: öyinçi koloniya nomidan qanday öynaşini bilsin.
+Holati: **10 ta koloniyaning hammasi öyinda.** Har koloniya bitta öynaş uslubi bölsin: öyinçi koloniya nomidan qanday öynaşini bilsin.
 
 ## Hozirgi muammo
 
@@ -39,11 +39,11 @@ Har koloniya olti savolga javob beradi, uçala imkoniyat şu javoblardan kelib �
 
 | Koloniya | Tabiati va uslubi | Boşlanğiç → Obyekt → Yordam | Kuçsiz tomoni |
 |---|---|---|---|
-| **Muzli Şimol** | Sovuq. "Töxtat, keyin ur" | minora öqi nişonni sekinlaştiradi → Kriyo tank sekinlaşgan nişonni tezroq muzlatadi (3 örniga 2 s) → **Ayoz:** 3 katakdagi hamma 4 s muzlaydi | yaqin masofa: uzoqdan otadiganlar (gaubitsa, raketa) |
+| **Muzli Şimol** | Sovuq. "Töxtat, keyin ur" | minora öqi nişonni sekinlaştiradi → Kriyo tank sekinlaşgan nişonni tezroq muzlatadi (3 örniga 2 s) → **Ayoz:** 3 katakdagi duşmanlar 3 s muzlaydi | yaqin masofa: uzoqdan otadiganlar (gaubitsa, raketa) |
 | **Osmon porti** | Baland, oçiq osmon. "Yerdan emas, havodan" | Aerodrom 30%, dronlar 20% arzon → Dron tödasi yölni oçadi → **Desant:** oçilgan joyga 4 ta Android tuşadi | zenit minoralari |
-| **Port bandargohi** | Dengiz va savdo. "Suv orqali boyi" | ruda 10% köp pul beradi → Dengiz qal'asi qirğoq va savdoni qöriqlaydi → **Yuk:** qal'a yoniga kemada tekin Yengil tank keladi | qal'a qimirlamaydi; hujum quruqlikdan kelsa, himoya öz kuçiga qoladi |
+| **Port bandargohi** | Dengiz va savdo. "Suv orqali boyi" | ruda 5% köp pul beradi → Dengiz qal'asi qirğoq va savdoni qöriqlaydi → **Yuk:** qal'a yoniga kemada tekin Yengil tank keladi | qal'a qimirlamaydi; hujum quruqlikdan kelsa, himoya öz kuçiga qoladi |
 | **Qutb yoğdusi** | Magnit maydoni. "Yöqotmay yutiş" | binolar 15% mustahkam → Gumbaz maşinasi qöşinni yopadi → **Quvvat pardasi:** gumbaz 8 s ikki baravar kuçayadi | hujumi oddiy, sekin; gumbazning özi himoyasiz |
-| **Geyzerlar vodiysi** | Yer issiği. "Energiyani kuçga aylantir" | stansiya 25% köp energiya → Geotermal stansiya katta ortiqça beradi → **Töliq quvvat:** ortiqça energiya sarflanib, navbatlar 25 s 2 baravar tez | jangçi obyekti yöq; stansiya buzilsa, hammasi töxtaydi |
+| **Geyzerlar vodiysi** | Yer issiği. "Energiyani kuçga aylantir" | stansiya 25% köp energiya, Geotermal stansiya 25% arzon → u katta ortiqça beradi → **Töliq quvvat:** ortiqça energiya sarflanib, navbatlar 25 s 2 baravar tez va 25% arzon | jangçi obyekti yöq; stansiya buzilsa, hammasi töxtaydi |
 
 ### Qizil Qum Legioni
 
@@ -75,7 +75,7 @@ Kuçsiz tomon faqat sözda qolmasin: har koloniya öz uslubiga zid narsani qura 
 | Osmon porti | Oğir tank yöq | kuçi havoda |
 | Port bandargohi | yer texnikasi 10% qimmat | puli dengizdan, zavodi kiçik |
 | Qutb yoğdusi | reaktiv samolyot yöq | himoya uslubi, zarba berolmaydi |
-| Geyzerlar vodiysi | minoralar 20% qimmat | erta hujumga zaif bölsin |
+| Geyzerlar vodiysi | minoralar 10% qimmat | erta hujumga zaif bölsin |
 | Vohalar | texnika 15% qimmat | kuçi robotlarda |
 | Toğli qal'a | yer texnikasi 10% sekin | hujumga sekin çiqadi |
 | Çöl karvoni | Oğir tank yöq, minoralar 25% qimmat | köçmançi: tez, lekin bazasi zaif |
@@ -84,7 +84,7 @@ Kuçsiz tomon faqat sözda qolmasin: har koloniya öz uslubiga zid narsani qura 
 
 ### Yordam jangda toplanadi (yangi)
 
-Yordam faqat vaqtdan emas, jangdan ham tez toladi: duşman obyektini yöq qilganda uning narxiga qarab şkala oldinga siljiydi. Kutib ötirgan öyinçi 200 s, jang qilayotgani 100 s atrofida oladi. Öyinçi qaysi yordamni tanlaşni öylamaydi: koloniyada u bitta.
+Yordam faqat vaqtdan emas, jangdan ham tez toladi: duşman obyektini yöq qilganda uning narxiga qarab şkala oldinga siljiydi. Kutib ötirgan öyinçi 200–240 s, jang qilayotgani 100–120 s atrofida oladi. Öyinçi qaysi yordamni tanlaşni öylamaydi: koloniyada u bitta.
 
 ### Kim kimga qarşi
 
@@ -103,14 +103,14 @@ Bu mantiqiy taxmin, raqamlar bilan tasdiqlanmagan. Har juftlik turnirda tekşiri
 ### Xaritaga mosligi
 
 - **Port bandargohi** suvsiz xaritada mantiqsiz. Qal'ani qumga quriş örniga, bunday xaritada koloniya tanlovda öçiq turadi (sababi yozilib).
-- **Çayon darasi** ormoni kam xaritada kuçsizroq. Çölda ormon örnida qoya yoni ham pana hisoblanadi.
+- **Çayon darasi** ormoni kam xaritada kuçsizroq. Çölda palmazor yonida yaşirinadi.
 
 ## Bajariş tartibi
 
 1. **Erta oçiliş (bajarildi):** 10 ta obyekt Aerodromni talab qiladi. Raqib ham şundan foydalanadi (kampaniyadagi raqib eski tartibda).
 2. **Birinçi törtlik (bajarildi):** Muzli Şimol, Osmon porti, Toğli qal'a, Çöl karvoni. Afzalligi, voz keçişi va yordami öyinda, raqib ham işlatadi. Raqamlari `balance.json` dagi `PERKS` da.
-3. **İkkinçi törtlik:** Zilzila darasi, Vohalar, Çayon darasi, Qutb yoğdusi.
-4. **Port va Geyzerlar:** suvsiz xaritada Port tanlovda öçiq turadi.
+3. **İkkinçi törtlik (bajarildi):** Zilzila darasi, Vohalar, Çayon darasi, Qutb yoğdusi.
+4. **Port va Geyzerlar (bajarildi):** Port faqat çölda yopiq: ölçovda qolgan xaritalarda bazasi yonida doim suv bor.
 5. **Muvozanat:** 25 juftlik turniri; har koloniyaning natijasi örtaçadan uzoqlaşmasin.
 
 ## Xavflar

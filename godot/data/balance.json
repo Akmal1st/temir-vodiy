@@ -78,9 +78,9 @@
  ],
  "NEW_BUILDINGS": ["geotherm"],
  "PERKS": {
-  "arctic": {"chill": 0.2, "melt": 1, "ban": ["arty"],
+  "arctic": {"chill": 0.1, "melt": 1, "ban": ["arty"],
    "plus": "Mudofaa öqi sekinlaştiradi, sekinlaşganni Kriyo tank tezroq muzlatadi", "minus": "Artilleriya yöq",
-   "support": {"id": "frost", "from": "cryo", "name": "Ayoz", "desc": "3 katakdagi duşmanlar 4 soniya muzlab qoladi", "color": "a6e4ff", "full": 200, "aim": true, "radius": 3, "dur": 4}},
+   "support": {"id": "frost", "from": "cryo", "name": "Ayoz", "desc": "3 katakdagi duşmanlar 3 soniya muzlab qoladi", "color": "a6e4ff", "full": 240, "aim": true, "radius": 3, "dur": 3}},
   "sky": {"cost": {"airfield": 0.7, "drone": 0.8}, "ban": ["htank"],
    "plus": "Aerodrom 30%, Dron tödasi 20% arzon", "minus": "Oğir tank yöq",
    "support": {"id": "drop", "from": "drone", "name": "Desant", "desc": "Körinib turgan joyga 4 ta Android tuşadi", "color": "b9cf4c", "full": 200, "aim": true}},
@@ -89,6 +89,24 @@
    "support": {"id": "barrage", "from": "howitzer", "name": "Töp zarbasi", "desc": "4 tagaça Gaubitsa bunkeri 2 tadan snaryad otadi", "color": "ff8a5a", "full": 200, "aim": true, "dmg": 130}},
   "caravan": {"speed": 1.05, "cost": {"turret": 1.25, "cannon": 1.25, "vortex": 1.25, "flak": 1.25}, "ban": ["htank"],
    "plus": "Jangovar texnika 5% tez", "minus": "Oğir tank yöq, minoralar 25% qimmat",
-   "support": {"id": "rush", "from": "rtruck", "name": "Şiddat", "desc": "Hamma jangovar texnika 12 soniya 30% tezroq yuradi", "color": "f0cd45", "full": 200, "aim": false, "dur": 12, "k": 1.3}}
+   "support": {"id": "rush", "from": "rtruck", "name": "Şiddat", "desc": "Hamma jangovar texnika 12 soniya 30% tezroq yuradi", "color": "f0cd45", "full": 200, "aim": false, "dur": 12, "k": 1.3}},
+  "quake": {"raze": 1.1, "cost": {"heli": 1.25, "bomber": 1.25},
+   "plus": "Binolarga 10% köp zarar", "minus": "Havo birliklari 25% qimmat",
+   "support": {"id": "tremor", "from": "seismic", "name": "Yer silkinişi", "desc": "4 katakdagi duşman binolari 300 HP yöqotadi", "color": "e0a060", "full": 200, "aim": true, "radius": 4, "dmg": 300}},
+  "oasis": {"cost": {"rifle": 0.9, "engineer": 0.9, "rocket": 0.9, "grenad": 0.9, "guard": 0.9, "medic": 0.9, "scout": 1.15, "ltank": 1.15, "htank": 1.15, "arty": 1.15, "flame": 1.15},
+   "plus": "Robotlar 10% arzon", "minus": "Jangovar texnika 15% qimmat",
+   "support": {"id": "heal", "from": "medic", "name": "Şifo", "desc": "Kvadrokopterlar atrofidagi (6 katak) robotlar 40% HP oladi", "color": "6eff80", "full": 200, "aim": false, "radius": 6, "k": 0.4}},
+  "scorpion": {"ambush": 1, "ban": ["arty"],
+   "plus": "Ormonda qimirlamay turgan robotlar körinmaydi", "minus": "Artilleriya yöq",
+   "support": {"id": "tunnel", "from": "scorpion", "name": "Yer osti yöli", "desc": "Bazadagi 5 tagaça robot Çayon-robot yonidan çiqadi", "color": "a8e05a", "full": 200, "aim": true, "radius": 3}},
+  "aurora": {"tough": 0.85, "ban": ["jet"],
+   "plus": "Binolar 15% kam zarar oladi", "minus": "Reaktiv samolyot yöq",
+   "support": {"id": "veil", "from": "aegis", "name": "Quvvat pardasi", "desc": "Gumbazlar 8 soniya ikki baravar kuçli himoya qiladi", "color": "7fd6ff", "full": 200, "aim": false, "dur": 8, "mult": 0.4}},
+  "port": {"ore": 1.05, "cost": {"scout": 1.1, "ltank": 1.1, "htank": 1.1, "arty": 1.1, "laser": 1.1},
+   "plus": "Ruda 5% köp pul beradi", "minus": "Jangovar texnika 10% qimmat",
+   "support": {"id": "cargo", "from": "seafort", "name": "Yuk kemasi", "desc": "Dengiz qal'asi yoniga tekin Yengil tank keladi", "color": "4d8fe0", "full": 240, "aim": false}},
+  "geyser": {"power": 1.25, "cost": {"geotherm": 0.75, "turret": 1.1, "cannon": 1.1, "railgun": 1.1, "ironshield": 1.1},
+   "plus": "Elektr stansiyasi 25% köp energiya beradi, Geotermal stansiya 25% arzon", "minus": "Minoralar 10% qimmat",
+   "support": {"id": "surge", "from": "geotherm", "name": "Töliq quvvat", "desc": "100 ortiqça energiya sarflanib, 25 soniya hamma narsa 2 baravar tez va 25% arzon quriladi", "color": "ffb347", "full": 200, "aim": false, "dur": 25, "need": 100, "price": 0.75}}
  }
 }

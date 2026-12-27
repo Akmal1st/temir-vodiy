@@ -451,5 +451,25 @@ module.exports = (TB) => {
     for (let y = 0; y < m.sy; y++) for (let x = 0; x < m.sx; x++) { const d = at(x, y); for (let z = 0; z < m.sz; z++) { const v = m.get(x, y, z); if (v && !(sea && z + d < D)) n.v[n.idx(x, y, z + d)] = v; } }
     n.k = m.k; n.ant = (m.ant || []).map(([x, y, z, h]) => [x, y, z + x * p + y * b + D * m.k, h]); return [n, D * m.k];
   };
-  return { get, crews, rotor, drive, LEAN, JETS, WAKE, lean, kits: { kit, dune, crew, DEF, DRIVE, roll } };
+  // Yig'uvchi kuzovi samosvaldek ko'tariladi: [oshiq-moshiq x va z, kuzovning old cheti, bort ichki yarim eni]. Bosqichi 1..4, 4-da ruda orqadan sirpanib tushadi
+  const TIP = { harvester: [-15, 6.5, 5, 8], harvester_l: [-15.4, 6.5, 3.4, 7.4] }, TIPS = 4, tips = new Map();
+  const tip = (kind, level, c) => {
+    const key = `${kind}|${level}|${c}`; if (tips.has(key)) return tips.get(key);
+    const m = get(kind, 0, c).hull, k = m.k, [hx, hz, front, w] = TIP[kind], A = [0, 0.2, 0.42, 0.62, 0.78][level], S = Math.sin(A), C = Math.cos(A), P = Math.ceil(10 / k), n = new m.constructor(m.sx + P * 2, m.sy, m.sz + Math.ceil(12 / k)); n.k = k; n.ant = m.ant;
+    const bed = (x, y, z) => x < front && z > hz && !(z < 8.2 && Math.abs(y) > w), U = (i, o) => (i + 0.5 - o) * k;
+    for (let z = 0; z < n.sz; z++) for (let y = 0; y < n.sy; y++) for (let x = 0; x < n.sx; x++) {
+      const X = U(x, n.ox), Y = U(y, n.oy), Z = (z + 0.5) * k, get0 = (a, b) => { const i = Math.floor(a / k + m.ox), j = Math.floor(b / k); return i < 0 || i >= m.sx || j < 0 || j >= m.sz ? 0 : m.get(i, y, j); };
+      let v = bed(X, Y, Z) ? 0 : get0(X, Z); const dx = X - hx, dz = Z - hz, a = hx + dx * C + dz * S, b = hz - dx * S + dz * C;
+      if (!v && bed(a, Y, b)) { v = get0(a, b); if (level === TIPS && v !== M.ore && a < hx + 1.4 && b > hz + 1.2 && Math.abs(Y) < w - 1) v = 0; }   // orqa devori ochiq
+      if (!v && a > hx && a < front && b > hz - 0.6 && b <= hz + 0.6 && Math.abs(Y) < w) v = M.dark;   // kuzov tagi
+      if (!v && Math.abs(Math.abs(Y) - 3.4) < 0.9 && X > -5 && X < -3 && Z > 5 && b < hz) v = M.steel;   // ko'targich
+      if (!v && level === TIPS && c > 0) {   // sirpanib tushayotgan ruda va yerdagi uyum
+        const q = Math.abs(Y) + hash(Math.floor(X / 1.6), Math.floor(Y / 1.6)) * 1.8, h = 1.6 + c * 1.1 - (Math.hypot(X - hx + 4.5, Y * 0.62) - 1.5) * 0.85 + hash(Math.floor(X / 1.4), Math.floor(Y / 1.4) + 7) * 1.4;
+        if (X < hx + 2 && Z < h) v = M.ore; else if (q < w - 1.4 && X > hx - 5 && X <= hx + 1 && Z < hz + 1.4 + (X - hx) * 1.25 && Z > hz - 2.4 + (X - hx) * 1.25) v = M.ore;
+      }
+      if (v) n.v[n.idx(x, y, z)] = v;
+    }
+    tips.set(key, n); return n;
+  };
+  return { TIP, TIPS, tip, get, crews, rotor, drive, LEAN, JETS, WAKE, lean, kits: { kit, dune, crew, DEF, DRIVE, roll } };
 };

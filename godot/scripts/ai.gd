@@ -284,6 +284,11 @@ func begin(dt: float) -> void:
 		if not e.is_unit or e.owner != me or e.dead: continue
 		if e.kind == "harvester": harvesters += 1
 		elif not e.weapon.is_empty() or e.def.has("healer"): army.append(e)
+	if smart():
+		# robot chiqayotgan mashina uni kutib turadi, shu payt jangga jo'natilmaydi
+		var booked := {}
+		for e in S.entities: if e.is_unit and e.owner == me and not e.dead and e.order == "enter": booked[e.otarget] = true
+		if not booked.is_empty(): army = army.filter(func(e: Ent) -> bool: return not booked.has(e.id))
 	_ctx = {army = army, harvesters = harvesters, bpos = bpos, home = home, hq = hq}
 	_todo = 1
 
@@ -663,6 +668,38 @@ func _support(army: Array[Ent]) -> void:
 	var p := S.players[me]
 	if p.perks.is_empty() or not Support.ready(p) or "support" in off: return
 	var d := Support.info(p)
+	match str(d.id):
+		"heal":
+			var gain := 0.0
+			for u in Support.wounded(S, me): gain += minf(u.max_hp - u.hp, u.max_hp * d.k)
+			if gain >= 60 and Support.use(S, me) == "": _use("support")
+			return
+		"cargo":
+			if Support.use(S, me) == "": _use("support")
+			return
+		"surge":
+			var busy := 0
+			for cat: String in p.queues: busy += 0 if p.queues[cat].list.is_empty() or p.queues[cat].ready else 1
+			if busy >= 2 and p.credits > 100 and Support.use(S, me) == "": _use("support")
+			return
+		"veil":
+			for g in S.domes:
+				if g.owner != me: continue
+				var hit := 0
+				for u in army: hit += 1 if S.time - u.hit_t < 2 and u.hit_t > 0 and U.hyp(u.x - g.x, u.y - g.y) <= g.def.dome.radius * T else 0
+				if hit >= 1:
+					if Support.use(S, me) == "": _use("support")
+					return
+			return
+		"tunnel":
+			# Chayon dushmanga yetib borganda bazadagilar uning yonidan chiqadi
+			if Support.squad(S, me).size() < 2: return
+			for u in Support.objects(S, me):
+				if not S.entities.any(func(e: Ent) -> bool: return not e.dead and S.is_enemy(e.owner, me) and U.hyp(e.x - u.x, e.y - u.y) < T * 8 and _known(e)): continue
+				if Support.use(S, me, u.x, u.y) == "":
+					_use("support")
+					return
+			return
 	if not d.aim:
 		var n := 0
 		for u in army: n += 1 if Support.rushes(u) and (u.wave or u.retreat or raid.has(u.id)) else 0
@@ -676,12 +713,13 @@ func _support(army: Array[Ent]) -> void:
 	var best: Ent = null
 	var top := 5 if d.id == "barrage" else 3   # arzimas nishonga sarflamaydi
 	for c in list:
-		if d.id == "drop" and c.is_unit: continue
+		if (d.id == "drop" or d.id == "tremor") and c.is_unit: continue
 		var sc := 0
 		for e in list:
 			if U.hyp(e.x - c.x, e.y - c.y) > T * 3: continue
 			# desant qurolsiz joyni qidiradi, zarba va ayoz — eng zichini
 			if d.id == "drop": sc += 2 if e.weapon.is_empty() else -2
+			elif d.id == "tremor": sc += 0 if e.is_unit or e.kind == "wall" else 2
 			else: sc += 1 if e.is_unit else 3
 		if sc > top or best == null and sc == top:
 			top = sc

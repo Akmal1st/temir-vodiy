@@ -125,7 +125,7 @@ func _init() -> void:
 func start(sim: Sim) -> void:
 	_ore_got.clear()
 	_ore_anim.clear()
-	_lumps.clear()
+	_pushes.clear()
 	_ore_ov = Rect2()
 	_built.clear()
 	_ruins.clear()
@@ -229,7 +229,7 @@ const EASE := 0.035   # soniya: birlik ko'rinishda tezligini shu vaqt atrofida o
 ## Ekrandagi joy haqiqiysiga ikki bosqichda silliq ergashadi: yurish, to'xtash, burchak va turtilishlar keskin ko'rinmaydi
 func _glide(e: Ent) -> void:
 	var to := U.to_world(_raw_pos(e))
-	if _digs(e): to += Vector2.from_angle(e.dir) * sin(clk * 1.8 + e.id) * 6   # kovshni rudaga botirib, orqaga tortadi
+	if _digs(e): to += Vector2.from_angle(e.dir) * sin(clk * 1.8 + e.id) * 6   # barabanni rudaga botirib, orqaga tortadi
 	var h: Array = _shown.get(e.id, [])
 	var dt: float = clk - h[2] if h else 0.0
 	if h.is_empty() or dt < 0 or dt > 0.3 or to.distance_squared_to(h[1]) > 4096:
@@ -662,19 +662,24 @@ func _put(it: Item, p: Array, pos: Vector2, a := 1.0) -> void:
 	it.parts.append([p[0], p[1], pos, a])
 
 ## Birlikning ekranda ko'rsatilgan harakati (kadrlar vaqtdan emas, shundan olinadi):
-## [joyi, bosgan masofasi, tezligi, yo'nalishi, vaqti, burilish tezligi, og'ish kadri, balandligi, minora yo'nalishi, og'ishi, og'ish nishoni]
+## [joyi, bosgan masofasi, tezligi, yo'nalishi, vaqti, burilish tezligi, og'ish kadri, balandligi, minora yo'nalishi, og'ishi, og'ish nishoni, kuzov ko'tarilishi]
 func _gait(e: Ent) -> Array:
 	var at := U.to_world(ent_pos(e))
 	var t := Time.get_ticks_usec() / 1e6
 	var g: Array = _gaits.get(e.id, [])
 	if g.is_empty() or t - g[4] > 0.5 or at.distance_squared_to(g[0]) > 900:
-		g = [at, float(e.id * 7 % 40), 0.0, e.dir, t, 0.0, 0, e.alt(), e.tdir, Vector2.ZERO, 0]
+		g = [at, float(e.id * 7 % 40), 0.0, e.dir, t, 0.0, 0, e.alt(), e.tdir, Vector2.ZERO, 0, 0.0]
 		_gaits[e.id] = g
 	var dt: float = t - g[4]
 	if not _still and dt > 0:
 		var d: Vector2 = at - g[0]
 		var was: float = g[3]
 		g[3] = U.turn(was, e.dir, 14 * dt) if e.infantry else lerp_angle(was, e.dir + sin(clk * 0.8 + e.id) * 0.5, 1 - exp(-dt * 5)) if _digs(e) else lerp_angle(was, e.dir, 1 - exp(-dt * 20))
+		if e.kind == "harvester":
+			var ref: Ent = S.get_ent(e.ref_id) if e.hs == "unload" and e.order == "idle" else null
+			var back := _away(e, ref) if ref else 0.0
+			if ref: g[3] = U.turn(was, back, 5 * dt)
+			g[11] = _tip(g[11], e, U.ang_diff(g[3], back) if ref else PI, dt)
 		g[8] = lerp_angle(g[8], e.tdir, 1 - exp(-dt * 24))
 		var turn := U.ang_diff(was, g[3])
 		var go := d.dot(Vector2.from_angle(g[3]))   # orqaga surilsa, oyoq ham orqaga yuradi
@@ -738,7 +743,7 @@ func _unit_parts(it: Item) -> void:
 		if m.has("wake"): _wake(e, g, m.wake)
 	else:
 		var w := _walk(e)
-		_put(it, Sprites.unit_pair(e, clk, w[0], w[1]), pos, al)
+		_put(it, Sprites.unit_pair(e, clk, w[0], w[1], ceili(_gaits[e.id][11] * 4)), pos, al)
 	var pv: Variant = m.turret
 	var seen: Array = _gaits[e.id]
 	var turn := Sprites.qdir(seen[3]) / 32.0 * TAU
@@ -1024,23 +1029,23 @@ func _crash_key(f: Dictionary, k: float) -> String:
 	return "u|%s|%d|%d|%d|0|1" % [Sprites.skin(f.kind, f.team), DB.team_id(f.team), Sprites.qdir(f.dir + k * k * 5), (int(k * 9) % 3) * int(Sprites.models[Sprites.skin(f.kind, f.team)].spin)]
 
 # ---------- Ruda qazish (faqat ko'rinish) ----------
-const ORE_FLY := 0.75     # burg'i otgan bo'lak shuncha soniyada yerga tushadi, ruda uyumi shundan keyin o'sadi
+const ORE_FLY := 0.75     # yer ostidagi turtki burg'idan katakkacha shuncha soniyada yetadi, ruda uyumi shundan keyin o'sadi
 const ORE_FADE := 0.45
 var _ore_anim := {}       # katak -> [eski rasm, yangi rasm, boshlanishi, o'syaptimi]
 var _ore_ov := Rect2()    # oldingi kadrda ko'ringan soha: yangi ochilgan joyda o'zgarish jonlantirilmaydi
-var _lumps: Array = []    # uchayotgan bo'laklar: [qayerdan, qayerga (Vector3), boshlanishi, davomiyligi, boy rudami]
+var _pushes: Array = []   # yer ostidan surilayotgan ruda: [qayerdan, qayerga (dunyo), boshlanishi, boy rudami]
 
 static func _digs(e: Ent) -> bool:
 	return e.kind == "harvester" and e.hs == "mine" and e.order == "idle"
 
-## Katakdagi ruda miqdori o'zgardi: burg'i uni bo'laklab otadi, uyum keskin almashmay o'sadi yoki kamayadi
+## Katakdagi ruda miqdori o'zgardi: burg'i uni yer ostidan suradi, uyum keskin almashmay o'sadi yoki kamayadi
 func _ore_change(i: int, was: Array, p: Vector2) -> Array:
 	var left := S.ore[i]
 	var lv := mini(5, 1 + left / 90) if left > 0 else 0
 	var o := [was[0] if was and was[2] == lv else Sprites.pair(_ore_key(i)) if lv else [null, null], p.round(), lv, left]
 	if was.is_empty() or not S.vis[0][i] or not _ore_ov.has_point(p): return o
 	var grow: bool = left > was[3]
-	if grow: _toss(i, 5 if lv != was[2] else 2)
+	if grow and lv != was[2]: _push(i)
 	if lv != was[2]: _ore_anim[i] = [was[0], o[0], clk + (ORE_FLY * 0.8 if grow else 0.0), grow]
 	return o
 
@@ -1057,67 +1062,86 @@ func _ore_blend(i: int, o: Array) -> void:
 	if low[0]: _ore.append([low, o[1], o[2], o[3]])
 	if high[0] and (k > 0 or not a[3]): _ore.append([high, o[1], o[2], o[3], k if a[3] else 1 - k])
 
-func _toss(i: int, n: int) -> void:
+func _push(i: int) -> void:
 	var c := Vector2(i % S.W + 0.5, i / S.W + 0.5) * T
 	var from := Vector2.INF
 	for w in S.wells:
 		var q := Vector2(w % S.W + 0.5, w / S.W + 0.5) * T
 		if q.distance_squared_to(c) < minf(from.distance_squared_to(c), 25600.0): from = q
-	if from == Vector2.INF or _lumps.size() > 120: return
-	for k in n:
-		var off := Vector2(U.hash2(i, k, 71) - 0.5, U.hash2(i, k, 72) - 0.5) * 20
-		_lumps.append([Vector3(from.x, from.y, 14), Vector3(c.x + off.x, c.y + off.y, 0), clk + k * 0.09, ORE_FLY, S.is_rich(i)])
+	if from != Vector2.INF and _pushes.size() < 40: _pushes.append([from, c, clk, S.is_rich(i)])
 
-const LUMP: Array[Color] = [Color("bcd0ff"), Color("4f70c8"), Color("ffe58a"), Color("c98f2a")]
-## Havodagi bitta bo'lak: yorug' tepasi va soyali osti
-func _lump(a: Vector3, b: Vector3, k: float, high: float, rich: bool, big := true) -> void:
-	var p := U.to_screen(lerpf(a.x, b.x, k), lerpf(a.y, b.y, k), lerpf(a.z, b.z, k) + high * 4 * k * (1 - k)).round()
-	var c := 2 if rich else 0
-	var n := 4 if big else 3
-	_bit(p + Vector2(0, -1), p + Vector2(n - 1, -1), LUMP[c])
-	_bit(p, p + Vector2(n, 0), LUMP[c] if big else LUMP[c + 1])
-	_bit(p + Vector2(0, 1), p + Vector2(n, 1), LUMP[c + 1])
+const SOIL: Array[Color] = [Color("8a6a45"), Color("5c452c"), Color("2e2318")]
+## Burg'idan katakkacha yugurgan tuproq do'ngligi (ortida so'nayotgan yoriq), yetib borgach ruda yerni yorib chiqadi
+func _draw_pushes() -> void:
+	for j in range(_pushes.size() - 1, -1, -1):
+		var l: Array = _pushes[j]
+		var k: float = (clk - l[2]) / ORE_FLY
+		if k >= 1.8 or k < 0:
+			_pushes.remove_at(j)
+			continue
+		var a: Vector2 = l[0]
+		var d: Vector2 = l[1] - a
+		var side := d.normalized().orthogonal()
+		var n := maxi(3, int(d.length() / 7))
+		for q in range(1, n + 1):
+			var m := float(q) / n
+			if m > k: break
+			var wob := side * (U.hash2(j + q, int(d.x + d.y), 71) - 0.5) * 7
+			var p := U.to_screen(a.x + d.x * m + wob.x, a.y + d.y * m + wob.y).round()
+			var old := k - m   # do'nglik o'tib ketgandan beri
+			var up := maxf(0, 1 - old * 4)
+			var fade := clampf(1.6 - old * 1.6, 0, 1)
+			_bit(p + Vector2(-3, 1), p + Vector2(3, 1), Color(SOIL[2], fade * 0.7))
+			if up > 0:
+				var h := roundf(up * 4)
+				for y in int(h) + 1: _bit(p + Vector2(-4 + y, -y), p + Vector2(4 - y, -y), SOIL[1] if y < h - 1 else SOIL[0])
+		if k > 0.9 and k < 1.8:
+			var t := (k - 0.9) / 0.9
+			for i in 3: _spr("puff", i, U.to_screen(l[1].x + (i - 1) * 9, l[1].y - (i - 1) * 9, 3 + t * 6), 14 + t * 14, 0.5 * (1 - t), i + t)
 
-func _draw_lumps() -> void:
-	for j in range(_lumps.size() - 1, -1, -1):
-		var l: Array = _lumps[j]
-		var k: float = (clk - l[2]) / l[3]
-		if k >= 1 or k < -3: _lumps.remove_at(j)
-		elif k >= 0: _lump(l[0], l[1], k, 26, l[4])
+# Yig'uvchi barabani: [markazi (oldinga), balandligi, radiusi, yarim eni]
+const DRUM := {harvester = [17.0, 2.8, 2.9, 8.0], harvester_l = [20.0, 4.2, 4.2, 7.0]}
 
-## Yig'uvchi: kovsh yerdan rudani ko'tarib bunkerga otadi; zavodda bunkerdan zavodga to'kadi
+## Zavodga orqasi bilan turadi: bino qaysi tomonda bo'lsa, teskarisiga qaraydi (faqat ko'rinish; to'rt tomondan biri)
+static func _away(e: Ent, r: Ent) -> float:
+	var d := Vector2(e.x - r.x, e.y - r.y)
+	if absf(d.x) / r.w > absf(d.y) / r.h: return 0.0 if d.x > 0 else PI
+	return PI / 2 if d.y > 0 else -PI / 2
+
+## Kuzov ko'tarilishi (0..1): orqasi bilan to'g'ri turgach ko'tariladi, yuk tugagach tushadi
+static func _tip(was: float, e: Ent, off: float, dt: float) -> float:
+	var up := e.hs == "unload" and e.order == "idle" and e.cargo > 0 and absf(off) < 0.02
+	return move_toward(was, 1.0 if up else 0.0, dt * (2.2 if up else 1.8))
+
+## Qazish: tishli baraban aylanib rudani maydalaydi; to'kish: ruda qiya kuzovdan sirpanadi (sprite'ning o'zida). Hech narsa uchmaydi, faqat chang
 func _draw_dig(e: Ent) -> void:
 	if not _gaits.has(e.id) or not _shown.has(e.id): return
 	var at: Vector2 = _shown[e.id][1]
 	var f := Vector2.from_angle(_gaits[e.id][3])
-	var side := f.orthogonal()
 	if e.hs == "unload":
-		var r := S.get_ent(e.ref_id)
-		if r == null or e.cargo <= 0: return
-		var to := at.lerp(Vector2(r.x, r.y), 0.6)
-		for i in 6:
-			var t := clk * 1.7 + i / 6.0
-			var h := U.hash2(e.id + i, int(t), 73) - 0.5
-			_lump(Vector3(at.x, at.y, 14), Vector3(to.x + h * 14, to.y - h * 14, 12), fmod(t, 1), 10, e.bonus > 0 and i % 2 == 0)
+		if _gaits[e.id][11] < 1 or e.cargo <= 0: return
+		for i in 3:
+			var k := fmod(clk * 0.9 + i / 3.0, 1)
+			var g := at - f * 23 + f.orthogonal() * (i - 1) * 7
+			_spr("puff", i * 2, U.to_screen(g.x, g.y, 2 + k * 8), 10 + k * 16, 0.4 * (1 - k), i + k)
 		return
-	var rich := S.is_rich(S.tile_of(e.x, e.y))
-	var nose := at + f * 20
-	var bin := at - f * 6
-	for i in 6:
-		var t := clk * 1.5 + i / 6.0 + e.id * 0.37
-		var h := (U.hash2(e.id + i, int(t), 74) - 0.5) * 16
-		_lump(Vector3(nose.x + side.x * h, nose.y + side.y * h, 1), Vector3(bin.x + side.x * h * 0.4, bin.y + side.y * h * 0.4, 13), fmod(t, 1), 20, rich, i % 2 == 0)
-	# kovsh ostidan sachragan tuproq va chang
-	for i in 5:
-		var t := clk * 2.6 + i / 5.0
-		var k := fmod(t, 1)
-		var h := (U.hash2(e.id + i, int(t), 75) - 0.5) * 20
-		var g := nose + side * h + f * k * 9
-		var p := U.to_screen(g.x, g.y, 16 * k * (1 - k)).round()
-		_bit(p, p + Vector2(2, 0), Color(0.36, 0.27, 0.18, 1 - k * 0.6))
-	for i in 2:
-		var k := fmod(clk * 0.8 + i * 0.5, 1)
-		_spr("puff", e.id + i, U.to_screen(nose.x, nose.y, 2 + k * 8), 12 + k * 18, 0.4 * (1 - k), i + k)
+	var d: Array = DRUM[Sprites.look(e)]
+	var c: Vector2 = at + f * d[0]
+	var side: Vector2 = f.orthogonal() * d[3]
+	if f.x + f.y > -0.35:   # tepaga qaragan mashinada barabanni gavdasi to'sadi
+		for i in 7:
+			var a := fposmod(clk * 5.0 + i * TAU / 7, TAU)   # tepasi oldinga, oldi pastga aylanadi
+			var up := cos(a)
+			var out := sin(a)
+			if up + out * 0.6 < 0.05: continue   # orqa va ost tomoni ko'rinmaydi
+			var m: Vector2 = c + f * out * d[2]
+			var z: float = d[1] + up * d[2]
+			var col := Color("e2b24a") if i % 2 else Color("c3cad3")
+			_bit(U.to_screen(m.x - side.x, m.y - side.y, z), U.to_screen(m.x + side.x, m.y + side.y, z), col.darkened(0.45 * (1 - maxf(0, up))))
+	for i in 3:
+		var k := fmod(clk * 0.8 + i / 3.0, 1)
+		var g := c + f * 3 + side * (i - 1) * 0.8
+		_spr("puff", i * 2, U.to_screen(g.x, g.y, 1 + k * 6), 9 + k * 15, 0.38 * (1 - k), i + k)
 
 func _well_key(w: int) -> String:
 	return "well|%d" % ((int(clk * 8) + w) % 16)
@@ -1308,7 +1332,7 @@ func _draw_fx() -> void:
 		if p.t + _lag < 0 or not S.vis[0][clampi(S.tile_of(p.x, p.y), 0, S.vis[0].size() - 1)]: continue
 		_draw_shot(p)
 	_draw_works()
-	_draw_lumps()
+	_draw_pushes()
 	var big := view.grow(120)
 	for f in S.effects:
 		var t: float = f.t + _lag
@@ -1886,6 +1910,7 @@ func _draw_strike(st: Dictionary) -> void:
 	var k := minf(1, st.t / st.delay)
 	var c := Color(1, 0.24, 0.16, 0.6 + 0.4 * sin(clk * 12))
 	if st.kind == "frost" or st.kind == "drop": c = Color(Color("a6e4ff") if st.kind == "frost" else Color("b9cf4c"), c.a)
+	elif st.kind == "tremor" or st.kind == "tunnel" or st.kind == "cargo": c = Color(Color({tremor = "e0a060", tunnel = "a8e05a", cargo = "4d8fe0"}[st.kind]), c.a)
 	_ellipse(_over, p, r, c)
 	_ellipse(_over, p, r * (1 - k), c)
 	if st.kind == "frost":
@@ -1895,6 +1920,33 @@ func _draw_strike(st: Dictionary) -> void:
 			var a := i * 2.4
 			var q := p + Vector2(cos(a), sin(a) * 0.5) * r * (0.25 + 0.75 * U.hash2(i, 7)) - Vector2(0, 150 * (1 - k) * (0.4 + U.hash2(i, 3)))
 			_over.draw_rect(Rect2(q, Vector2(2, 2)), Color(0.9, 0.98, 1, 0.9))
+		return
+	if st.kind == "tremor":
+		# yer yorilib boradi: markazdan tarqaladigan siniq yoriqlar
+		for i in 9:
+			var q := p
+			var a := i * TAU / 9 + U.hash2(i, 5) * 0.5
+			for j in 6:
+				if j / 6.0 > k: break
+				a += (U.hash2(i, j + 11) - 0.5) * 1.1
+				var to := q + Vector2(cos(a), sin(a) * 0.5) * r / 6
+				_over.draw_line(q, to, Color("1b130c"), 4 - j * 0.5)
+				_over.draw_line(q + Vector2(0, 1), to + Vector2(0, 1), Color(0.88, 0.55, 0.25, 0.7), 1)
+				q = to
+		return
+	if st.kind == "tunnel":
+		# tuproq ko'tarilib, o'rtasida tuynuk ochiladi
+		var w := 8 + 18 * k
+		_disc(p + Vector2(0, 2), w + 6, Color("6b4f33"))
+		_disc(p, w + 2, Color("8d6b45"))
+		_disc(p + Vector2(0, 1), w * 0.8, Color("17110b"))
+		for i in 14:
+			var a := i * 2.4
+			var h := absf(sin(clk * 5 + i * 1.3)) * 14 * k
+			_over.draw_rect(Rect2((p + Vector2(cos(a) * (w + 5), sin(a) * (w + 5) * 0.5 - h)).round(), Vector2(3, 3)), Color("a98458") if i % 2 else Color("5a4128"))
+		return
+	if st.kind == "cargo":
+		_barge(U.to_screen(st.fx, st.fy).lerp(p, smoothstep(0.0, 0.85, k)), Color(DB.teams[st.owner].color))
 		return
 	if st.kind == "drop":
 		# to'rtta quti parashyutda tushadi, yerda soyasi yig'iladi
@@ -1928,6 +1980,23 @@ func _draw_strike(st: Dictionary) -> void:
 		_over.draw_rect(Rect2(m + Vector2(-3, -50), Vector2(6, 28)), Color(1, 0.7, 0.3, 0.7))
 		_over.draw_rect(Rect2(m + Vector2(-3, -22), Vector2(6, 22)), Color("dddddd"))
 		_over.draw_colored_polygon(PackedVector2Array([m + Vector2(-3, 0), m + Vector2(3, 0), m + Vector2(0, 7)]), Color("cc3333"))
+
+## Yuk kemasi (havo yostig'ida): qal'adan qirg'oqqa tank olib keladi
+func _barge(p: Vector2, team: Color) -> void:
+	p = p.round()
+	_disc(p + Vector2(0, 6), 30, Color(0, 0, 0, 0.3))
+	for i in 10: _over.draw_rect(Rect2(p + Vector2(cos(i * 0.63) * 27, 5 + sin(i * 0.63) * 12 - absf(sin(clk * 9 + i)) * 3), Vector2(3, 2)), Color(0.9, 0.97, 1, 0.7))
+	var hull := PackedVector2Array([p + Vector2(-26, 0), p + Vector2(0, -13), p + Vector2(26, 0), p + Vector2(0, 13)])
+	var side := PackedVector2Array([p + Vector2(-26, 0), p + Vector2(0, 13), p + Vector2(26, 0), p + Vector2(26, 7), p + Vector2(0, 20), p + Vector2(-26, 7)])
+	_over.draw_colored_polygon(side, Color("1f262c"))
+	_over.draw_colored_polygon(hull, Color("4c5a62"))
+	_over.draw_colored_polygon(PackedVector2Array([p + Vector2(-18, 0), p + Vector2(0, -9), p + Vector2(18, 0), p + Vector2(0, 9)]), Color("2c353b"))
+	_over.draw_line(p + Vector2(-26, 3), p + Vector2(0, 16), team, 2)
+	_over.draw_line(p + Vector2(0, 16), p + Vector2(26, 3), team.darkened(0.2), 2)
+	# ustidagi tank yopqich ostida
+	_over.draw_colored_polygon(PackedVector2Array([p + Vector2(-12, -3), p + Vector2(0, -12), p + Vector2(12, -3), p + Vector2(0, 5)]), team.darkened(0.1))
+	_over.draw_colored_polygon(PackedVector2Array([p + Vector2(-12, -3), p + Vector2(0, 5), p + Vector2(0, 8), p + Vector2(-12, 1)]), team.darkened(0.45))
+	_over.draw_colored_polygon(PackedVector2Array([p + Vector2(12, -3), p + Vector2(0, 5), p + Vector2(0, 8), p + Vector2(12, 1)]), team.darkened(0.6))
 
 func _disc(p: Vector2, r: float, c: Color) -> void:
 	_over.draw_set_transform(p, 0, Vector2(1, 0.5))

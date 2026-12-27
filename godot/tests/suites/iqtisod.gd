@@ -6,6 +6,7 @@ const TESTS := {
 	koloniya_erta = KERAK,
 	koloniya_afzallik = KERAK,
 	koloniya_yordam = KERAK,
+	koloniya_zanjir = KERAK,
 	qurilish = KERAK,
 	zavod_egasi = KERAK,
 	yaxshilash = KERAK,
@@ -446,7 +447,7 @@ func koloniya_erta() -> void:
 
 ## To'rt koloniyaning boshlang'ich afzalligi va voz kechishi (balance.json PERKS)
 func koloniya_afzallik() -> void:
-	for id: String in ["arctic", "sky", "fort", "caravan"]:
+	for id: String in ["arctic", "sky", "fort", "caravan", "quake", "oasis", "scorpion", "aurora", "port", "geyser"]:
 		var q := Lobby.colony(id)
 		var S := Sim.new(77, 74, int(q.faction), "normal", id)
 		var p := S.players[0]
@@ -472,7 +473,7 @@ func koloniya_afzallik() -> void:
 	var foe := A.create_unit(1, "htank", 1000, 1000)
 	var gun := A.create_building(0, "turret", 34, 34)
 	Combat.damage(A, foe, 5, "bullet", gun)
-	ok(foe.slow_t > A.time and is_equal_approx(foe.slow_k, 0.2) and foe.chill_t > A.time, "minora sekinlashtirmadi")
+	ok(foe.slow_t > A.time and is_equal_approx(foe.slow_k, DB.c.PERKS.arctic.chill) and foe.chill_t > A.time, "minora sekinlashtirmadi")
 	var ice := A.create_unit(0, "cryo", 1060, 1000)
 	var after := [0.0, 0.0]
 	for i in 2:
@@ -492,8 +493,106 @@ func koloniya_afzallik() -> void:
 	ok(C.players.all(func(p: Player) -> bool: return p.perks.is_empty()), "kampaniyada afzallik bor")
 	C.close()
 
+## Ikkinchi oltilik: afzallik, obyekt va yordam bir-biriga ulanganini tekshiradi
+func koloniya_zanjir() -> void:
+	# Zilzila darasi: binolarga ko'p zarar, silkinish faqat dushman binolariga
+	var Q := Sim.new(77, 74, 1, "normal", "quake")
+	var P := Sim.new(77, 74, 1, "normal", "fort")
+	var lost: Array[float] = []
+	for S: Sim in [Q, P]:
+		var b := S.create_building(1, "power", 40, 40)
+		Combat.damage(S, b, 50, "shell", S.create_unit(0, "ltank", 1100, 1100))
+		lost.append(b.max_hp - b.hp)
+	ok(is_equal_approx(lost[0], lost[1] * 1.1), "binoga zarar: %s" % [lost])
+	var far := Q.create_building(1, "refinery", 50, 40)
+	var near := Q.create_building(1, "refinery", 40, 43)
+	var mine := Q.create_building(0, "power", 37, 40)
+	var foot := Q.create_unit(1, "rifle", near.x, near.y)
+	Support.land(Q, {kind = "tremor", x = near.x, y = near.y, radius = 4, dmg = 300, owner = 0})
+	ok(is_equal_approx(near.max_hp - near.hp, 300) and far.hp == far.max_hp and mine.hp == mine.max_hp and foot.hp == foot.max_hp, "silkinish: %f" % near.hp)
+	Q.close()
+	P.close()
+	# Vohalar: shifo faqat dron yonidagi robotlarga
+	var O := Sim.new(77, 74, 1, "normal", "oasis")
+	O.entities.clear()
+	eq(Economy.price(O.players[0], "rifle"), roundi(DB.units.rifle.cost * 0.9), "arzon robot")
+	eq(Economy.price(O.players[0], "ltank"), roundi(DB.units.ltank.cost * 1.15), "qimmat tank")
+	O.create_building(0, "tech", 30, 30)
+	O.create_unit(0, "medic", 900, 900)
+	var hurt := O.create_unit(0, "guard", 940, 900)
+	var away := O.create_unit(0, "guard", 1300, 900)
+	var tank := O.create_unit(0, "ltank", 900, 940)
+	for e: Ent in [hurt, away, tank]: e.hp = e.max_hp * 0.3
+	O.players[0].counts = {tech = 1}
+	O.players[0].sup = 200
+	eq(Support.use(O, 0), "", "shifo")
+	ok(is_equal_approx(hurt.hp, hurt.max_hp * 0.7) and is_equal_approx(away.hp, away.max_hp * 0.3) and is_equal_approx(tank.hp, tank.max_hp * 0.3), "shifo kimga tegdi")
+	O.close()
+	# Chayon darasi: o'rmonda qimirlamagan robot ko'rinmaydi, ochiq yerda ko'rinadi
+	for id: String in ["scorpion", "fort"]:
+		var S := Sim.new(77, 74, 1, "normal", id)
+		var wood := S.cover.find(1)
+		var open := S.tile_of(S.starts[0].x * 32, S.starts[0].y * 32)
+		var a := S.create_unit(0, "guard", (wood % S.W + 0.5) * 32, (wood / S.W + 0.5) * 32)
+		var b := S.create_unit(0, "guard", (open % S.W + 0.5) * 32, (open / S.W + 0.5) * 32)
+		for i in 2:
+			S.time += 3
+			for e: Ent in [a, b]: Combat.update_unit(S, e, 0.01)
+		ok(a.cloaked == (id == "scorpion") and not b.cloaked, "%s: pistirma %s %s" % [id, a.cloaked, b.cloaked])
+		a.fired_t = S.time
+		Combat.update_unit(S, a, 0.01)
+		ok(not a.cloaked, id + ": otgan robot yashirin qoldi")
+		S.close()
+	# Qutb yog'dusi: mustahkam bino, gumbaz parda paytida kuchliroq
+	var A := Sim.new(77, 74, 0, "normal", "aurora")
+	var N := Sim.new(77, 74, 0, "normal", "sky")
+	lost.clear()
+	for S: Sim in [A, N]:
+		var b := S.create_building(0, "power", 40, 40)
+		Combat.damage(S, b, 50, "shell", S.create_unit(1, "ltank", 1100, 1100))
+		lost.append(b.max_hp - b.hp)
+	ok(is_equal_approx(lost[0], lost[1] * 0.85), "mustahkam bino: %s" % [lost])
+	A.create_unit(0, "aegis", 1000, 1000)
+	Economy.count_and_power(A)
+	var under := A.create_unit(0, "ltank", 1030, 1000)
+	var k := [Combat._dome_mult(A, under), 0.0]
+	A.players[0].rush_t = A.time + 5
+	k[1] = Combat._dome_mult(A, under)
+	ok(is_equal_approx(k[0], 0.7) and is_equal_approx(k[1], 0.4), "parda: %s" % [k])
+	ok(is_equal_approx(A.speed_mult(under), 1.0) or A.ramp[A.tile_of(under.x, under.y)], "parda tezlikni o'zgartirdi")
+	A.close()
+	N.close()
+	# Geyzerlar: ko'p energiya, To'liq quvvat navbatni tezlatib, energiyani yeydi
+	var G := Sim.new(77, 74, 0, "normal", "geyser")
+	G.entities.clear()
+	G.create_building(0, "power", 40, 40)
+	G.create_building(0, "geotherm", 44, 40)
+	Economy.count_and_power(G)
+	var g := G.players[0]
+	eq(g.power, roundi(DB.buildings.power.power * 1.25 + DB.buildings.geotherm.power), "energiya")
+	var was := [Economy.build_time(G, 0, "htank"), g.power_used]
+	g.rush_t = G.time + 5
+	Economy.count_and_power(G)
+	ok(is_equal_approx(Economy.build_time(G, 0, "htank"), was[0] / 2.0) and g.power_used == was[1] + 100 and is_equal_approx(Economy.due(G, g, "htank"), DB.units.htank.cost * 0.75), "to'liq quvvat")
+	G.close()
+	# Port: cho'lda yopiq, tasodifiy tanlovda ham chiqmaydi
+	var lb := Lobby.new({players = [{faction = 0, colony = "port", difficulty = "normal", team = 0, color = 0, pos = 0}, {faction = 0, colony = "", difficulty = "normal", team = 1, color = 1, pos = 1}], land = 0})
+	eq(lb.closed("port"), "", "vodiyda port")
+	lb.land = Lobby.DRY
+	lb._grow()
+	ok(lb.closed("port") != "" and lb.closed("sky") == "" and lb.rows[0].colony != "port", "cho'lda port ochiq")
+	var got: Array = []
+	lb.start.connect(func(_s: int, _n: int, list: Array, _t: String, gen: int, _u: bool) -> void: got.append([list[0].colony, list[1].colony, gen]))
+	for i in 40: lb.go()
+	ok(got.size() == 40 and got.all(func(q: Array) -> bool: return q[1] != "port"), "cho'lda tasodifiy port")
+	lb.land = -1
+	lb.rows[0].colony = "port"
+	for i in 40: lb.go()
+	ok(got.slice(40).all(func(q: Array) -> bool: return q[2] != 3 + Lobby.DRY), "port tasodifiy cho'lga tushdi")
+	lb.free()
+
 func koloniya_yordam() -> void:
-	for id: String in ["arctic", "sky", "fort", "caravan"]:
+	for id: String in ["arctic", "sky", "fort", "caravan", "quake", "oasis", "scorpion", "aurora", "port", "geyser"]:
 		var S := Sim.new(77, 74, int(Lobby.colony(id).faction), "normal", id)
 		S.entities.clear()
 		var p := S.players[0]
@@ -511,6 +610,19 @@ func koloniya_yordam() -> void:
 		var src := S.create_unit(0, d.from, hq.x * 32, hq.y * 32) if DB.units.has(d.from) else S.create_building(0, d.from, hq.x + 4, hq.y)
 		Support.update(S)
 		eq(p.sup, 1.0, id + ": shkala")
+		# yordamning o'z sharti bajarilmasa, shkala sarflanmaydi
+		var short := Support.lacks(S, 0)
+		ok((short != "") == (d.id in ["heal", "tunnel", "surge"]), "%s: shart: %s" % [id, short])
+		match d.id:
+			"heal":
+				src.x = x; src.y = y
+				S.create_unit(0, "rifle", x + 30, y).hp = 10
+			"tunnel":
+				src.x = x; src.y = y + 40
+				S.create_building(0, "hq", hq.x - 5, hq.y - 5)
+				for i in 7: S.create_unit(0, "rifle", (hq.x + i % 3) * 32 + 16, (hq.y + 3 + i / 3) * 32 + 16)
+			"surge": p.power = 400
+		eq(Support.lacks(S, 0), "", id + ": shart bajarildi")
 		var foe := S.create_unit(1, "htank", x, y)
 		var own := S.create_unit(0, "ltank", x + 20, y)
 		var prey := S.create_unit(1, "ltank", x, y + 300)
@@ -542,8 +654,10 @@ func koloniya_yordam() -> void:
 		O.close()
 		for i in 60: Combat.update_strikes(S, 0.1)
 		match d.id:
-			"frost": ok(foe.frozen_t > S.time + 3 and own.frozen_t == 0, "ayoz")
+			"frost": ok(foe.frozen_t > S.time and own.frozen_t == 0, "ayoz")
 			"drop": ok(S.entities.size() == n + 4 and S.entities[-1].kind == "rifle" and S.entities[-1].owner == 0, "desant")
+			"cargo": ok(S.entities.size() == n + 1 and S.entities[-1].kind == "ltank" and S.entities[-1].owner == 0, "yuk")
+			"tunnel": eq(S.entities.filter(func(e: Ent) -> bool: return e.kind == "rifle" and U.hyp(e.x - x, e.y - y) < 32 * 5).size(), Support.SQUAD, "yer osti yo'li")
 			"barrage": ok(foe.hp < hp and own.hp == own.max_hp, "zarba: %f -> %f" % [hp, foe.hp])
 		src.dead = true
 		Support.update(S)

@@ -163,6 +163,18 @@ def drop(v):   # 2.5 s: transport samolyoti o'tib ketadi, parashyutlar ochiladi
     d = 2.6; return mix(d, (0, 0.9, noise(d, 70, 420) * line(d, (0, 0.1), (0.7, 1), (2.6, 0))), (0, 0.5, sweep(d, 150, 95, shape='saw') * line(d, (0, 0.1), (0.7, 1), (2.4, 0))), *[(0.75 + i * 0.22, 0.8, noise(0.2, 300, 2600) * env(0.2, 0.05, 0.012)) for i in range(4)], (2.4, 0.5, thump(0.2, 150, 60, 0.04)))
 def rush(v):   # dvigatellar birdan yuqori aylanishga o'tadi
     d = 1.5; return drive(mix(d, (0, 0.8, sweep(d, 55, 210, 0.6, shape='saw') * fade(d, 0.05, 0.4)), (0, 0.6, sweep(d, 83, 316, 0.6, shape='saw') * fade(d, 0.05, 0.4)), (0, 0.5, noise(d, 200, 2600) * line(d, (0, 0.2), (1.0, 1), (1.5, 0))), (0.0, 0.7, clank(0.25, 420, 0.05))), 1.5)
+def tremor(v):   # yer osti guvillashi kuchayib, 1.6 s da yer yoriladi
+    d = 2.8; return drive(mix(d, (0, 0.8, noise(1.8, 25, 140) * line(1.8, (0, 0.1), (1.5, 1), (1.8, 0.4))), (0, 0.5, sweep(1.8, 34, 52, 0.7, vib=0.08) * fade(1.8, 0.3, 0.2)), (0.5, 0.5, crumbs(1.1, 22, 300, 1800, 0.7)), (1.55, 1.0, thump(1.1, 95, 28, 0.35)), (1.6, 0.8, crumbs(1.1, 34, 250, 2600, 0.5))), 1.5)
+def heal(v):   # yumshoq ko'tariluvchi jaranglar va ta'mir g'uvillashi
+    return room(mix(1.5, (0, 0.4, sweep(1.0, 330, 520, 0.5, vib=0.02) * fade(1.0, 0.15, 0.4)), *[(0.08 + i * 0.11, 0.5, note(f, 0.8, 0.25, 0.4)) for i, f in enumerate([523, 659, 784, 1047, 1319])], (0.1, 0.35, ratchet(5, 2100, 0.07))), 0.8, 0.35, 6000)
+def tunnel(v):   # burg'i yer ostidan yaqinlashadi, tuproq otilib chiqadi
+    d = 2.6; return drive(mix(d, (0, 0.7, sweep(1.9, 46, 92, 0.7, shape='saw', vib=0.06) * line(1.9, (0, 0.15), (1.7, 1), (1.9, 0))), (0, 0.5, noise(1.9, 120, 900) * line(1.9, (0, 0.1), (1.7, 0.9), (1.9, 0))), (0.4, 0.4, crumbs(1.4, 26, 400, 2200, 0.8)), (1.9, 1.0, thump(0.5, 130, 40, 0.14)), (1.9, 0.8, crumbs(0.6, 26, 500, 4000, 0.4))), 1.3)
+def veil(v):   # kuch maydoni quvvat yig'ib, jaranglab yoyiladi
+    d = 1.9; return room(mix(d, (0, 0.6, sweep(0.7, 110, 440, 0.4, vib=0.02) * fade(0.7, 0.1, 0.1)), (0.6, 0.7, thump(0.5, 190, 70, 0.15)), (0.6, 0.5, sweep(1.2, 440, 432, 0.5, vib=0.015) * fade(1.2, 0.02, 0.8)), (0.6, 0.4, sweep(1.2, 662, 655, 0.5, vib=0.02) * fade(1.2, 0.02, 0.9)), (0.6, 0.3, noise(0.8, 3000, 9000) * env(0.8, 0.25, 0.01))), 0.8, 0.35, 6000)
+def cargo(v):   # kema gudogi, keyin rampa tushadi
+    d = 2.9; return room(mix(d, (0, 0.8, horn(0.9, 104)), (0.2, 0.4, noise(2.0, 200, 1500) * fade(2.0, 0.4, 0.5)), (1.9, 0.6, servo(0.45, 420, 160)), (2.35, 1.0, clank(0.4, 150, 0.1)), (2.35, 0.8, thump(0.35, 120, 45, 0.1))), 0.6, 0.25, 4000)
+def surge(v):   # bug' bosimi ko'tariladi, stansiya to'liq quvvatga chiqadi
+    d = 2.1; return drive(room(mix(d, (0, 0.7, noise(1.0, 1200, 8000) * line(1.0, (0, 0.05), (0.85, 0.8), (1.0, 0))), (0, 0.7, sweep(1.6, 60, 240, 0.8, shape='saw', vib=0.01) * fade(1.6, 0.2, 0.5)), (0.95, 0.9, clank(0.4, 260, 0.1)), (1.0, 0.7, sweep(0.9, 240, 480, 0.4) * fade(0.9, 0.05, 0.5))), 0.4, 0.2, 4000), 1.2)
 def armed(v): return room(mix(1.7, *[(i * 0.5, 0.6, (sweep(0.45, 440, 880, 0.3, 'sq')) * fade(0.45, 0.05, 0.1)) for i in range(3)], (0, 0.6, clank(0.4, 200, 0.12))), 0.5, 0.25, 3000)
 
 # ---------- Baza ishlari ----------
@@ -446,7 +458,7 @@ LEVEL = {
     'quake': (1, -22),
     'pulse': (1, -24),
     'hit': (3, -26), 'dirt': (3, -26), 'boom': (3, -20), 'wreck': (3, -19), 'bigboom': (2, -17), 'crumble': (2, -23), 'nuke': (1, -14), 'splash': (2, -24), 'crash': (2, -20), 'botdie': (3, -24), 'timber': (2, -25), 'ram': (1, -21),
-    'frost': (1, -21), 'drop': (1, -21), 'rush': (1, -22),
+    'frost': (1, -21), 'drop': (1, -21), 'rush': (1, -22), 'tremor': (1, -18), 'heal': (1, -23), 'tunnel': (1, -20), 'veil': (1, -22), 'cargo': (1, -21), 'surge': (1, -21),
     'orbital': (1, -20), 'launch': (1, -18), 'armed': (1, -21),
     'build': (1, -22), 'wall': (1, -24), 'deploy': (1, -21), 'bridge': (1, -23), 'repair': (1, -26), 'sell': (1, -23), 'cash': (1, -28), 'unload': (3, -31), 'capture': (1, -23), 'enter': (1, -25), 'leave': (1, -25), 'takeoff': (1, -24), 'land': (1, -26), 'cloak': (1, -28),
     'rank': (1, -24), 'research': (1, -25), 'upgrade': (1, -22), 'ready': (1, -22), 'goal': (1, -21),

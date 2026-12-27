@@ -246,7 +246,8 @@ static func _quake(S: Sim, e: Ent, p: Dictionary) -> void:
 ## Gumbaz mashinasi yaqinidagi o'z va ittifoqchi birliklarga kamroq zarar (ikkita gumbaz qo'shilmaydi, mashinaning o'ziga ta'sir qilmaydi)
 static func _dome_mult(S: Sim, t: Ent) -> float:
 	for g in S.domes:
-		if g != t and not g.dead and g.frozen_t <= S.time and S.team[g.owner] == S.team[t.owner] and U.hyp(g.x - t.x, g.y - t.y) <= g.def.dome.radius * T: return g.def.dome.mult
+		if g != t and not g.dead and g.frozen_t <= S.time and S.team[g.owner] == S.team[t.owner] and U.hyp(g.x - t.x, g.y - t.y) <= g.def.dome.radius * T:
+			return Support.info(S.players[g.owner]).mult if Support.active(S, S.players[g.owner], "veil") else g.def.dome.mult
 	return 1.0
 
 ## Kuch maydoni generatori yaqinidagi o'z binolariga kamroq zarar
@@ -291,7 +292,9 @@ static func damage(S: Sim, t: Ent, raw: float, warhead: String, src: Ent, p_owne
 	if t.is_unit: amt *= (1.0 if warhead == "super" else PACE) * (1 - 0.1 * t.rank()) * S.players[t.owner].up("body" if t.infantry else "armor")
 	if t.mark_t > S.time: amt *= 1.25
 	amt *= _place_mult(S, t, warhead, src, from)
-	if not t.is_unit and t.owner != 2: amt *= _field_mult(S, t)
+	if not t.is_unit and t.owner != 2:
+		amt *= _field_mult(S, t) * float(S.players[t.owner].perks.get("tough", 1.0))
+		if owner >= 0 and warhead != "super": amt *= S.players[owner].perks.get("raze", 1.0)
 	if t.is_unit and not S.domes.is_empty() and warhead != "super": amt *= _dome_mult(S, t)
 	if t.def.has("frontArmor") and from != Vector2.INF and absf(U.ang_diff(t.dir, atan2(from.y - t.y, from.x - t.x))) < 1.1: amt *= t.def.frontArmor
 	if src and not src.is_unit and t.is_unit and not t.is_air() and S.players[src.owner].perks.has("chill") and src.def.get("defense", false):
@@ -522,7 +525,7 @@ static func update_strikes(S: Sim, dt: float) -> void:
 		k.t += dt
 		if k.t < k.delay or k.done: continue
 		k.done = true
-		if k.kind == "frost" or k.kind == "drop":
+		if k.kind in ["frost", "drop", "tremor", "tunnel", "cargo"]:
 			Support.land(S, k)
 			continue
 		var shell: bool = k.kind == "shell"   # missiyadagi artilleriya o'qi: kichik, tumanga qaramaydi
@@ -567,7 +570,7 @@ static func update_unit(S: Sim, u: Ent, dt: float) -> void:
 	if d.has("healer"): _heal_around(S, u, dt)
 	if u.kills >= 7 and u.hp < u.max_hp: u.hp = minf(u.max_hp, u.hp + u.max_hp * 0.02 * dt)
 	if d.has("shield") and S.time - u.hit_t >= d.shield.delay: u.shield = minf(d.shield.max, u.shield + d.shield.regen * dt)
-	if d.has("cloak") or d.has("sub"): _cloak(S, u)
+	if d.has("cloak") or d.has("sub") or u.infantry and S.players[u.owner].perks.has("ambush"): _cloak(S, u)
 	if d.has("ram") and S.time >= u.ram_t and (u.stance != Ent.CEASE or u.order == "attack"): _try_ram(S, u)
 	# Bo'sh birlik navbatdagi buyruqqa o'tadi; o'q-dorisiz samolyot avval qayta qurollanadi
 	if u.order == "idle" and not u.queue.is_empty() and not (u.plane and u.ammo <= 0): S.next_order(u)
@@ -666,10 +669,10 @@ static func _cloak(S: Sim, u: Ent) -> void:
 		var p := Vector2(u.x, u.y)
 		if u.still_pos == Vector2.INF or absf(p.x - u.still_pos.x) + absf(p.y - u.still_pos.y) > 0.3: u.still_t = S.time
 		u.still_pos = p
-		u.cloaked = S.time - u.still_t >= 2 and S.time - u.fired_t >= 2
+		u.cloaked = S.time - u.still_t >= 2 and S.time - u.fired_t >= 2 and (u.def.has("cloak") or S.in_cover(u))   # Chayon darasi robotlari faqat o'rmonda
 	u.rev.fill(false)
 	if not u.cloaked: return
-	if not before and not sub and u.owner == 0: S.sound("cloak", u.x, u.y)
+	if not before and u.def.has("cloak") and u.owner == 0: S.sound("cloak", u.x, u.y)
 	for cell in S.near(u.x, u.y, T * 12.0):
 		for e: Ent in cell:
 			if e.dead or not S.is_enemy(e.owner, u.owner) or u.rev[e.owner]: continue

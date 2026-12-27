@@ -861,6 +861,19 @@ func _select(list: Array, add := false) -> void:
 			if not e.is_unit: world.selected.erase(e.id)
 	_ui_t = 0
 
+## Tab: tanlanganlar bilan bir xil turdagi hamma o'z obyektlari, butun xaritadan (bir necha tur tanlangan bo'lsa, hammasi)
+func select_kind() -> void:
+	var kinds := {}
+	var units := not _own_units().is_empty()
+	for e in selected():
+		if e.owner == 0 and e.is_unit == units: kinds[e.kind] = true
+	if kinds.is_empty():
+		notify("Avval birlik yoki binoni tanlang")
+		return
+	var list := S.entities.filter(func(e: Ent) -> bool: return e.owner == 0 and not e.dead and kinds.has(e.kind))
+	_select(list)
+	notify("%s: %d ta" % [DB.def_of(kinds.keys()[0]).name if kinds.size() == 1 else "%d xil tur" % kinds.size(), list.size()])
+
 func pick(m: Vector2) -> Ent:
 	var p := cam + m
 	var best: Ent = null
@@ -1040,6 +1053,7 @@ func do_action(a: String) -> void:
 		return
 	match a:
 		"miner": _idle_miner()
+		"kind": select_kind()
 		"stop":
 			if not _own_units().is_empty(): Snd.play("stop")
 			for u in _own_units(): S.order_stop(u)
@@ -1338,6 +1352,7 @@ func _key(ev: InputEventKey) -> void:
 			else: do_action("amove")
 		KEY_D: do_action("deploy")
 		KEY_Z: do_action("patrol")
+		KEY_TAB: do_action("kind")
 		KEY_X: do_action("hold")
 		KEY_C: do_action("cease")
 		KEY_F: do_action("march")

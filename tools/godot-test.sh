@@ -24,7 +24,7 @@ r=$?
 for p in "$@"; do
 	l="godot/tests/output/$p.log"
 	grep -qE "XATO|SCRIPT ERROR|^ERROR: (Can|Index|Condition)" "$l" && { echo "--- $p"; grep -E "XATO|SCRIPT ERROR|^ERROR: (Can|Index|Condition)" -A1 "$l" | head -20; }
-	case $p in match=*|matrix=*) grep -E "^match|^imkoniyat" "$l" ;; esac
+	case $p in match=*|matrix=*|turnir=*) grep -E "^match|^turnir|^imkoniyat" "$l" ;; esac
 done
 grep -hE "^SINOV" $(for p in "$@"; do echo "godot/tests/output/$p.log"; done) 2>/dev/null | awk '{n++; for (i = 1; i <= NF; i++) if ($i == "tekshiruv,") c += $(i - 1)} END {printf "jami: %d sinov, %d tekshiruv\n", n, c}'
 exit $r

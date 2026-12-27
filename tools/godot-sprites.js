@@ -1,5 +1,5 @@
 // Sprite va ikonkalarni yangi uslubda qayta yasaydi: data/atlas*.png, sprites.json, icons.png.
-//   node tools/godot-sprites.js [--model=arxiv.tar.gz yoki papka] [--korish=rasm.png kalit kalit ...] [--ikonka=1: faqat ikonkalar, tayyor tasvirlardan] [--tasvir=papka: faqat 256x256 tasvirlar, papkaga oddiy nusxasi bilan; --faqat=ltank,hq — shulardan tanlanganlari]
+//   node tools/godot-sprites.js [--model=arxiv.tar.gz yoki papka] [--korish=rasm.png kalit kalit ...] [--ikonka=1: faqat ikonkalar, tayyor tasvirlardan] [--tasvirsiz=1: faqat atlas va soyalar] [--tasvir=papka: faqat 256x256 tasvirlar, papkaga oddiy nusxasi bilan; --faqat=ltank,hq — shulardan tanlanganlari]
 // Texnika modellari tools/godot-vehicles.js da, qolgan voksel modellar loyihada emas, arxivda turadi (AGENTS.md, "Grafika va ovoz manbasi"); bu yerda faqat uslub.
 // Har model 3x kattalikda chuqurlik/material/normal qatlamlariga chiziladi, bo'yaladi, keyin 3x3 o'rtacha bilan kichraytiriladi.
 // Alfa ma'nosi (team.gdshader va Sprites.decode shuni o'qiydi):
@@ -267,7 +267,7 @@ function list(ctx) {
   const hue = hues;
   for (const [kind, d] of Object.entries(U)) {
     if (d.infantry) { models[kind] = { stride: V.stride(kind) }; for (let q = 0; q < 16; q++) for (const f of [0, 4, 5, ...Array.from({ length: 16 }, (_, i) => 6 + i)]) put(`i|${kind}|0|${q}|${f}`, () => V.inf(kind, f), q / 16 * TAU, { ...botO(kind), scale: 0.475, lift: f === 5 ? 0 : TB.alt(d) }); continue; }
-    const land = !d.air && !d.naval, m0 = CARS3.get(kind), [stride, frames] = land ? CARS3.drive(kind) : [0, 1], legs = kind === 'arty' ? 1 : 0; models[kind] = { frames, stride, legs, turret: m0.turret ? m0.pivot : null }; if (m0.turret) models[kind].muzzle = tip(m0.turret); if (m0.rotors) models[kind].rotors = m0.rotors;
+    const land = !d.air && !d.naval, m0 = CARS3.get(kind), [stride, frames] = land ? CARS3.drive(kind) : [0, 1], legs = kind === 'arty' ? 1 : 0; models[kind] = { frames, stride, legs, turret: m0.turret ? m0.pivot : null }; if (m0.turret) models[kind].muzzle = tip(m0.turret); if (m0.rotors) models[kind].rotors = m0.rotors; if (CARS3.TIP[kind]) models[kind].tip = CARS3.TIPS;
     const tilts = CARS3.LEAN[kind], spin = kind === 'drone' ? 4 : 1; if (tilts) Object.assign(models[kind], { tilts, spin }); if (CARS3.JETS[kind]) models[kind].jets = CARS3.JETS[kind]; if (CARS3.WAKE[kind]) models[kind].wake = CARS3.WAKE[kind];
     for (const [fly, lift] of d.plane ? [[1, TB.alt(d)], [0, 3]] : [[1, TB.alt(d)]]) for (let q = 0; q < QN; q++) {
       const a = q / QN * TAU, o = { car: 1, leg: legion(kind), off: hue(kind), mud: land ? 1 : d.naval ? 0 : 0.35 };
@@ -275,6 +275,8 @@ function list(ctx) {
         const make = () => CARS3.lean(CARS3.get(kind, s).hull, tilts[i], d.naval), D = make()[1]; put(`u|${kind}|0|${q}|${i * spin + s}|0|${fly}`, () => make()[0], a, { ...o, lift: lift - D, z0: D });
       }
       else for (let f = 0; f < frames + legs; f++) for (let c = 0; c < (d.capacity ? 5 : 1); c++) put(`u|${kind}|0|${q}|${f}|${c}|${fly}`, () => CARS3.get(kind, f, c).hull, a, { ...o, lift });
+      // kuzovi ko'tarilgan yig'uvchi: to'rt tomonga qarab to'kadi, qolgan yo'nalishlarda faqat bo'sh kuzov tushayotgani
+      if (CARS3.TIP[kind]) for (let i = 1; i <= (q % (QN / 4) ? CARS3.TIPS - 1 : CARS3.TIPS); i++) for (let c = 0; c < (q % (QN / 4) ? 1 : 5); c++) put(`u|${kind}|0|${q}|${frames + i - 1}|${c}|${fly}`, () => CARS3.tip(kind, i, c), a, { ...o, lift });
       if (m0.turret) put(`ut|${kind}|0|${q}|${fly}`, () => m0.turret, a, { ...o, lift: lift + m0.pivot[2] });
     }
   }
@@ -360,7 +362,7 @@ function unpng(f) {   // faqat png() yozgan fayl uchun: RGBA, filtrsiz qatorlar
   const raw = zlib.inflateSync(Buffer.concat(z)), d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) { if (raw[y * (w * 4 + 1)]) throw new Error('filtrli PNG: ' + f); d.set(raw.subarray(y * (w * 4 + 1) + 1, (y + 1) * (w * 4 + 1)), y * w * 4); }
   return { w, h, d, ox: 0, oy: 0 };
 }
-function shrink(t, N, W, H, sharp, gain) {
+function squeeze(t, N, W, H, sharp, gain) {
   let x0 = N, y0 = N, x1 = 0, y1 = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (t[(y * N + x) * 4 + 3] > 120) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
   const s = Math.max((x1 - x0) / (W - 2), (y1 - y0) / (H - 2)), w = Math.round((x1 - x0) / s), h = Math.round((y1 - y0) / s), c = new Float32Array(w * h * 4), out = new Uint8Array(W * H * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {   // yuza bo'yicha o'rtacha
@@ -380,7 +382,7 @@ function icons() {
   const kinds = JSON.parse(fs.readFileSync(OUT + 'ui.json')).icons, W = kinds.length * 64, d = new Uint8Array(W * 144 * 4);
   kinds.forEach((k, i) => {
     const r = unpng(`${OUT}portraits/${k}.png`);
-    for (let f = 0; f < 3; f++) { const t = new Uint8Array(r.w * r.h * 4); over(t, r.w, r.h, r, 0, 0, [0, RED, GOLD][f]); const q = shrink(t, r.w, 64, 48, 0.8, 1.12); for (let y = 0; y < 48; y++) d.set(q.subarray(y * 256, y * 256 + 256), ((f * 48 + y) * W + i * 64) * 4); }
+    for (let f = 0; f < 3; f++) { const t = new Uint8Array(r.w * r.h * 4); over(t, r.w, r.h, r, 0, 0, [0, RED, GOLD][f]); const q = squeeze(t, r.w, 64, 48, 0.8, 1.12); for (let y = 0; y < 48; y++) d.set(q.subarray(y * 256, y * 256 + 256), ((f * 48 + y) * W + i * 64) * 4); }
   });
   fs.writeFileSync(OUT + 'icons.png', png(W, 144, d));
 }
@@ -422,8 +424,8 @@ if (!isMainThread) {
     const next = new SharedArrayBuffer(4), got = [], run = (o) => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: { dir, next, ...o } }); w.on('message', (r) => Array.isArray(r) && got.push(...r)); w.on('error', no); w.on('exit', ok); });
     const n = opt('ikonka') || opt('tasvir') ? 0 : 3, view = opt('tasvir') && path.resolve(opt('tasvir')); if (view) fs.mkdirSync(view, { recursive: true });
     if (!view) await Promise.all([...Array.from({ length: n }, () => run({}))]);
-    if (!opt('ikonka')) { const next = new SharedArrayBuffer(4); await Promise.all(Array.from({ length: 4 }, () => run({ pics: 1, next, view, only: opt('faqat') && opt('faqat').split(',') }))); }
-    if (!view) icons();   // tasvirlardan yasaladi, shuning uchun ulardan keyin
+    if (!opt('ikonka') && !opt('tasvirsiz')) { const next = new SharedArrayBuffer(4); await Promise.all(Array.from({ length: 4 }, () => run({ pics: 1, next, view, only: opt('faqat') && opt('faqat').split(',') }))); }
+    if (!view && !opt('tasvirsiz')) icons();   // tasvirlardan yasaladi, shuning uchun ulardan keyin
     if (n) {
       got.sort((a, b) => a[0] - b[0]); const SZ = 2048, PAD = 2;
       // rasmlarni takrorsiz yig'ib, sahifalarga joylaydi; bitta rasmning bir nechta ko'rinishi (kunduzgi, shomgi) bir xil joyga tushadi

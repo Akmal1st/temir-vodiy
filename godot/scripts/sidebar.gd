@@ -350,7 +350,7 @@ func refresh(selected: Array[Ent]) -> void:
 		var head := not q.list.is_empty() and q.list[0] == k
 		b.locked = why != ""
 		b.count = q.list.count(k)
-		b.progress = q.progress / b.cost if head else -1.0
+		b.progress = q.progress / Economy.due(S, S.players[0], k) if head else -1.0
 		b.ready_ = head and q.ready
 		b.poor = p.credits < b.cost
 		b.stalled = head and not q.ready and p.credits < 1
@@ -582,7 +582,7 @@ func _draw_info() -> void:
 			_pic(q.list[j], 0, Rect2(qx, 52, 32, 24))
 			if j == 0:
 				_info.draw_rect(Rect2(qx, 77, 32, 3), Color("0d0b0f"))
-				_info.draw_rect(Rect2(qx, 77, roundf(32 * (1.0 if q.ready else clampf(q.progress / Economy.price(S.players[0], q.list[0]), 0, 1))), 3), Color("9cff9c"))
+				_info.draw_rect(Rect2(qx, 77, roundf(32 * (1.0 if q.ready else clampf(q.progress / Economy.due(S, S.players[0], q.list[0]), 0, 1))), 3), Color("9cff9c"))
 			qx += 35
 
 static func _hp_color(f: float) -> Color:
@@ -625,7 +625,8 @@ func _refresh_actions(sel: Array[Ent]) -> void:
 			["patrol", "patrol", "Patrul: hozirgi joy va nuqta orasida (Z), Shift: yana nuqta", "Z", BLUE],
 			["hold", "hold", "Joyida tur: faqat yetgan nişonga otadi (X)", "X", BLUE, own.all(func(e: Ent) -> bool: return e.stance == Ent.HOLD)],
 			["cease", "cease", "Öt oçma: buyruqsiz otmaydi (C)", "C", Color("ff8a5a"), own.all(func(e: Ent) -> bool: return e.stance == Ent.CEASE)],
-			["march", "march", "Saf: guruh teng tezlikda yuradi (F)", "F", GREEN, march]]
+			["march", "march", "Saf: guruh teng tezlikda yuradi (F)", "F", GREEN, march],
+			["kind", "select", "Şu turdagi hamma birlikni tanlaş (Tab)", "Tab", GREEN]]
 		# har tur va holatdan bittasi yetadi: katta guruhda hamma juftlik tekshirilmaydi
 		var uniq := {}
 		for e: Ent in own: uniq[[e.kind, e.garrison.is_empty(), e.owner]] = e

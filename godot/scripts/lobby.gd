@@ -12,6 +12,7 @@ const SIZES: Array[int] = [74, 96, 112, 124, 140, 156, 196]
 const SIZE_NAMES: Array[String] = ["Mitti", "Kiçik", "Örta", "Keng", "Katta", "Juda katta", "Ulkan"]
 const OLD_SIZES: Array[int] = [0, 0, 1, 3, 5]   # 2.5.1 gacha tanlov tartib raqami bilan saqlangan (48..160)
 const MAX := 8
+const DRY := 1            # suvsiz xarita turi (cho'l)
 const GOLD := Color("ffc04a")
 const DIM := Color("978da1")
 
@@ -182,6 +183,11 @@ func remove(i: int) -> void:
 
 func _grow() -> void:
 	size_i = maxi(size_i, min_size(rows.size(), land))
+	for q in rows: if closed(q.colony) != "": q.colony = DB.colonies_of(q.faction)[0]
+
+## Bu xarita turida koloniyani tanlab bo'lmasligining sababi: cho'lda baza yonida suv yo'q
+func closed(id: String) -> String:
+	return "%s xaritasida suv yetarli emas" % Look.LANDS[DRY][0] if land == DRY and id != "" and colony(id).get("water", false) else ""
 
 ## Joylar: ittifoqchilar yonma-yon, qolganlari doira bo'ylab teng oraliqda
 func _seat() -> void:
@@ -326,10 +332,12 @@ func _describe(id: String) -> void:
 		return
 	var k := colony(id)
 	_desc.text = "%s · $%d\n%s" % [DB.def_of(k.element).name, Economy.cost_of(k.element), k.desc]
-	if not k.perks.is_empty(): _perk.text = "+ %s\n− %s\nYordam — %s: %s" % [k.perks.plus, k.perks.minus, k.perks.support.name, k.perks.support.desc]
+	if closed(id) != "": _perk.text = closed(id)
+	elif not k.perks.is_empty(): _perk.text = "+ %s\n− %s\nYordam — %s: %s" % [k.perks.plus, k.perks.minus, k.perks.support.name, k.perks.support.desc]
 
 func _card(id: String) -> void:
 	var on: bool = rows[sel].colony == id
+	var shut := closed(id) != ""
 	var over := [false]
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(120, 70)
@@ -340,12 +348,14 @@ func _card(id: String) -> void:
 		if id == "": c.draw_string(UiTheme.font(30), Vector2(0, 38), "?", HORIZONTAL_ALIGNMENT_CENTER, c.size.x, UiTheme.px(30), DIM)
 		else: c.draw_texture_rect_region(Sprites.icons, Rect2((c.size.x - 64) / 2, 2, 64, 48), Sprites.icon_rect(Sprites.skin(colony(id).element, 0, rows[sel].faction), 2 if rows[sel].faction else 0))
 		c.draw_string(UiTheme.font(11), Vector2(2, 64), "Tasodifiy" if id == "" else str(colony(id).name), HORIZONTAL_ALIGNMENT_CENTER, c.size.x - 4, UiTheme.px(11), GOLD if on else Color("f1e7da"))
+		if shut: c.draw_rect(box, Color(0.07, 0.06, 0.09, 0.72))
 		c.draw_rect(box, GOLD if on else Color("b9cf4c") if over[0] else Color("352f3e"), false, 2 if on else 1))
 	c.mouse_entered.connect(func() -> void: over[0] = true; c.queue_redraw(); _describe(id))
 	c.mouse_exited.connect(func() -> void: over[0] = false; c.queue_redraw(); _describe(rows[sel].colony))
 	c.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.button_index == 1 and ev.pressed:
-			Snd.play("click")
+			Snd.play("error" if shut else "click")
+			if shut: return
 			rows[sel].colony = id
 			_refresh())
 	_cards.add_child(c)
@@ -422,11 +432,12 @@ func go() -> void:
 			_who.add_theme_color_override("font_color", GOLD)
 			_who.text = "%s: koloniyani tanlang" % name_of(sel))
 		return
+	var wet := rows.any(func(q: Dictionary) -> bool: return q.colony != "" and colony(q.colony).get("water", false))
+	var l := land if land >= 0 else int(range(Look.LANDS.size()).filter(func(k: int) -> bool: return size_i >= min_size(rows.size(), k) and not (wet and k == DRY)).pick_random())
 	var list := rows.map(func(q: Dictionary) -> Dictionary:
 		var o := q.duplicate()
-		if o.colony == "": o.colony = DB.colonies_of(o.faction).pick_random()
+		if o.colony == "": o.colony = DB.colonies_of(o.faction).filter(func(id: String) -> bool: return l != DRY or not colony(id).get("water", false)).pick_random()
 		return o)
-	var l := land if land >= 0 else int(range(Look.LANDS.size()).filter(func(k: int) -> bool: return size_i >= min_size(rows.size(), k)).pick_random())
 	var time := time_of if time_of != "" else str(Look.times().pick_random())
 	if Look.LANDS[l][2] != "": time = Look.LANDS[l][2]
 	start.emit(int(_seed.text) if _seed.text.is_valid_int() else randi_range(1, 999999), SIZES[size_i], list, time, 3 + l, supers)

@@ -140,7 +140,7 @@ static func qdir(a: float, n: int = QN) -> int:
 	return posmod(U.jround(a / TAU * n), n)
 
 ## walk: yurish siklining qismi (0..1) yoki -1 — turibdi; dir — robotning ko'rsatiladigan yo'nalishi (WorldView._walk)
-## Kema va havo birligida: tilt — og'ish kadri, low — yerda turgan ko'rinishi
+## Kema va havo birligida: tilt — og'ish kadri (yig'uvchida — kuzov ko'tarilishi, 0..4), low — yerda turgan ko'rinishi
 func unit_key(e: Ent, time: float, walk := -1.0, dir := e.dir, tilt := 0, low := e.landed) -> String:
 	return _code_key(e, _unit_code(e, time, walk, dir, tilt, low))
 
@@ -188,6 +188,11 @@ func _unit_code(e: Ent, time: float, walk: float, dir: float, tilt: int, low: bo
 	var f := posmod(int(walk * n), n) + int(m.legs) if walk >= 0 else 0
 	var cap: float = e.def.get("capacity", 0)
 	var c := U.jround(e.cargo / cap * 4) if cap > 0 else 0
+	if tilt and m.has("tip"):   # ko'tarilgan kuzov: yukli holati faqat to'rt tomonga chizilgan
+		if qdir(dir) % (QN / 4):
+			tilt = mini(tilt, int(m.tip) - 1)
+			c = 0
+		f = n + tilt - 1
 	return team | qdir(dir) << 16 | f << 6 | c << 1 | (0 if e.landed else 1)
 
 func icon_rect(kind: String, faction: int) -> Rect2:

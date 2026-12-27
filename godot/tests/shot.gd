@@ -924,7 +924,7 @@ func _aid() -> void:
 	var c := S.path.nearest_free(hq.x + 6, hq.y + 5, hq.x, hq.y, 8)
 	var at := Vector2(c) * 32 + Vector2(16, 16)
 	if not Economy.has_tech(S, 0): made.append(S.create_building(0, "tech", hq.x + 3, hq.y - 5))
-	for id: String in ["arctic", "sky", "fort", "caravan"]:
+	for id: String in ["arctic", "sky", "fort", "caravan", "quake", "oasis", "scorpion", "aurora", "port", "geyser"]:
 		p.perks = Lobby.colony(id).perks
 		var d := Support.info(p)
 		made.append(S.create_unit(0, d.from, at.x - 90, at.y) if DB.units.has(d.from) else S.create_building(0, d.from, c.x - 5, c.y))
@@ -932,6 +932,13 @@ func _aid() -> void:
 		foe.stance = Ent.CEASE
 		foe.hp = 1e5
 		made.append(foe)
+		match d.id:   # yordamning o'z sharti
+			"heal":
+				for i in 4:
+					made.append(S.create_unit(0, "rifle", at.x - 100 + i * 14, at.y + 26))
+					made[-1].hp = 12
+			"tunnel": for i in 5: made.append(S.create_unit(0, "rifle", (hq.x + 1 + i % 3) * 32, (hq.y + 4 + i / 3) * 32))
+			"surge": for i in 2: made.append(S.create_building(0, "power", hq.x - 6, hq.y - 5 + i * 3))
 		S.compute_visibility()
 		Economy.count_and_power(S)
 		Support.update(S)
@@ -949,7 +956,7 @@ func _aid() -> void:
 			ok(m.support_mode, id + ": joy tanlash rejimi")
 			await _click(MOUSE_BUTTON_LEFT, U.to_screen(foe.x, foe.y) - m.cam)
 		ok(p.sup < 5 and not m.support_mode, id + ": yordam ishladi")
-		await _wait(0.7 if d.id == "frost" else 1.7 if d.id != "rush" else 0.2)
+		await _wait(0.7 if d.id == "frost" else 1.3 if d.id == "tremor" else 1.7 if d.id in ["drop", "barrage", "tunnel", "cargo"] else 0.2)
 		_shot("yordam_" + d.id)
 		await _wait(1.2)
 		if d.id == "frost": ok(foe.frozen_t > S.time, "ayoz muzlatdi")
@@ -1042,6 +1049,21 @@ func _mouse(S: Sim, units: Array[Ent]) -> void:
 	ok(m.world.selected.is_empty(), "o'ng tugma tanlovni bekor qildi")
 	await _click(MOUSE_BUTTON_LEFT, scr.call(u))
 	ok(m._own_units().size() == 1, "chap tugma birlikni tanladi")
+	# Tab: bitta vertolyotdan butun xaritadagi hamma vertolyotga
+	var birds: Array[Ent] = []
+	for i in 3: birds.append(S.create_unit(0, "heli", u.x + i * 900, u.y + 60))
+	birds.append(S.create_unit(1, "heli", u.x + 200, u.y + 60))
+	m.world.selected = {birds[0].id: true}
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	Input.parse_input_event(tab)
+	await _wait(0.3)
+	var mine := S.entities.filter(func(e: Ent) -> bool: return e.kind == "heli" and e.owner == 0 and not e.dead)
+	ok(m.selected().size() == mine.size() and mine.size() >= 3 and m.selected().all(func(e: Ent) -> bool: return e in mine), "Tab: hamma vertolyot (%d/%d)" % [m.selected().size(), mine.size()])
+	_shot("tab")
+	for e in birds: e.dead = true
+	m.world.selected = {u.id: true}
 	var f := S.create_building(0, "barracks", S.starts[0].x + 9, S.starts[0].y + 9)
 	m.world.selected = {f.id: true}
 	ok(m._orders_at(null, at.call(u)) and not m._orders_at(u, at.call(u)), "zavod: bo'sh joy yig'ilish nuqtasi, birlik tanlanadi")
