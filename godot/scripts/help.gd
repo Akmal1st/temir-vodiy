@@ -31,9 +31,10 @@ const PAGES: Array[Array] = [
 		["star", "Veteranlik", ["3 ta yöq qiliş: +25% zarar, 10% himoya.", "7 ta: +50% zarar, 20% himoya, özini tiklaydi."]],
 		["strike", "Buziş", ["Har bir daraxt va neytral bino buziladi: A ni, keyin nişonni bosing.", "Katakdagi hamma daraxt yiqilsa, u yerdan yuriş va quriş mumkin, örmon himoyasi esa yöqoladi."]]]],
 	["Birliklar", "vehicle", [
+		["tree", "Snayper pistirmasi", ["2 soniya qimirlamasa körinmaydi, eng yaqin robotlarni birma-bir yöq qiladi. Yaşirin otilgan öq ikki baravar kuçli.", "Otgaç 4 soniya (ormonda 3) körinib qoladi. Duşman 3 katak (ormonda 2) yaqin kelsa, payqaydi.", "Raqib ham pistirma qöyadi: konlar yonidagi ormonlardan ehtiyot böling, qidirişga texnika yuboring."]],
 		["enter", "Içiga kiriş", ["Kursor yaşil strelkaga aylansa, bosing. Xira bölsa, joy yöq.", "Piyoda fuqaro binosiga kiradi va içidan otadi."]],
 		["repair", "Şar-muhandis", ["Duşman binosi, neft minorasi va Ustaxonani egallaydi: atrofida quriş mumkin böladi.", "Öz binosini ta'mirlaydi. Buzilgan köprik yonida 20 soniya tursa, uni tiklaydi."]],
-		["board", "Robot + maşina", ["Robotni tanlab, Razvedka maşinasini bosing yoki ikkalasini tanlab B: maşina yangi turga aylanadi.", "Android: qöş pulemyot. Kentavr-raketa: raketa. Minomyot-android: minomyot.", "Snayper: uzoqdan otiş. Soya-android: körinmaslik. Gorilla-mex: zirh va minigun. Muhandis: texnikani ta'mirlaş.", "Maşina yöq qilinsa, robot yarim HP bilan omon qoladi."]],
+		["board", "Robot + maşina", ["Robotni tanlab, Razvedka maşinasini bosing yoki ikkalasini tanlab B: maşina yangi turga aylanadi.", "Android: qöş pulemyot. Kentavr-raketa: raketa. Minomyot-android: minomyot.", "Snayper: uzoqdan otiş. Gorilla-mex: zirh va minigun. Muhandis: texnikani ta'mirlaş.", "Maşina yöq qilinsa, robot yarim HP bilan omon qoladi."]],
 		["airsea", "Havo", ["Aerodrom mini-xaritani yoqadi va samolyotlarni çiqaradi, 4 ta joyi bor.", "Samolyot faqat buyruq bilan hujum qiladi, öq-dorisi tugasa qaytadi. Unga faqat havoga otadigan qurol yetadi."]]]],
 	["Xarita", "radar", [
 		["flag", "Muhim joylar", ["Neft minorasi: muhandis egallasa, har 10 soniyada $50.", "Kuzatuv minorasi: jangovar birlik yonida 4 soniya tursa, sizga ötadi va uzoqni körsatadi."]],

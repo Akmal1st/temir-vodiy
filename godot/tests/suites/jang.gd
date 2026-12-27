@@ -10,6 +10,7 @@ const TESTS := {
 	superqurol = KERAK,
 	aviatsiya = KERAK,
 	joy = KERAK,
+	pistirma = KERAK,
 	minoralar = KERAK,
 	robotli_mashina = KERAK,
 	koloniya_qurollari = KERAK,
@@ -468,3 +469,66 @@ func yurib_otish() -> void:
 		_run(S, 3.5)
 		ok(u.dead or u.x > x0 + 120, kind + ": to'xtamay bordi")
 		S.close()
+
+## Snayper pistirmasi: yashirinadi, eng yaqin robotni bitta o'q bilan yiqitadi, yana yashirinadi; yaqindan payqaladi, texnikaga otmaydi
+func pistirma() -> void:
+	var a := _arena()
+	var S: Sim = a[0]
+	var c: Vector2i = a[1]
+	var mk := func(o: int, k: String, x: float, y := 0.0) -> Ent:
+		var e := S.create_unit(o, k, (c.x + x) * 32 + 16, (c.y + y) * 32 + 16)
+		e.stance = Ent.CEASE if o == 1 else Ent.HUNT
+		return e
+	var run := func(sec: float) -> void:
+		for i in int(sec * 30): S.step(1.0 / 30)
+	S.cover.fill(0)
+	S.players[1].level = "easy"   # avval qidiruvsiz
+	var sn: Ent = mk.call(0, "sniper", 0)
+	run.call(2.5)
+	ok(sn.cloaked and not S.spots(1, sn), "2 soniyada yashirinmadi")
+	var tank: Ent = mk.call(1, "ltank", 5, 1)
+	run.call(1.0)
+	ok(tank.hp == tank.max_hp and sn.cloaked, "tankka otib o'zini oshkor qildi")
+	var dear: Ent = mk.call(1, "guard", 5)   # eng yaqini, zirhlisi ham bitta o'qda
+	var second: Ent = mk.call(1, "rifle", 6)
+	var cheap: Ent = mk.call(1, "rocket", 7, -1)
+	run.call(1.0)
+	ok(dear.dead and not cheap.dead and not second.dead, "eng yaqini bitta o'qda yiqilmadi: %s" % [[dear.hp, cheap.hp, second.hp]])
+	ok(not sn.cloaked and S.spots(1, sn), "otgach ko'rinmadi")
+	run.call(2.0)
+	ok(not second.dead and not cheap.dead, "yashirinmay turib yana otdi")
+	run.call(2.6)
+	ok(second.dead and not cheap.dead, "qayta yashirinib, keyingisini tanlamadi")
+	ok(U.hyp(sn.x - c.x * 32 - 16, sn.y - c.y * 32 - 16) < 8, "joyidan siljidi")
+	run.call(4.5)
+	ok(cheap.dead, "oxirgisi qoldi")
+	run.call(4.5)
+	var spy: Ent = mk.call(1, "medic", 2)
+	S.step(1.0 / 30)
+	ok(sn.cloaked and S.spots(1, sn), "2 katakdagi dushman payqamadi")
+	spy.x += 64; spy.nx = spy.x
+	S.step(1.0 / 30)
+	ok(not S.spots(1, sn), "4 katakdan payqaldi")
+	# missiyada eski qoida
+	S.mission = {id = "x"}
+	ok(not Combat.ambusher(S, sn), "missiyada ham pistirma")
+	S.mission = {}
+	# o'rmonda tezroq yashirinadi
+	S.cover.fill(1)
+	sn.fired_t = S.time - 3.1
+	S.step(1.0 / 30)
+	ok(sn.cloaked, "o'rmonda 3 soniyada yashirinmadi")
+	S.cover.fill(0)
+	run.call(1.0)
+	# raqib o'q kelgan tomonni qidiradi
+	S.players[1].level = "hard"
+	for e: Ent in S.entities.duplicate(): if e.is_unit and e != sn: e.dead = true
+	S.entities = S.entities.filter(func(e: Ent) -> bool: return not e.dead)
+	S._cells_t = -1
+	var hit: Ent = mk.call(1, "guard", 7)
+	var pal: Ent = mk.call(1, "ltank", 9)
+	pal.stance = Ent.HUNT
+	S.compute_visibility()
+	run.call(1.0)
+	ok(hit.dead and pal.order == "amove" and U.hyp(pal.ox - sn.x, pal.oy - sn.y) < 32 * 4, "raqib qidirmadi: %s" % pal.order)
+	S.close()

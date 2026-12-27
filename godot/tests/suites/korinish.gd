@@ -456,15 +456,22 @@ func ruda_qazish() -> void:
 	h.ref_id = ref.id
 	h.order = "idle"
 	ok(WorldView._docks(h, ref), "qabul joyi tanilmadi")
+	# bosqichlar tartib bilan: avval ro'parasiga keladi, keyin orqaga kiradi
+	var steps := []
+	v._shown[h.id] = [d, d, v.clk, true]
 	for k in 60:
 		v.clk += 0.05
-		v._dock_shift(h, d)
-	ok((d + v._dock_shift(h, d)).distance_to(Vector2(ref.x, ref.y) + WorldView.DOCK[Sprites.look(ref)]) < 1 and v._in_dock.has(h.id), "qabul joyiga kirmadi")
+		v._shown[h.id][1] = d + v._dock_shift(h, d)
+		v._shown[h.id][2] = v.clk
+		var st: int = v._dock_at[h.id][2]
+		if steps.is_empty() or steps[-1] != st: steps.append(st)
+	ok(steps == [WorldView.COME, WorldView.TURN, WorldView.BACK, WorldView.DUMP], "to'kish bosqichlari: %s" % [steps])
+	ok((d + v._dock_shift(h, d)).distance_to(Vector2(ref.x, ref.y) + WorldView.DOCK[Sprites.look(ref)]) < 1 and v._dock_at[h.id][2] == WorldView.DUMP, "qabul joyiga kirmadi")
 	h.hs = "seek"
 	for k in 60:
 		v.clk += 0.05
 		v._dock_shift(h, d)
-	ok(v._dock_at.is_empty() and v._in_dock.is_empty(), "qabul joyidan chiqmadi")
+	ok(v._dock_at.is_empty(), "qabul joyidan chiqmadi")
 	h.hs = "unload"
 	h.cargo = 0
 	ok(WorldView._tip(1, h, 0, 0.1) < 1, "bo'sh kuzov tushmadi")

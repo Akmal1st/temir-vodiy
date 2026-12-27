@@ -19,7 +19,7 @@ const TOOLS := {
 	repair = ["Ta'mirlaş: tugmani, keyin binoni bosing. Yana bosilsa ta'mir töxtaydi", "G", Color("b9cf4c")],
 	sell = ["Sotiş: tugmani, keyin binoni bosing. Darhol sotiladi, narxining yarmi qaytadi", "Y", Color("ffc04a")]}
 const UNIT_TABS := {
-	infantry = ["rifle", "engineer", "rocket", "grenad", "sniper", "shadow", "guard", "medic", "scorpion"],
+	infantry = ["rifle", "engineer", "rocket", "grenad", "sniper", "guard", "medic", "scorpion"],
 	vehicle = ["harvester", "scout", "ltank", "mcv", "arty", "htank", "laser", "flame", "cryo", "rtruck", "aegis", "seismic"],
 	airsea = ["gunboat", "destroyer", "heli", "cruiser", "sub", "jet", "bomber", "drone"]}
 

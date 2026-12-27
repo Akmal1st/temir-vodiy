@@ -50,7 +50,7 @@ static func blocked(S: Sim, owner: int, kind: String, producing := false) -> Str
 	var p := S.players[owner]
 	var d := DB.def_of(kind)
 	var cat := cat_of(kind)
-	if is_struct(cat) and not d.get("buildable", true): return "-"
+	if not d.get("buildable", true) and (is_struct(cat) or not producing): return "-"   # eski saqlashda boshlangan birlik tugallanadi
 	if d.has("faction") and int(d.faction) != p.faction: return "Boşqa fraksiyaniki"
 	if d.has("superweapon") and not S.supers: return "Superqurollar öçirilgan"
 	if d.has("superweapon") and p.counts.has(kind): return "Faqat bitta superqurol"
@@ -474,8 +474,10 @@ static func _nearest_ref(S: Sim, u: Ent) -> Ent:
 	return best
 
 # Qabul joyiga aylanib borish vaqtini shu ikkisi qoplaydi (o'zgartirilsa, ruda daromadini solishtiring)
-const DIG := 70.0         # har 0.35 s da qaziladigan ruda
+const DIG := 80.0         # har 0.35 s da qaziladigan ruda
 const UNLOAD := 60.0      # har 0.15 s da to'kiladigan ruda
+const BACK_IN := 2.0      # maydonchaga to'g'rilanib, orqasi bilan kirib, kuzovini ko'targuncha
+const PULL_OUT := 1.0     # kuzovini tushirib, oldinga chiqquncha
 const DOCK_WAIT := 1.5   # qabul joyi band yoki to'silgan bo'lsa, zavod yonida shuncha kutib, turgan joyidan to'kadi
 
 ## Zavodning qabul joyi: o'ng (+x) yoni; to'silgan bo'lsa old yoni
@@ -487,7 +489,7 @@ static func dock_of(S: Sim, r: Ent) -> Vector2:
 static func _dock_busy(S: Sim, u: Ent, r: Ent) -> bool:
 	for cell in S.near(r.x, r.y, T * 4.0):
 		for e: Ent in cell:
-			if e != u and e.kind == "harvester" and e.hs == "unload" and e.ref_id == r.id and not e.dead: return true
+			if e != u and e.kind == "harvester" and (e.hs == "unload" or e.hs == "undock") and e.ref_id == r.id and not e.dead: return true
 	return false
 
 static func harvester(S: Sim, u: Ent, dt: float) -> void:
@@ -577,7 +579,7 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 			if near: u.htimer -= dt
 			if near and (u.htimer <= 0 or here and not _dock_busy(S, u, r)):
 				u.hs = "unload"
-				u.htimer = 0.6   # orqasi bilan kirib, kuzovini ko'targuncha
+				u.htimer = BACK_IN
 				u.clear_path()
 			elif arrived and not near:
 				u.tries += 1
@@ -604,8 +606,12 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 			if u.cargo <= 0:
 				if u.owner == 0: S.sound("cash", u.x, u.y)
 				u.cargo = 0
-				u.hs = "seek"
+				u.hs = "undock"
+				u.htimer = PULL_OUT
 				u.tries = 0
+		"undock":
+			u.htimer -= dt
+			if u.htimer <= 0: u.hs = "seek"
 		"wait":
 			u.htimer -= dt
 			if u.htimer <= 0: u.hs = "return" if u.cargo >= cap * 0.5 else "seek"

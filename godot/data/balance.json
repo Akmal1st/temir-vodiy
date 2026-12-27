@@ -43,6 +43,7 @@
   "scout_engineer": {"name": "Ta'mirçi-mex", "desc": "Şar-muhandis boşqaradi: qurolsiz, 3 katak içidagi öz texnikasini sekundiga 14 HP ta'mirlaydi.", "hp": 260, "weapon": null, "healer": {"rate": 14, "radius": 3, "vehicles": true}}
  },
  "UNITS": {
+  "shadow": {"buildable": false},
   "destroyer": {"req": ["airfield"]},
   "engineer": {"desc": "Duşman binosi, Neft minorasi yoki Ustaxonani egallaydi: atrofida özingiz bino qura olasiz. Öz binosini töliq ta'mirlaydi."},
   "grenad": {"cost": 300, "weapon": {"dmg": 34, "splash": 0.7, "minRange": 1.5}, "strong": ["guard", "rocket", "rifle"], "weak": ["sniper", "flame", "arty"]},
@@ -50,7 +51,7 @@
   "scout": {"crew": true, "desc": "Tez, yengil zirhli, vertolyotlarga ham otadi. Içiga 1 ta robot çiqsa, yangi turga aylanadi (robotni tanlab, maşinaga öng tugma).", "sight": 9, "weapon": {"dmg": 20}, "strong": ["heli", "sniper", "rocket"], "weak": ["htank", "ltank", "guard"]},
   "arty": {"req": ["airfield"], "hp": 170, "weapon": {"minRange": 4}, "strong": ["rifle", "grenad", "guard"], "weak": ["htank", "laser", "flame"]},
   "rocket": {"weapon": {"dmg": 52}, "strong": ["heli", "htank", "laser"], "weak": ["rifle", "guard", "grenad"]},
-  "sniper": {"req": ["airfield"], "weapon": {"rate": 2.4}, "strong": ["guard", "rocket", "grenad"], "weak": ["scout", "ltank", "htank"]},
+  "sniper": {"cost": 800, "ambush": {"mult": 2, "hide": 4, "wood": 3}, "desc": "2 soniya qimirlamasa körinmas böladi, keyin eng yaqin robotlarni birma-bir yöq qiladi: yaşirin otilgan öqi ikki baravar kuçli. Otgandan keyin 4 soniya (ormonda 3) körinib qoladi, yaqin (3 katak, ormonda 2 katak) duşman payqaydi. Texnikaga kuçsiz.", "req": ["airfield"], "weapon": {"rate": 2.4}, "strong": ["guard", "rocket", "grenad"], "weak": ["scout", "ltank", "htank"]},
   "rtruck": {"req": ["airfield"], "desc": "Çöl karvoni obyekti. 8 ta raketa zalpi (45 dan, masofa 8), söng 6 soniya qayta öqlaydi. Vertolyotlarga ham otadi.", "weapon": {"reload": 6}, "strong": ["heli", "sniper", "arty"], "weak": ["rifle", "guard", "rocket"]},
   "rifle": {"strong": ["rocket", "ltank"], "weak": ["grenad", "guard", "flame"]},
   "guard": {"strong": ["rifle", "rocket", "scout"], "weak": ["sniper", "grenad", "laser"]},

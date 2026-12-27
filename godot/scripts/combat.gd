@@ -37,6 +37,7 @@ static func find_enemy(S: Sim, src: Ent, range_tiles: float, units_first: bool, 
 	if src.owner == 2: return null
 	var tm := S.team
 	var mine := tm[src.owner]
+	var lurk := src.order == "idle" and ambusher(S, src)
 	for cell in S.near(src.x, src.y, reach):
 		for e: Ent in cell:
 			if tm[e.owner] == mine or e.owner == 2 or e.dead: continue
@@ -48,6 +49,7 @@ static func find_enemy(S: Sim, src: Ent, range_tiles: float, units_first: bool, 
 			if d > r or d < min_r: continue
 			if not e.is_unit: d += 2000.0 if units_first else 120.0
 			elif e.kind == "harvester": d += 40
+			if lurk and not e.infantry: continue   # pistirmadan texnika va binoga otib o'zini oshkor qilmaydi (urilsa, javob beradi)
 			if d < bd:
 				bd = d
 				best = e
@@ -118,6 +120,10 @@ static func fire(S: Sim, src: Ent, t: Ent, w: Dictionary, from := Vector2.INF, w
 	var my := p.y + sin(ang) * r
 	var dmg: float = w.dmg * (1 + 0.25 * src.rank())
 	if src.is_unit: dmg *= S.players[src.owner].up("ammo")
+	if src.cloaked and ambusher(S, src):
+		dmg *= src.def.ambush.mult
+		var bot := S.bot_of(t.owner)
+		if bot: bot.search(t, src)
 	var mz := src.alt() - 2 if src.is_air() else 10.0 if src.is_unit else 14.0
 	var tz := t.alt() if t.is_air() else 6.0
 	src.fired_t = S.time
@@ -570,7 +576,7 @@ static func update_unit(S: Sim, u: Ent, dt: float) -> void:
 	if d.has("healer"): _heal_around(S, u, dt)
 	if u.kills >= 7 and u.hp < u.max_hp: u.hp = minf(u.max_hp, u.hp + u.max_hp * 0.02 * dt)
 	if d.has("shield") and S.time - u.hit_t >= d.shield.delay: u.shield = minf(d.shield.max, u.shield + d.shield.regen * dt)
-	if d.has("cloak") or d.has("sub") or u.infantry and S.players[u.owner].perks.has("ambush"): _cloak(S, u)
+	if d.has("cloak") or d.has("sub") or ambusher(S, u) or u.infantry and S.players[u.owner].perks.has("ambush"): _cloak(S, u)
 	if d.has("ram") and S.time >= u.ram_t and (u.stance != Ent.CEASE or u.order == "attack"): _try_ram(S, u)
 	# Bo'sh birlik navbatdagi buyruqqa o'tadi; o'q-dorisiz samolyot avval qayta qurollanadi
 	if u.order == "idle" and not u.queue.is_empty() and not (u.plane and u.ammo <= 0): S.next_order(u)
@@ -593,7 +599,8 @@ static func _combat(S: Sim, u: Ent, dt: float) -> void:
 		t = null
 		u.target = 0
 	# "O't ochma": faqat aniq buyruq (hujum, hujumkor yurish, patrul) bilan otadi. "Joyingda tur": faqat yetgan nishonga
-	var hold := u.stance == Ent.HOLD and u.order == "idle"
+	var lurk := u.order == "idle" and ambusher(S, u)   # pistirma: joyidan qimirlamaydi, yashirinmaguncha otmaydi
+	var hold := lurk or u.stance == Ent.HOLD and u.order == "idle"
 	if t and ((u.stance == Ent.CEASE and u.order != "amove") or (hold and not _in_range(S, u, t, w))):
 		t = null
 		u.target = 0
@@ -604,6 +611,9 @@ static func _combat(S: Sim, u: Ent, dt: float) -> void:
 			var near := u.order == "move" or hold
 			t = find_enemy(S, u, w.range if near else u.sight, false, w, near)
 			if t: u.target = t.id
+	if lurk and t and not u.cloaked and _hidden(S, u):
+		t = null
+		u.target = 0   # yashiringach nishonni qaytadan tanlaydi
 	match u.order:
 		"move":
 			var arrived := S.move_along(u, dt)
@@ -661,7 +671,16 @@ static func _combat(S: Sim, u: Ent, dt: float) -> void:
 static func _runs_and_guns(u: Ent) -> bool:
 	return u.infantry and not u.has_turret and not u.flag("cloak") and u.weapon.range <= 6 and u.weapon.warhead != "sniper"
 
+## Pistirma: tezkor jangdagi snayper (missiyalar eski qoidada)
+static func ambusher(S: Sim, u: Ent) -> bool:
+	return u.def.has("ambush") and S.mission.is_empty()
+
+## Yashirinishga ulguradimi: yaqinida dushman yo'q va hozir unga otilmayapti
+static func _hidden(S: Sim, u: Ent) -> bool:
+	return S.time - u.hit_t > 3 and not u.rev.has(1)
+
 static func _cloak(S: Sim, u: Ent) -> void:
+	var lurker := ambusher(S, u)
 	var sub := u.flag("sub")
 	var before := u.cloaked
 	if sub: u.cloaked = S.time - u.fired_t >= 3
@@ -669,14 +688,15 @@ static func _cloak(S: Sim, u: Ent) -> void:
 		var p := Vector2(u.x, u.y)
 		if u.still_pos == Vector2.INF or absf(p.x - u.still_pos.x) + absf(p.y - u.still_pos.y) > 0.3: u.still_t = S.time
 		u.still_pos = p
-		u.cloaked = S.time - u.still_t >= 2 and S.time - u.fired_t >= 2 and (u.def.has("cloak") or S.in_cover(u))   # Chayon darasi robotlari faqat o'rmonda
+		u.cloaked = S.time - u.still_t >= 2 and S.time - u.fired_t >= ((u.def.ambush.wood if S.in_cover(u) else u.def.ambush.hide) if lurker else 2) and (lurker or u.def.has("cloak") or S.in_cover(u))   # Chayon darasi robotlari faqat o'rmonda
 	u.rev.fill(false)
-	if not u.cloaked: return
-	if not before and u.def.has("cloak") and u.owner == 0: S.sound("cloak", u.x, u.y)
+	if not u.cloaked and not lurker: return
+	var near := 2 if sub or lurker and S.in_cover(u) else 3
+	if u.cloaked and not before and (lurker or u.def.has("cloak")) and u.owner == 0: S.sound("cloak", u.x, u.y)
 	for cell in S.near(u.x, u.y, T * 12.0):
 		for e: Ent in cell:
 			if e.dead or not S.is_enemy(e.owner, u.owner) or u.rev[e.owner]: continue
-			if dist_to(u, e) < maxf(2 if sub else 3, e.def.get("detect", 0)) * T: for o in S.sides: if S.friends(o, e.owner): u.rev[o] = true
+			if dist_to(u, e) < maxf(near, e.def.get("detect", 0)) * T: for o in S.sides: if S.friends(o, e.owner): u.rev[o] = true
 
 static func _try_ram(S: Sim, u: Ent) -> void:
 	var list: Array = []

@@ -127,7 +127,6 @@ func start(sim: Sim) -> void:
 	_ore_anim.clear()
 	_pushes.clear()
 	_dock_at.clear()
-	_in_dock.clear()
 	_ore_ov = Rect2()
 	_built.clear()
 	_ruins.clear()
@@ -679,10 +678,13 @@ func _gait(e: Ent) -> Array:
 		var was: float = g[3]
 		g[3] = U.turn(was, e.dir, 14 * dt) if e.infantry else lerp_angle(was, e.dir + sin(clk * 0.8 + e.id) * 0.5, 1 - exp(-dt * 5)) if _digs(e) else lerp_angle(was, e.dir, 1 - exp(-dt * 20))
 		if e.kind == "harvester":
-			var ref: Ent = S.get_ent(e.ref_id) if e.hs == "unload" and e.order == "idle" else null
-			var back := (0.0 if _docks(e, ref) else _away(e, ref)) if ref else 0.0
-			if ref: g[3] = U.turn(was, back, 5 * dt)
-			g[11] = _tip(g[11], e, U.ang_diff(g[3], back) if ref and _in_dock.has(e.id) else PI, dt)
+			var dock: Array = _dock_at.get(e.id, [])
+			if dock:
+				# oldinga yurganda yurgan tomoniga qaraydi, orqaga kirganda va to'kkanda — tashqariga
+				if dock[2] >= TURN and dock[2] <= DUMP: g[3] = U.turn(was, dock[3], 5 * dt)
+				elif d.length() > 12 * dt: g[3] = U.turn(was, d.angle(), 5 * dt)
+				else: g[3] = was
+			g[11] = _tip(g[11], e, U.ang_diff(g[3], dock[3]) if dock and dock[2] == DUMP else PI, dt)
 		g[8] = lerp_angle(g[8], e.tdir, 1 - exp(-dt * 24))
 		var turn := U.ang_diff(was, g[3])
 		var go := d.dot(Vector2.from_angle(g[3]))   # orqaga surilsa, oyoq ham orqaga yuradi
@@ -1107,8 +1109,9 @@ const DRUM := {harvester = [17.0, 2.8, 2.9, 8.0], harvester_l = [20.0, 4.2, 4.2,
 
 # Qabul joyi: tökayotgan yig'uvchi markazi zavod markaziga nisbatan (oldi +x ga qaraydi). Shimolda ruda bunkeri yoni, Legionda kran osti
 const DOCK := {refinery = Vector2(62, -18), refinery_l = Vector2(42, 21)}
-var _dock_at := {}   # yig'uvchi id -> [ko'rinishdagi siljishi, vaqti]
-var _in_dock := {}   # to'kish joyiga yetgan yig'uvchilar
+const LINE_UP := 26.0   # maydoncha oldida shuncha masofada to'g'rilanadi
+enum {COME, TURN, BACK, DUMP, LEAVE}   # to'kish bosqichlari: har biri oldingisi tugagach boshlanadi
+var _dock_at := {}   # yig'uvchi id -> [ko'rinishdagi siljishi, vaqti, bosqichi, to'kayotganda qaraydigan tomoni]
 
 ## Zavodning qabul joyi yonida turibdimi (to'silgan yoki uzoq kutgani turgan joyidan to'kadi)
 static func _docks(e: Ent, r: Ent) -> bool:
@@ -1116,19 +1119,46 @@ static func _docks(e: Ent, r: Ent) -> bool:
 
 ## To'kish paytida qabul joyiga orqasi bilan kiradi, keyin chiqadi: faqat ko'rinish, simulyatsiyadagi joyi o'zgarmaydi
 func _dock_shift(e: Ent, at: Vector2) -> Vector2:
-	var r: Ent = S.get_ent(e.ref_id) if e.hs == "unload" and e.order == "idle" else null
+	var r: Ent = S.get_ent(e.ref_id) if (e.hs == "unload" or e.hs == "undock") and e.order == "idle" else null
 	if r == null and not _dock_at.has(e.id): return Vector2.ZERO
-	var s: Array = _dock_at.get(e.id, [Vector2.ZERO, clk])
+	var s: Array = _dock_at.get(e.id, [])
+	var g: Array = _gaits.get(e.id, [])
+	if s.is_empty():
+		s = [Vector2.ZERO, clk, COME, 0.0 if _docks(e, r) else _away(e, r)]
+		_dock_at[e.id] = s
+		# ekranga to'kish paytida kirib qoldi: maydonchada turibdi
+		if not _shown.has(e.id) or clk - _shown[e.id][2] > 0.3:
+			s[0] = _dock_goal(e, r, at, s[3], 0)
+			s[2] = DUMP
 	var dt := clampf(clk - s[1], 0, 0.1)
-	var goal := Vector2.ZERO
-	if r: goal = Vector2(r.x, r.y) + (DOCK[Sprites.look(r)] as Vector2) - at if _docks(e, r) else -Vector2.from_angle(_away(e, r)) * 12
-	s[0] = (s[0] as Vector2).move_toward(goal, 60 * dt)
 	s[1] = clk
-	_dock_at[e.id] = s
-	if r and (s[0] as Vector2).distance_squared_to(goal) < 1: _in_dock[e.id] = true
-	else: _in_dock.erase(e.id)
-	if r == null and s[0] == Vector2.ZERO: _dock_at.erase(e.id)
+	var off := absf(U.ang_diff(g[3], s[3])) if g else 0.0
+	if r == null:   # yo'lga chiqdi: siljish yurib ketayotganda asta yo'qoladi
+		s[0] = (s[0] as Vector2).move_toward(Vector2.ZERO, 24 * dt)
+		s[2] = LEAVE
+		if s[0] == Vector2.ZERO: _dock_at.erase(e.id)
+		return s[0]
+	if e.hs == "undock" and s[2] != LEAVE and (g.is_empty() or g[11] < 0.1): s[2] = LEAVE
+	var goal := _dock_goal(e, r, at, s[3], LINE_UP if s[2] == COME or s[2] == TURN or s[2] == LEAVE else 0.0)
+	match s[2]:
+		COME:
+			var way: Vector2 = goal - s[0]
+			var bend := absf(U.ang_diff(g[3], way.angle())) if g else 0.0
+			s[0] = (s[0] as Vector2).move_toward(goal, 66 * dt * maxf(0.2, cos(bend)))
+			if way.length() < 1: s[2] = TURN
+		TURN: if off < 0.05: s[2] = BACK
+		BACK:
+			s[0] = (s[0] as Vector2).move_toward(goal, 56 * dt)
+			# silliqlangan rasm ham yetib kelsin
+			if s[0] == goal and (not _shown.has(e.id) or (_shown[e.id][1] as Vector2).distance_to(at + goal) < 1.5): s[2] = DUMP
+		LEAVE: s[0] = (s[0] as Vector2).move_toward(goal, 56 * dt)
 	return s[0]
+
+## Maydonchadan `out` piksel tashqaridagi nuqta (birlikning haqiqiy joyidan siljish)
+static func _dock_goal(e: Ent, r: Ent, at: Vector2, face: float, out: float) -> Vector2:
+	var way := Vector2.from_angle(face)
+	if _docks(e, r): return Vector2(r.x, r.y) + (DOCK[Sprites.look(r)] as Vector2) + way * out - at
+	return way * (out - 12) if out > 0 else way * -12
 
 ## Zavodga orqasi bilan turadi: bino qaysi tomonda bo'lsa, teskarisiga qaraydi (faqat ko'rinish; to'rt tomondan biri)
 static func _away(e: Ent, r: Ent) -> float:
@@ -1794,6 +1824,7 @@ func ranges_of(e: Ent) -> Array[Array]:
 	if e.def.has("pulse"): out.append([float(e.def.pulse.radius), fire, false])
 	if e.def.has("field"): out.append([float(e.def.field.radius), Color("7fd6ff"), true])
 	if e.def.has("dome"): out.append([float(e.def.dome.radius), Color("7fd6ff"), true])
+	if Combat.ambusher(S, e): out.append([2.0 if S.in_cover(e) else 3.0, Color("b9a6ff"), true])   # shu yaqinlikda payqaladi
 	if e.def.has("healer"): out.append([float(e.def.healer.radius), Color("6eff80"), true])
 	return out
 

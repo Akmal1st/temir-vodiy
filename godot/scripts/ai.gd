@@ -47,6 +47,7 @@ var _crew_t := 0.0
 var crews := 0            # mashinaga chiqqan robotlar soni
 var flanks := 0
 var used := {}            # qaysi imkoniyat necha marta ishlatildi (sinov uchun)
+var lurk := {}            # pistirmadagi snayperlar: id -> [joyi, qachondan beri]
 var patroller := 0        # baza atrofini aylanib yuradigan birlik
 var expand_at := Vector2.INF   # ikkinchi baza joyi
 var _slow_t := 0.0
@@ -135,6 +136,17 @@ func _update_vision() -> void:
 	in_sight.clear()
 	for e in S.entities:
 		if S.is_enemy(e.owner, me) and e.is_unit and not e.dead and S.spots(me, e): in_sight[e.id] = true
+
+## Pistirmadan otildi: qurbon yonidagi 3 tagacha birlik o'q kelgan tomonni qidiradi (aniq joyini bilmaydi)
+func search(hit: Ent, from: Ent) -> void:
+	if not smart(): return
+	var near: Array[Ent] = []
+	for cell in S.near(hit.x, hit.y, T * 7.0):
+		for u: Ent in cell:
+			if u.owner == me and u != hit and u.is_unit and not u.dead and not u.weapon.is_empty() and not u.is_air() and not u.naval and u.target == 0 and U.hyp(u.x - hit.x, u.y - hit.y) < T * 7: near.append(u)
+	near.sort_custom(func(a: Ent, b: Ent) -> bool: return U.hyp(a.x - from.x, a.y - from.y) < U.hyp(b.x - from.x, b.y - from.y))
+	for u in near.slice(0, 3): S.order_move(u, from.x + (randf() - 0.5) * T * 4, from.y + (randf() - 0.5) * T * 4, true)
+	if not near.is_empty(): used["search"] = used.get("search", 0) + 1
 
 ## Kuchli raqib: tarkibni moslaydi, saf bilan ikki tomondan hujum qiladi, yutqazsa chekinadi, yig'uvchilarni ovlaydi.
 ## Oson darajada va kampaniyada (missiya balansi o'zgarmasin) o'chiq.
@@ -289,6 +301,8 @@ func begin(dt: float) -> void:
 		var booked := {}
 		for e in S.entities: if e.is_unit and e.owner == me and not e.dead and e.order == "enter": booked[e.otarget] = true
 		if not booked.is_empty(): army = army.filter(func(e: Ent) -> bool: return not booked.has(e.id))
+		_ambush(army, bpos, home)
+		if not lurk.is_empty(): army = army.filter(func(e: Ent) -> bool: return not lurk.has(e.id))
 	_ctx = {army = army, harvesters = harvesters, bpos = bpos, home = home, hq = hq}
 	_todo = 1
 
@@ -537,13 +551,13 @@ func _train(p: Player, harvesters: int) -> void:
 		var inf: Array[String] = ["rifle", "rifle", "rocket"]
 		if f == 1: inf.append_array(["grenad", "grenad"])
 		elif Economy.has(p, "airfield"): inf.append("sniper")
-		var sig := "shadow" if f == 0 else "guard"
+		var sig := "sniper" if f == 0 else "guard"
 		if tech: inf.append_array([sig, "rifle" if f == 0 else "guard"])
 		var medics := 0
 		for e in S.entities: medics += 1 if e.kind == "medic" and e.owner == me and not e.dead else 0
 		if own and medics < 2 and _can("medic"): inf.append("medic")
 		if own and _can("scorpion"): inf.append_array(["scorpion", "scorpion"])
-		if tech and not made.has(sig) and _can(sig):
+		if (tech or f == 0) and not made.has(sig) and _can(sig):
 			Economy.enqueue(S, me, sig)
 			made[sig] = true
 		elif S.time > 120 and _find("engineer") == null and p.credits > (700 if _free_point() else 1200) and randf() < (0.8 if smart() and _free_point() else 0.25): Economy.enqueue(S, me, "engineer")
@@ -1114,6 +1128,72 @@ func _patrol(army: Array[Ent], base: Vector2) -> void:
 			S.order_group([u] as Array[Ent], to.x, to.y, true, false, true)
 			_use("patrol")
 			return
+
+const LURKERS := 2        # bir vaqtda pistirmadagi snayperlar
+const LURK_WAIT := 90.0   # shuncha soniya hech kimga otmasa, boshqa joyga ko'chadi
+
+## Snayperlarni qo'shindan ajratib, dushman yuradigan joy yonidagi o'rmonga yashiradi
+func _ambush(army: Array[Ent], base: Vector2, home: Vector2) -> void:
+	if not _can_use("ambush"):
+		lurk.clear()
+		return
+	for id: int in lurk.keys():
+		var u := S.get_ent(id)
+		if u == null or u.dead:
+			lurk.erase(id)
+			continue
+		var at: Vector2 = lurk[id][0]
+		var far := U.hyp(u.x - at.x, u.y - at.y) > T * 1.5
+		if far and u.moving(): lurk[id][1] = S.time   # yo'lda: kutish joyiga yetgach boshlanadi
+		if u.hp < u.max_hp * 0.5:   # payqashdi: qo'shinga qaytadi, u yerda tuzaladi
+			lurk.erase(id)
+			S.order_move(u, base.x, base.y)
+		elif S.time - maxf(lurk[id][1], u.fired_t) > LURK_WAIT:
+			var to := _lurk_spot(base, home)
+			lurk[id] = [to if to != Vector2.INF else at, S.time]
+		elif u.order == "idle" and u.target == 0 and far: S.order_move(u, at.x, at.y)
+	if lurk.size() >= LURKERS: return
+	for u in army:
+		if not Combat.ambusher(S, u) or lurk.has(u.id) or u.wave or u.retreat or u.target or u.hp < u.max_hp * 0.9 or guards.has(u.id) or raid.has(u.id): continue
+		var to := _lurk_spot(base, home)
+		if to == Vector2.INF: return
+		lurk[u.id] = [to, S.time]
+		S.order_move(u, to.x, to.y)
+		_use("ambush")
+		return
+
+## Pistirma joyi: dushmanga yaqin kon yoki bazalar orasidagi yo'l yonida, iloji bo'lsa o'rmonda, ko'rilgan minoralardan uzoqda
+func _lurk_spot(base: Vector2, home: Vector2) -> Vector2:
+	var goals: Array[Vector2] = [base.lerp(home, 0.5), base.lerp(home, 0.65)]
+	var wells: Array[Vector2] = []
+	for w in S.wells: wells.append(Vector2(w % S.W + 0.5, w / S.W + 0.5) * T)
+	wells.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_to(home) < b.distance_to(home))
+	goals.append_array(wells.slice(0, 4))
+	goals.shuffle()
+	var guns: Array[Vector2] = [home]
+	for id: int in seen:
+		var e := S.get_ent(id)
+		if e and not e.dead and not e.is_unit and S.is_enemy(e.owner, me) and not e.weapon.is_empty(): guns.append(Vector2(e.x, e.y))
+	var lab := S.path.regions(Pathfinder.LAND)
+	var from := S.path.nearest_free(floori(base.x / T), floori(base.y / T), floori(base.x / T), floori(base.y / T), 8)
+	if from.x < 0: return Vector2.INF
+	var mine: int = lab[from.y * S.W + from.x]
+	for wood in [1, 0]:
+		for g in goals:
+			var best := Vector2.INF
+			var bd := 1e9
+			for y in range(maxi(1, floori(g.y / T) - 7), mini(S.H - 1, floori(g.y / T) + 8)):
+				for x in range(maxi(1, floori(g.x / T) - 7), mini(S.W - 1, floori(g.x / T) + 8)):
+					var i := y * S.W + x
+					if S.cover[i] != wood or lab[i] != mine or not S.path.passable(i, Pathfinder.LAND): continue
+					var p := Vector2(x + 0.5, y + 0.5) * T
+					var d := absf(p.distance_to(g) - T * 6)
+					if d >= bd or p.distance_to(g) < T * 4 or p.distance_to(g) > T * 7.5: continue
+					if guns.any(func(q: Vector2) -> bool: return p.distance_to(q) < T * 9) or lurk.values().any(func(q: Array) -> bool: return p.distance_to(q[0]) < T * 4): continue
+					bd = d
+					best = p
+			if best != Vector2.INF: return best
+	return Vector2.INF
 
 ## Buzilgan ko'prik: muhandis yonida turib tiklaydi
 func _fix_bridge(u: Ent) -> bool:

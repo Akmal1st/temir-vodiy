@@ -2,6 +2,7 @@ extends "res://tests/suite.gd"
 ## Kompyuter raqib: ittifoqlar, imkoniyatlar, tiklanish, uzoq o'yinlar va o'lchovlar
 
 const TESTS := {
+	pistirma = KERAK,
 	ittifoq = KERAK,
 	devorni_yorish = KERAK,
 	flot_sharti = KERAK,
@@ -281,7 +282,7 @@ func koloniya(colony: String) -> void:
 				ids[e.id] = true
 				kinds[e.kind] = kinds.get(e.kind, 0) + 1
 				if e.kind == "tech" and tech < 0: tech = int(S.time)
-	var labs: Array = [["railgun", "shadow", "laser", "jet", "cruiser"], ["vortex", "guard", "flame", "bomber", "sub"]][f]
+	var labs: Array = [["railgun", "sniper", "laser", "jet", "cruiser"], ["vortex", "guard", "flame", "bomber", "sub"]][f]
 	var lab := labs.filter(func(k: String) -> bool: return kinds.has(k))
 	var own: String = {arctic = "cryo", sky = "drone", port = "seafort", oasis = "medic", fort = "howitzer", caravan = "rtruck", aurora = "aegis", geyser = "geotherm", quake = "seismic", scorpion = "scorpion"}[colony]
 	print("AI %s: tex %d s, lab %s, %s x%d, to'lqin %d, over '%s', yaxshilash %d, qadam o'rtacha %.1f ms, eng yomoni %.0f ms" % [colony, tech, lab, own, kinds.get(own, 0), S.ai.waves, S.over, S.players[1].upgrades.size(), (Time.get_ticks_msec() - t0) / 7200.0, worst / 1000.0])
@@ -435,3 +436,53 @@ func _duel(sims: Array[Sim], a: String, b: String, times: int, swap := false) ->
 			if not u.dead: res += (-1.0 if u.owner else 1.0) * u.def.cost * u.hp / u.max_hp / 6000
 		sum += -res if flip else res
 	return sum / times
+
+## Raqib snayperni qo'shindan ajratib, dushman yo'li yonidagi o'rmonga yashiradi, uzoq kutsa ko'chadi, shikastlansa qaytadi
+func pistirma() -> void:
+	seed(4)
+	var S := Sim.new(777, 74, 1, "normal", "", "")   # raqib — Shimol
+	var ai := S.ai
+	ok(S.players[1].faction == 0, "raqib fraksiyasi")
+	ok(Economy.blocked(S, 1, "shadow") == "-", "Soya-android hali quriladi")
+	var b := S.starts[1]
+	var sn: Array[Ent] = []
+	for k in 3:
+		var at := S.path.nearest_free(b.x + 3 + k, b.y + 4, b.x, b.y, 8)
+		sn.append(S.create_unit(1, "sniper", at.x * 32 + 16, at.y * 32 + 16))
+	for i in 800:
+		S.step(0.1)
+		S.events.clear()
+		S.sounds.clear()
+	ok(ai.lurk.size() == 2, "pistirmadagilar: %s" % ai.lurk)
+	ok(ai.used.get("ambush", 0) == 2, "imkoniyat sanog'i: %s, %s" % [ai.used, sn.map(func(e: Ent) -> Array: return [e.id, e.hp, e.dead, e.kills, e.order])])
+	var home := Vector2(S.starts[0]) * 32
+	for id: int in ai.lurk:
+		var u := S.get_ent(id)
+		var at: Vector2 = ai.lurk[id][0]
+		ok(U.hyp(u.x - at.x, u.y - at.y) < 64 and u.cloaked and not S.visible_to_player(u), "joyida yashirinmagan: %s" % [[u.x, u.y, at, u.order]])
+		ok(S.in_cover(u), "o'rmonda emas")
+		ok(at.distance_to(home) >= 32 * 9 and not u.wave, "dushman bazasiga juda yaqin")
+	var id: int = ai.lurk.keys()[0]
+	var u := S.get_ent(id)
+	# o'yinchi yig'uvchisiga emas, robotiga otadi
+	var to := Vector2.INF
+	for q in 32:
+		var c := Vector2(u.x, u.y) + Vector2.from_angle(q * TAU / 32) * 32 * 5
+		if to == Vector2.INF and S.path.passable(S.tile_of(c.x, c.y), Pathfinder.LAND) and S.vis[1][S.tile_of(c.x, c.y)] == 1: to = c
+	var prey := S.create_unit(0, "rocket", to.x, to.y)
+	prey.stance = Ent.CEASE
+	for i in 30: S.step(0.1)
+	ok(prey.dead, "pistirma otmadi: %s" % [[prey.hp, S.spots(1, prey), u.order, u.target, u.cloaked]])
+	# uzoq kutdi — ko'chadi
+	ai.lurk[id][1] = -999.0
+	u.fired_t = -999.0
+	for i in 12: S.step(0.1)
+	ok(ai.lurk[id][1] > 0, "joyini almashtirmadi")
+	u.hp = u.max_hp * 0.3
+	for i in 12: S.step(0.1)
+	ok(not ai.lurk.has(id), "shikastlangani pistirmada qoldi")
+	# saqlash
+	var S2 := _reload(S, "pistirma")
+	ok(S2.ai.lurk.size() == ai.lurk.size(), "saqlangan pistirma")
+	S2.close()
+	S.close()
