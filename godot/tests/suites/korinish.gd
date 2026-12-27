@@ -217,7 +217,16 @@ func effektlar() -> void:
 	ok(types.call().has("plume") and not types.call().has("hulk"), "kema portlashi noto'g'ri")
 	S.effects.clear()
 	Combat.kill(S, S.create_building(0, "hq", 20, 20), 1, null)
-	ok(types.call().has("ruin"), "bino cho'kish effekti yo'q")
+	ok(types.call().has("ruin"), "bino qulash effekti yo'q")
+	# bino yerga botmaydi: hamma parchasi pastga tushib, bino maydoniga sochiladi
+	var view := WorldView.new()
+	for k: String in DB.buildings:
+		if k in ["wall", "bridge"]: continue
+		var g := view._shards({kind = k, x = 700.0, y = 700.0, team = 0, floors = 1})
+		ok(not g.is_empty() and g.list.size() >= 8, "vayrona parchalari yo'q: " + k)
+		if g.is_empty(): continue
+		ok(g.list.all(func(q: Array) -> bool: return q[4] + q[5] <= WorldView.RUIN and q[3].y >= q[0].y - 10), "parcha noto'g'ri tushadi: " + k)
+	view.free()
 	S.effects.clear()
 	var a := S.create_unit(0, "htank", 700, 700)
 	var b := S.create_unit(1, "htank", 780, 700)

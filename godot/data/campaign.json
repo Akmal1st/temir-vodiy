@@ -108,7 +108,7 @@
     {
      "type": "destroyAll",
      "text": "Duşman postini yöq qiling",
-     "hint": "Askar va tanklarni ramka bilan tanlang, söng duşman binosini öng tugma bilan bosing."
+     "hint": "Askar va tanklarni ramka bilan tanlang, söng duşman binosini bosing."
     }
    ],
    "lose": "base",

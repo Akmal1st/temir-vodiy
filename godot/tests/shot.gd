@@ -52,6 +52,14 @@ func _menus() -> void:
 		await _press(q[0])
 		ok(m.menu.page == q[1], "sahifa: " + q[0])
 		_shot("menu_" + q[1])
+		if q[1] == "help":
+			var hp: Help = m.menu.find_children("*", "Help", true, false)[0]
+			for i in Help.PAGES.size():
+				hp.show_part(i)
+				await _wait(0.1)
+				ok(hp._body.get_child_count() > 3 and hp._body.size.x <= hp._scroll.size.x, "qo'llanma: " + str(Help.PAGES[i][0]))
+				_shot("yoriq_%d" % i)
+			Help.last = 0
 		await _press("Orqaga")
 	await _press("Kampaniya")
 	_shot("menu_campaign")
@@ -344,18 +352,19 @@ func _battle() -> void:
 	var units: Array[Ent] = m._own_units()
 	ok(units.size() == 5, "ramka: %d birlik" % units.size())
 	var from := Vector2(units[0].x, units[0].y)
-	await _click(MOUSE_BUTTON_RIGHT, Vector2(800, 250))
+	await _click(MOUSE_BUTTON_LEFT, Vector2(800, 250))
 	await _wait(1.5)
 	ok(Vector2(units[0].x, units[0].y).distance_to(from) > 15, "birlik yurdi")
+	await _mouse(S, units)
 
 	await _convenience(S, units)
 
 	# Shift bilan navbat, patrul, holat tugmalari
-	await _click(MOUSE_BUTTON_RIGHT, Vector2(700, 300))
+	await _click(MOUSE_BUTTON_LEFT, Vector2(700, 300))
 	for p in [Vector2(800, 420), Vector2(560, 470)]:
-		_btn(MOUSE_BUTTON_RIGHT, p, true)
+		_btn(MOUSE_BUTTON_LEFT, p, true, true)
 		await _wait(0.06)
-		_btn(MOUSE_BUTTON_RIGHT, p, false, true)
+		_btn(MOUSE_BUTTON_LEFT, p, false, true)
 		await _wait(0.06)
 	ok(units.all(func(e: Ent) -> bool: return e.queue.size() == 2), "Shift bilan navbat (%d)" % units[0].queue.size())
 	await _wait(0.2)
@@ -627,7 +636,7 @@ func _battle() -> void:
 	ok(m._enter_state(own_b) == "" and m._enter_state(car) == ("enter" if Combat.can_board(eng, car) else ""), "butun binoda belgi yo'q")
 	eng.dead = true
 	m.world.selected = {bot.id: true}
-	await _click(MOUSE_BUTTON_RIGHT, (U.to_screen(car.x, car.y, 7) - m.cam))
+	await _click(MOUSE_BUTTON_LEFT, (U.to_screen(car.x, car.y, 7) - m.cam))
 	ok(bot.order == "enter", "robotga chiqish buyrug'i")
 	m.paused = true
 	await _wait(0.2)
@@ -662,6 +671,7 @@ func _battle() -> void:
 	for e in S.entities: if e.owner == 1 and e.def.has("pilot"): e.dead = true
 
 	await _fell()
+	await _aid()
 	# superqurol
 	for e in S.entities: if e.kind == "orbital": e.charge = 300
 	await _wait(0.3)
@@ -896,6 +906,51 @@ func _drag(a: Vector2, b: Vector2) -> void:
 func _shot(n: String) -> void:
 	get_viewport().get_texture().get_image().save_png("res://tests/output/%s.png" % n)
 
+## Koloniya yordami: panel tugmasi bosiladi, xaritadan joy tanlanadi, ish bajariladi
+func _aid() -> void:
+	var S: Sim = m.S
+	var p := S.players[0]
+	var keep := [p.perks, p.colony, p.sup, m.cam, S.faction]
+	var hq := S.starts[0]
+	var made: Array[Ent] = []
+	var c := S.path.nearest_free(hq.x + 6, hq.y + 5, hq.x, hq.y, 8)
+	var at := Vector2(c) * 32 + Vector2(16, 16)
+	if not Economy.has_tech(S, 0): made.append(S.create_building(0, "tech", hq.x + 3, hq.y - 5))
+	for id: String in ["arctic", "sky", "fort", "caravan"]:
+		p.perks = Lobby.colony(id).perks
+		var d := Support.info(p)
+		made.append(S.create_unit(0, d.from, at.x - 90, at.y) if DB.units.has(d.from) else S.create_building(0, d.from, c.x - 5, c.y))
+		var foe := S.create_unit(1, "ltank", at.x, at.y)
+		foe.stance = Ent.CEASE
+		foe.hp = 1e5
+		made.append(foe)
+		S.compute_visibility()
+		Economy.count_and_power(S)
+		Support.update(S)
+		p.sup = d.full
+		m.side._sup.icon_id = d.id
+		m.side._sup.tint = Color(d.color)
+		m.side._sup._look = []
+		m.cam = U.to_screen(at.x, at.y) - m._view_size() / 2
+		m._clamp_cam()
+		await _wait(0.3)
+		var b: Control = m.side._sup
+		ok(b.visible and not b.disabled, id + ": yordam tugmasi")
+		await _click(MOUSE_BUTTON_LEFT, b.get_global_rect().get_center())
+		if d.aim:
+			ok(m.support_mode, id + ": joy tanlash rejimi")
+			await _click(MOUSE_BUTTON_LEFT, U.to_screen(foe.x, foe.y) - m.cam)
+		ok(p.sup < 5 and not m.support_mode, id + ": yordam ishladi")
+		await _wait(0.7 if d.id == "frost" else 1.7 if d.id != "rush" else 0.2)
+		_shot("yordam_" + d.id)
+		await _wait(1.2)
+		if d.id == "frost": ok(foe.frozen_t > S.time, "ayoz muzlatdi")
+		foe.dead = true
+	for e in made:
+		e.dead = true
+		if not e.is_unit: S.mark_bld(e, 0)
+	p.perks = keep[0]; p.sup = keep[2]; m.cam = keep[3]
+
 ## A + daraxtni bosish: nishon belgisi, qulash, to'nka
 func _fell() -> void:
 	var S: Sim = m.S
@@ -957,3 +1012,41 @@ func _fog_ok() -> void:
 			n += 1
 			if w._fog_d[((y + 2) * (S.W + 4) + x + 2) * 2 + 1] not in near: bad += 1
 	ok(n > 0 and bad == 0, "xarita cheti tumani (%d katak, %d xato)" % [n, bad])
+
+## Sichqoncha: chap tugma tanlaydi va buyruq beradi, o'ng tugma bekor qiladi; sozlama bilan eski tartib
+func _mouse(S: Sim, units: Array[Ent]) -> void:
+	var u := units[0]
+	var scr := func(e: Ent) -> Vector2: return U.to_screen(e.x, e.y, 9.0 if e.infantry else 7.0) - m.cam
+	m.paused = true
+	await _wait(0.5)
+	var held: Dictionary = m.world.selected.duplicate()
+	var at := func(e: Ent, shift := false, ctrl := false) -> InputEventMouseButton:
+		var q := InputEventMouseButton.new()
+		q.position = scr.call(e)
+		q.shift_pressed = shift
+		q.ctrl_pressed = ctrl
+		return q
+	var foe := S.create_unit(1, "ltank", u.x + 90, u.y)
+	ok(m._orders_at(foe, at.call(foe)) and m._orders_at(null, at.call(u)), "dushman va bo'sh joy: buyruq")
+	ok(not m._orders_at(u, at.call(u)) and not m._orders_at(u, at.call(u, true)), "o'z birligi: tanlash")
+	foe.dead = true
+	await _click(MOUSE_BUTTON_RIGHT, Vector2(800, 250))
+	ok(m.world.selected.is_empty(), "o'ng tugma tanlovni bekor qildi")
+	await _click(MOUSE_BUTTON_LEFT, scr.call(u))
+	ok(m._own_units().size() == 1, "chap tugma birlikni tanladi")
+	var f := S.create_building(0, "barracks", S.starts[0].x + 9, S.starts[0].y + 9)
+	m.world.selected = {f.id: true}
+	ok(m._orders_at(null, at.call(u)) and not m._orders_at(u, at.call(u)), "zavod: bo'sh joy yig'ilish nuqtasi, birlik tanlanadi")
+	f.dead = true
+	S.mark_bld(f, 0)
+	m.set_classic(false)
+	m.world.selected = held.duplicate()
+	m.do_action("stop")
+	await _click(MOUSE_BUTTON_RIGHT, Vector2(700, 300))
+	ok(units.all(func(e: Ent) -> bool: return e.order == "move"), "eski tartib: o'ng tugma buyruq")
+	await _click(MOUSE_BUTTON_LEFT, Vector2(800, 250))
+	ok(not m._own_units().size() == units.size(), "eski tartib: chap tugma faqat tanlaydi")
+	m.set_classic(true)
+	m.world.selected = held
+	m.do_action("stop")   # keyingi bosish joyida o'z birligi turib qolmasin
+	m.paused = false

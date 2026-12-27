@@ -2,6 +2,10 @@ extends "res://tests/suite.gd"
 ## Ruda, qurilish, navbat, yaxshilash, xarita nuqtalari, devor va suvga qurish
 
 const TESTS := {
+	kuzatuv = KERAK,
+	koloniya_erta = KERAK,
+	koloniya_afzallik = KERAK,
+	koloniya_yordam = KERAK,
 	qurilish = KERAK,
 	zavod_egasi = KERAK,
 	yaxshilash = KERAK,
@@ -322,7 +326,7 @@ func aerodrom() -> void:
 	ok(not DB.c.BUILD_ORDER.has("radar") and DB.c.BUILD_ORDER.has("airfield"), "ro'yxatda faqat Aerodrom")
 	for sec: Dictionary in [DB.units, DB.buildings]: for k: String in sec: ok(not "radar" in sec[k].get("req", []), k + " hali Radar talab qiladi")
 	for old in [false, true]:
-		var S := Sim.new(12345, 74)
+		var S := Sim.new(12345, 74, 0, "normal", "port")
 		for b in S.bots: b.enabled = false
 		var p := S.players[0]
 		var at := S.starts[0]
@@ -376,8 +380,175 @@ func qurib_bolmaydigan() -> void:
 			ok((Economy.blocked(S, o, k) == "") == on and S.possible(k) == on, "superqurol %s, yoqilgan: %s (%s)" % [k, on, Economy.blocked(S, o, k)])
 			if not on:
 				Economy.enqueue(S, o, k)
-				ok(S.players[o].queues.building.list.is_empty(), "o'chirilgan superqurol navbatga tushdi")
+				ok(S.players[o].queues.defense.list.is_empty(), "o'chirilgan superqurol navbatga tushdi")
 		var back := Sim.restore(S.serialize())
 		ok(back.supers == on, "tanlov saqlanmadi")
 		back.close()
 		S.close()
+
+## Superqurollar Mudofaa bo'limida; Super radar o'rnida Tadqiqot markazidagi yaxshilash (Aerodrom va energiya bilan ishlaydi)
+func kuzatuv() -> void:
+	for k: String in ["orbital", "missile"]:
+		ok(DB.c.DEFENSE_ORDER.has(k) and not DB.c.BUILD_ORDER.has(k) and Economy.cat_of(k) == "defense", k + " Mudofaada emas")
+	var S := Sim.new(12345, 64, 0)
+	ok(not DB.c.BUILD_ORDER.has("superradar") and Economy.blocked(S, 0, "superradar") != "", "Super radar hali quriladi")
+	var p := S.players[0]
+	p.counts = {tech = 1, power = 9}
+	var c := S.starts[0]
+	S.create_building(0, "tech", c.x + 5, c.y)
+	ok(Economy.research_blocked(S, 0, "scan").contains(DB.buildings.airfield.name) and Economy.research_blocked(S, 0, "nano") == "", "Aerodrom talabi")
+	p.counts.airfield = 1
+	ok(Economy.research_blocked(S, 0, "scan") == "", "Aerodrom bilan ochilmadi")
+	p.low_power = false
+	ok(not S.map_revealed(), "xarita oldindan ochiq")
+	p.upgrades.scan = true
+	ok(S.map_revealed(), "xarita ochilmadi")
+	p.low_power = true
+	ok(not S.map_revealed(), "energiyasiz ham ochiq")
+	p.low_power = false
+	p.counts.erase("airfield")
+	ok(not S.map_revealed(), "Aerodromsiz ham ochiq")
+	p.upgrades.clear()
+	S.create_building(0, "superradar", c.x - 6, c.y)
+	ok(S.map_revealed(), "eski saqlashdagi Super radar ishlamadi")
+	# eski saqlashda binolar navbatida qolgan superqurol
+	for busy in [false, true]:
+		var q: Player.Queue = p.queues.building
+		var d: Player.Queue = p.queues.defense
+		q.list.assign(["orbital"])
+		q.progress = 700
+		d.list.assign(["turret"] if busy else [])
+		d.progress = 0
+		p.credits = 100
+		Economy.resort(p)
+		ok(q.list.is_empty() and q.progress == 0 and d.list == (["turret"] if busy else ["orbital"]) and p.credits + d.progress == 800, "eski navbat (band: %s)" % busy)
+	S.close()
+
+## Koloniya obyekti Aerodromdan keyin ochiladi: Tadqiqot markazi shart emas; boshqa koloniyaniki yopiq; tavsifi raqamga mos
+func koloniya_erta() -> void:
+	for q: Dictionary in DB.c.COLONIES:
+		var k: String = q.element
+		var d: Dictionary = DB.units[k] if DB.units.has(k) else DB.buildings[k]
+		var S := Sim.new(77, 74, int(q.faction), "normal", q.id)
+		var p := S.players[0]
+		p.counts = {hq = 1, power = 3, refinery = 1, barracks = 1, factory = 1}
+		ok(d.req == ["airfield"], "%s: talab %s" % [k, d.req])
+		var why := Economy.blocked(S, 0, k)
+		ok(why.contains(DB.buildings.airfield.name), "%s Aerodromsiz: '%s'" % [k, why])
+		p.counts.airfield = 1
+		why = Economy.blocked(S, 0, k)
+		ok(why == "", "%s Aerodrom bilan ochilmadi: '%s'" % [k, why])
+		p.colony = "yoq"
+		ok(Economy.blocked(S, 0, k) != "", k + " boshqa koloniyaga ochiq")
+		S.close()
+	var w: Dictionary = DB.units.rtruck
+	ok(w.desc.contains("%d soniya" % w.weapon.reload), "Raketa yuk mashinasi tavsifi")
+
+## To'rt koloniyaning boshlang'ich afzalligi va voz kechishi (balance.json PERKS)
+func koloniya_afzallik() -> void:
+	for id: String in ["arctic", "sky", "fort", "caravan"]:
+		var q := Lobby.colony(id)
+		var S := Sim.new(77, 74, int(q.faction), "normal", id)
+		var p := S.players[0]
+		ok(not p.perks.is_empty(), id + ": afzallik yo'q")
+		p.counts = {hq = 1, power = 3, refinery = 1, barracks = 1, factory = 1, airfield = 1, tech = 1}
+		for k: String in p.perks.get("ban", []): ok(Economy.blocked(S, 0, k) != "", "%s: %s ochiq qolgan" % [id, k])
+		for k: String in ["ltank", "arty", "htank"]: if not k in p.perks.get("ban", []): ok(Economy.blocked(S, 0, k) == "", "%s: %s yopiq" % [id, k])
+		var tank := S.create_unit(0, "ltank", 900, 900)
+		var bot := S.create_unit(0, "rifle", 900, 950)
+		var truck := S.create_unit(0, "harvester", 900, 990)
+		ok(is_equal_approx(tank.speed, DB.units.ltank.speed * float(p.perks.get("speed", 1.0))), "%s: tank tezligi %f" % [id, tank.speed])
+		ok(is_equal_approx(bot.speed, DB.units.rifle.speed) and is_equal_approx(truck.speed, DB.units.harvester.speed), id + ": robot yoki yig'uvchi tezligi o'zgargan")
+		S.close()
+	var F := Sim.new(77, 74, 1, "normal", "fort")
+	eq(Economy.price(F.players[0], "wall"), roundi(DB.buildings.wall.cost / 2.0), "arzon devor")
+	F.close()
+	var N := Sim.new(77, 74, 0, "normal", "sky")
+	eq(Economy.price(N.players[0], "airfield"), roundi(DB.buildings.airfield.cost * 0.7), "arzon Aerodrom")
+	eq(Economy.price(N.players[0], "power"), int(DB.buildings.power.cost), "boshqa bino narxi")
+	N.close()
+	# mudofaa sekinlashtiradi, sekinlashganni Kriyo tank tezroq muzlatadi
+	var A := Sim.new(77, 74, 0, "normal", "arctic")
+	var foe := A.create_unit(1, "htank", 1000, 1000)
+	var gun := A.create_building(0, "turret", 34, 34)
+	Combat.damage(A, foe, 5, "bullet", gun)
+	ok(foe.slow_t > A.time and is_equal_approx(foe.slow_k, 0.2) and foe.chill_t > A.time, "minora sekinlashtirmadi")
+	var ice := A.create_unit(0, "cryo", 1060, 1000)
+	var after := [0.0, 0.0]
+	for i in 2:
+		foe.hp = 1e6
+		foe.cryo_acc = 0.0
+		foe.cryo_last = -9.0
+		foe.frozen_t = 0.0
+		while foe.frozen_t <= A.time and after[i] < 10:
+			foe.chill_t = A.time + 9 if i else 0.0
+			Combat.fire(A, ice, foe, ice.weapon)
+			A.time += ice.weapon.rate
+			after[i] += ice.weapon.rate
+	ok(after[1] < after[0] - 0.5, "tezroq muzlash: %s" % [after])
+	A.close()
+	# kampaniya xaritasida (gen 1) koloniya qoidalari yo'q
+	var C := Sim.new(77, 64, 0, "normal", "arctic", "", true, true, 1)
+	ok(C.players.all(func(p: Player) -> bool: return p.perks.is_empty()), "kampaniyada afzallik bor")
+	C.close()
+
+func koloniya_yordam() -> void:
+	for id: String in ["arctic", "sky", "fort", "caravan"]:
+		var S := Sim.new(77, 74, int(Lobby.colony(id).faction), "normal", id)
+		S.entities.clear()
+		var p := S.players[0]
+		var d := Support.info(p)
+		var hq := S.starts[0]
+		var c := S.path.nearest_free(S.W / 2, S.H / 2, S.W / 2, S.H / 2, 12)
+		var x := (c.x + 0.5) * 32.0
+		var y := (c.y + 0.5) * 32.0
+		Support.update(S)
+		ok(not p.sup_on and Support.use(S, 0, x, y) != "", id + ": markazsiz ishladi")
+		S.create_building(0, "tech", hq.x, hq.y)
+		p.counts = {tech = 1}
+		Support.update(S)
+		ok(not p.sup_on and Support.why(S, 0).contains(DB.def_of(d.from).name), id + ": obyektsiz to'ldi")
+		var src := S.create_unit(0, d.from, hq.x * 32, hq.y * 32) if DB.units.has(d.from) else S.create_building(0, d.from, hq.x + 4, hq.y)
+		Support.update(S)
+		eq(p.sup, 1.0, id + ": shkala")
+		var foe := S.create_unit(1, "htank", x, y)
+		var own := S.create_unit(0, "ltank", x + 20, y)
+		var prey := S.create_unit(1, "ltank", x, y + 300)
+		Combat.kill(S, prey, 0, own)
+		ok(is_equal_approx(p.sup, 1.0 + DB.units.ltank.cost / 25.0), "%s: jang shkalani surmadi (%f)" % [id, p.sup])
+		ok(Support.use(S, 0, x, y) != "" and p.sup > 0, id + ": to'lmasdan ishladi")
+		p.sup = d.full
+		if d.aim:
+			S.vis[0].fill(0)
+			ok(Support.use(S, 0, x, y) != "" and p.sup == d.full, id + ": ko'rinmagan joyga ishladi")
+			S.vis[0].fill(1)
+		var n := S.entities.size()
+		var hp := foe.hp
+		eq(Support.use(S, 0, x, y), "", id + ": ishlamadi")
+		eq(p.sup, 0.0, id + ": shkala bo'shamadi")
+		if d.id == "rush":
+			ok(is_equal_approx(S.speed_mult(own) / S.speed_mult(foe), d.k), "shiddat: %f" % S.speed_mult(own))
+			S.time += d.dur + 1
+			ok(is_equal_approx(S.speed_mult(own), S.speed_mult(foe)), "shiddat tugamadi")
+		# saqlash: yo'ldagi zarba va shkala tiklanadi
+		p.sup = 42.0
+		var R := Sim.restore(bytes_to_var(var_to_bytes(S.serialize())))
+		ok(R.players[0].sup == 42.0 and R.players[0].perks == p.perks and R.strikes.size() == S.strikes.size(), id + ": saqlash")
+		var old := S.serialize()
+		for q: Dictionary in old.players: q.erase("perks")
+		var O := Sim.restore(bytes_to_var(var_to_bytes(old)))
+		ok(O.players[0].perks.is_empty(), id + ": eski saqlashda qoida o'zgardi")
+		R.close()
+		O.close()
+		for i in 60: Combat.update_strikes(S, 0.1)
+		match d.id:
+			"frost": ok(foe.frozen_t > S.time + 3 and own.frozen_t == 0, "ayoz")
+			"drop": ok(S.entities.size() == n + 4 and S.entities[-1].kind == "rifle" and S.entities[-1].owner == 0, "desant")
+			"barrage": ok(foe.hp < hp and own.hp == own.max_hp, "zarba: %f -> %f" % [hp, foe.hp])
+		src.dead = true
+		Support.update(S)
+		ok(not p.sup_on, id + ": obyekt yo'qoldi, yordam to'lyapti")
+		S.close()
+
+func eq(got: Variant, want: Variant, what: String) -> void:
+	ok(got == want, "%s: %s, kutilgan %s" % [what, got, want])

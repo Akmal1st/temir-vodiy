@@ -6,6 +6,7 @@ extends PanelContainer
 signal build_clicked(kind: String, button: int, shift: bool)
 signal action(name: String)
 signal super_clicked
+signal support_clicked
 signal menu_clicked
 signal tool_clicked(name: String)
 signal kind_clicked(kind: String, remove: bool)   # guruh oynasidagi rasm
@@ -33,10 +34,12 @@ var S: Sim
 var mini := Minimap.new()
 var tab := "building"
 var march := true
+var classic := true          # buyruq chap tugmada (main.gd beradi)
 var speed := 1.0             # main.gd beradi, 1 dan farqli bo'lsa soat ostida ko'rinadi
 var _top := Control.new()        # pul va vaqt
 var _bar := Control.new()        # energiya
 var _super := IconButton.new("strike", "", Vector2(0, 30), Color("ffb070"))
+var _sup := IconButton.new("strike", "", Vector2(0, 30))   # koloniya yordami
 var _grid := GridContainer.new()
 var _tab_btn := {}
 var _btn := {}           # tur -> BuildButton
@@ -93,6 +96,8 @@ func _init() -> void:
 	v.add_child(tools)
 	_super.pressed.connect(func() -> void: super_clicked.emit())
 	v.add_child(_super)
+	_sup.pressed.connect(func() -> void: support_clicked.emit())
+	v.add_child(_sup)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 2)
 	for k: String in TABS:
@@ -180,8 +185,9 @@ func start(sim: Sim) -> void:
 		for k: String in lists[t]:
 			var d := DB.def_of(k)
 			if (d.has("faction") and int(d.faction) != S.faction) or (d.has("colony") and d.colony != S.players[0].colony): continue
-			if d.has("superweapon") and not S.supers: continue
+			if d.has("superweapon") and not S.supers or k in S.players[0].perks.get("ban", []): continue
 			var b := BuildButton.new(k, S.faction)
+			b.cost = Economy.price(S.players[0], k)
 			b.set_meta("tab", t)
 			b.set_meta("off", not S.possible(k))
 			b.pressed.connect(func(kind: String, btn: int, shift: bool) -> void:
@@ -191,6 +197,11 @@ func start(sim: Sim) -> void:
 			b.mouse_exited.connect(func() -> void: if _hover == k: _hover = "")
 			_grid.add_child(b)
 			_btn[k] = b
+	var h := Support.info(S.players[0])
+	if not h.is_empty():
+		_sup.icon_id = h.id
+		_sup.tint = Color(h.color)
+		_sup._look = []
 	set_tab("building")
 
 func _process(_dt: float) -> void:
@@ -271,6 +282,20 @@ func _unlocks(kind: String) -> String:
 			if kind in d.req and _btn.has(k) and not _btn[k].get_meta("off"): names.append(d.name)
 	return "" if names.is_empty() else "\nOçadi: " + ", ".join(names)
 
+## Yordam tugmasi Tadqiqot markazi yoki maxsus obyekt paydo bo'lgach ko'rinadi: ilgari paneldan joy olmaydi
+func _sync_support(p: Player) -> void:
+	var h := Support.info(p)
+	_sup.visible = not h.is_empty() and (p.sup_on or p.sup > 0)
+	if not _sup.visible: return
+	var why := Support.why(S, 0)
+	var on: bool = why == "" and p.sup >= h.full
+	_sup.disabled = not on
+	_sup.badge = on
+	_sup.label = "" if on else "!" if why != "" else U.fmt_time(h.full - p.sup)
+	_sup.progress = -1.0 if on else p.sup / h.full
+	_sup.tooltip_text = "%s: %s.\n%s" % [h.name, h.desc, why if why != "" else ("Tayyor, bosing" + (" va joyni tanlang" if h.aim else "")) if on else "Duşman obyektini yöq qilsangiz, tezroq töladi"]
+	_sup.sync()
+
 func own_super() -> Ent:
 	for e in S.entities:
 		if e.owner == 0 and not e.is_unit and e.built >= 1 and e.def.has("superweapon"): return e
@@ -301,6 +326,7 @@ func refresh(selected: Array[Ent]) -> void:
 		_super.progress = -1.0 if _super.badge else sw.charge / w.charge
 		_super.tooltip_text = "%s: %s" % [w.name, "tayyor, bosing va nişonni tanlang" if _super.badge else U.fmt_time(w.charge - sw.charge)]
 		_super.sync()
+	_sync_support(p)
 	# turkum ikonkasida navbat ko'rinadi: boshqa tab ochiq bo'lsa ham
 	for t: String in _tab_btn:
 		var tb: IconButton = _tab_btn[t]
@@ -466,7 +492,7 @@ func _draw_info() -> void:
 			return
 		var d := DB.def_of(_hover)
 		_str(_info, Vector2(9, 15), d.name, 12, TEXT)
-		_str(_info, Vector2(W - 56, 15), "$%d" % Economy.cost_of(_hover), 12, GOLD, 50, HORIZONTAL_ALIGNMENT_RIGHT)
+		_str(_info, Vector2(W - 56, 15), "$%d" % Economy.price(S.players[0], _hover), 12, GOLD, 50, HORIZONTAL_ALIGNMENT_RIGHT)
 		var at := Vector2(6, 22)
 		at = _chip(at, "heart", str(int(d.hp)), Color("ff6a5a"))
 		var pw := int(d.get("power", 0))
@@ -491,7 +517,7 @@ func _draw_info() -> void:
 		_draw_summary(W)
 		return
 	if _sel.is_empty():
-		var hints: Array = [["L", "select", ""], ["R", "move", ""], ["A", "amove", ""], ["S", "stop", ""]]
+		var hints: Array = [["L", "select"], ["L", "move"], ["R", "back"], ["A", "amove"]] if classic else [["L", "select"], ["R", "move"], ["A", "amove"], ["S", "stop"]]
 		for i in hints.size():
 			var h: Array = hints[i]
 			var at := Vector2(16 + i % 2 * W / 2, 10 + i / 2 * (_info.size.y - 38) / 1.0)
@@ -556,7 +582,7 @@ func _draw_info() -> void:
 			_pic(q.list[j], 0, Rect2(qx, 52, 32, 24))
 			if j == 0:
 				_info.draw_rect(Rect2(qx, 77, 32, 3), Color("0d0b0f"))
-				_info.draw_rect(Rect2(qx, 77, roundf(32 * (1.0 if q.ready else clampf(q.progress / Economy.cost_of(q.list[0]), 0, 1))), 3), Color("9cff9c"))
+				_info.draw_rect(Rect2(qx, 77, roundf(32 * (1.0 if q.ready else clampf(q.progress / Economy.price(S.players[0], q.list[0]), 0, 1))), 3), Color("9cff9c"))
 			qx += 35
 
 static func _hp_color(f: float) -> Color:
@@ -564,7 +590,7 @@ static func _hp_color(f: float) -> Color:
 
 func _info_text(sel: Array[Ent]) -> String:
 	if sel.is_empty() and S.time > 60: return "Qöşin, binolar, yiğuvçilar va daqiqalik daromad\nYiğuvçini bosing: bekor turganini topiş (N)"
-	if sel.is_empty(): return "Çap tugma: tanlaş, ramka\nÖng tugma: buyruq, sudrab kamera\nA yoki Ctrl+öng: hujumkor yuriş\nShift+öng: buyruqni navbatga qöşiş\nS: töxta, D: ştab joylaştiriş, H: baza\nCtrl+1..9: guruh saqlaş"
+	if sel.is_empty(): return ("Çap tugma: tanlaş, ramka, buyruq\nÖng tugma: bekor qiliş, sudrab kamera\n" if classic else "Çap tugma: tanlaş, ramka\nÖng tugma: buyruq, sudrab kamera\n") + "A yoki Ctrl+bosiş: hujumkor yuriş\nShift+bosiş: buyruqni navbatga qöşiş\nS: töxta, D: ştab joylaştiriş, H: baza\nCtrl+1..9: guruh saqlaş"
 	if sel.size() > 1:
 		var cnt := {}
 		for e in sel: cnt[e.def.name] = cnt.get(e.def.name, 0) + 1

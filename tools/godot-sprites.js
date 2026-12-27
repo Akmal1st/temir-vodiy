@@ -1,5 +1,5 @@
 // Sprite va ikonkalarni yangi uslubda qayta yasaydi: data/atlas*.png, sprites.json, icons.png.
-//   node tools/godot-sprites.js [--model=arxiv.tar.gz yoki papka] [--korish=rasm.png kalit kalit ...] [--ikonka=1] [--tasvir=papka: faqat 256x256 tasvirlar, papkaga oddiy nusxasi bilan; --faqat=ltank,hq — shulardan tanlanganlari]
+//   node tools/godot-sprites.js [--model=arxiv.tar.gz yoki papka] [--korish=rasm.png kalit kalit ...] [--ikonka=1: faqat ikonkalar, tayyor tasvirlardan] [--tasvir=papka: faqat 256x256 tasvirlar, papkaga oddiy nusxasi bilan; --faqat=ltank,hq — shulardan tanlanganlari]
 // Texnika modellari tools/godot-vehicles.js da, qolgan voksel modellar loyihada emas, arxivda turadi (AGENTS.md, "Grafika va ovoz manbasi"); bu yerda faqat uslub.
 // Har model 3x kattalikda chuqurlik/material/normal qatlamlariga chiziladi, bo'yaladi, keyin 3x3 o'rtacha bilan kichraytiriladi.
 // Alfa ma'nosi (team.gdshader va Sprites.decode shuni o'qiydi):
@@ -354,11 +354,33 @@ function build(k, s, extra) {
   }
   return { im, b };
 }
+// Panel ikonkalari (64x48, uch rangda) tayyor 256 lik tasvirdan kichraytiriladi: mayda detallar yo'qolmasin
+function unpng(f) {   // faqat png() yozgan fayl uchun: RGBA, filtrsiz qatorlar
+  const b = fs.readFileSync(f), z = []; let w, h; for (let p = 8; p < b.length;) { const n = b.readUInt32BE(p), t = b.toString('latin1', p + 4, p + 8), q = b.subarray(p + 8, p + 8 + n); if (t === 'IHDR') { w = q.readUInt32BE(0); h = q.readUInt32BE(4); } if (t === 'IDAT') z.push(q); p += n + 12; }
+  const raw = zlib.inflateSync(Buffer.concat(z)), d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) { if (raw[y * (w * 4 + 1)]) throw new Error('filtrli PNG: ' + f); d.set(raw.subarray(y * (w * 4 + 1) + 1, (y + 1) * (w * 4 + 1)), y * w * 4); }
+  return { w, h, d, ox: 0, oy: 0 };
+}
+function shrink(t, N, W, H, sharp, gain) {
+  let x0 = N, y0 = N, x1 = 0, y1 = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (t[(y * N + x) * 4 + 3] > 120) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+  const s = Math.max((x1 - x0) / (W - 2), (y1 - y0) / (H - 2)), w = Math.round((x1 - x0) / s), h = Math.round((y1 - y0) / s), c = new Float32Array(w * h * 4), out = new Uint8Array(W * H * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {   // yuza bo'yicha o'rtacha
+    const o = (y * w + x) * 4, ax = x0 + x * s, ay = y0 + y * s; let n = 0, A = 0;
+    for (let j = Math.floor(ay); j < ay + s && j < N; j++) for (let i = Math.floor(ax); i < ax + s && i < N; i++) { const k = (Math.min(i + 1, ax + s) - Math.max(i, ax)) * (Math.min(j + 1, ay + s) - Math.max(j, ay)), q = (j * N + i) * 4, a = t[q + 3] / 255 * k; n += k; A += a; for (let e = 0; e < 3; e++) c[o + e] += t[q + e] * a; }
+    for (let e = 0; e < 3; e++) c[o + e] /= A || 1; c[o + 3] = A / n;
+  }
+  const X = (W - w) >> 1, Y = (H - h) >> 1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {   // qo'shnilari o'rtachasidan farqi kuchaytiriladi
+    const o = (y * w + x) * 4, q = ((y + Y) * W + x + X) * 4; if (c[o + 3] < 0.26) continue;
+    for (let e = 0; e < 3; e++) { let m = 0, k = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const u = x + i, v = y + j; if (u < 0 || v < 0 || u >= w || v >= h) continue; const g = (2 - Math.abs(i)) * (2 - Math.abs(j)) * c[(v * w + u) * 4 + 3]; m += c[(v * w + u) * 4 + e] * g; k += g; } out[q + e] = Math.max(0, Math.min(255, (c[o + e] + (c[o + e] - m / k) * sharp) * gain)); }
+    out[q + 3] = Math.max(0, Math.min(1, (c[o + 3] - 0.25) * 2.2)) * 255;
+  }
+  return out;
+}
 function icons() {
   const kinds = JSON.parse(fs.readFileSync(OUT + 'ui.json')).icons, W = kinds.length * 64, d = new Uint8Array(W * 144 * 4);
   kinds.forEach((k, i) => {
-    const bld = TB.VXB.has(k), e = { deep: 1, gain: bld ? 1.12 : 1.35, ink: bld ? null : [84, 90, 116] }, t0 = build(k, 1, e).b, s = Math.min(1.6, 60 / (t0[2] - t0[0]), 45 / (t0[3] - t0[1])), { im, b } = build(k, s, e), x = Math.round(32 - (b[0] + b[2]) / 2), y = Math.round(24 - (b[1] + b[3]) / 2);
-    for (let f = 0; f < 3; f++) { const t = new Uint8Array(64 * 48 * 4); for (const [r, X, Y] of im) over(t, 64, 48, r, x + X, y + Y, [0, RED, GOLD][f]); for (let y = 0; y < 48; y++) d.set(t.subarray(y * 256, y * 256 + 256), ((f * 48 + y) * W + i * 64) * 4); }
+    const r = unpng(`${OUT}portraits/${k}.png`);
+    for (let f = 0; f < 3; f++) { const t = new Uint8Array(r.w * r.h * 4); over(t, r.w, r.h, r, 0, 0, [0, RED, GOLD][f]); const q = shrink(t, r.w, 64, 48, 0.8, 1.12); for (let y = 0; y < 48; y++) d.set(q.subarray(y * 256, y * 256 + 256), ((f * 48 + y) * W + i * 64) * 4); }
   });
   fs.writeFileSync(OUT + 'icons.png', png(W, 144, d));
 }
@@ -384,7 +406,7 @@ function portrait(k, dir) {
 
 if (!isMainThread) {
   const ctx = load(workerData.dir); TB = ctx.TB; M = TB.VX.M; NEWB = require('./godot-buildings.js')(TB); CARS3 = require('./godot-vehicles.js')(TB); DRESS = require('./godot-dress.js')(TB); MAIL = require('./godot-armour.js')(TB); LEG = require('./godot-legion.js')(TB, CARS3, NEWB, require('./godot-robots.js')(TB));
-  sharpen(workerData.pics); if (workerData.pics) { const P = portraits(ctx), n = new Int32Array(workerData.next); let i; fs.mkdirSync(OUT + 'portraits', { recursive: true }); while ((i = Atomics.add(n, 0, 1)) < P.length) portrait(P[i], workerData.view); parentPort.postMessage('tasvirlar'); } else if (workerData.icons) { icons(); parentPort.postMessage('ikonkalar'); } else {
+  sharpen(workerData.pics); if (workerData.pics) { const P = portraits(ctx), n = new Int32Array(workerData.next); let i; fs.mkdirSync(OUT + 'portraits', { recursive: true }); while ((i = Atomics.add(n, 0, 1)) < P.length) portrait(P[i], workerData.view); parentPort.postMessage('tasvirlar'); } else {
     const { J } = list(ctx); let i; const buf = new Int32Array(workerData.next);
     while ((i = Atomics.add(buf, 0, 8)) < J.length) { const r = []; for (let k = i; k < Math.min(J.length, i + 8); k++) { LIGHT = DAY; const p = draw(J[k]); LIGHT = DUSK; const e = draw(J[k]); LIGHT = DAY; r.push([k, trim(p), trim(e), p.sh && p.sh.map(trim)]); } parentPort.postMessage(r); }
   }
@@ -399,8 +421,9 @@ if (!isMainThread) {
   } else {
     const next = new SharedArrayBuffer(4), got = [], run = (o) => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: { dir, next, ...o } }); w.on('message', (r) => Array.isArray(r) && got.push(...r)); w.on('error', no); w.on('exit', ok); });
     const n = opt('ikonka') || opt('tasvir') ? 0 : 3, view = opt('tasvir') && path.resolve(opt('tasvir')); if (view) fs.mkdirSync(view, { recursive: true });
-    if (!view) await Promise.all([run({ icons: 1 }), ...Array.from({ length: n }, () => run({}))]);
+    if (!view) await Promise.all([...Array.from({ length: n }, () => run({}))]);
     if (!opt('ikonka')) { const next = new SharedArrayBuffer(4); await Promise.all(Array.from({ length: 4 }, () => run({ pics: 1, next, view, only: opt('faqat') && opt('faqat').split(',') }))); }
+    if (!view) icons();   // tasvirlardan yasaladi, shuning uchun ulardan keyin
     if (n) {
       got.sort((a, b) => a[0] - b[0]); const SZ = 2048, PAD = 2;
       // rasmlarni takrorsiz yig'ib, sahifalarga joylaydi; bitta rasmning bir nechta ko'rinishi (kunduzgi, shomgi) bir xil joyga tushadi

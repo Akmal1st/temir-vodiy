@@ -13,6 +13,10 @@ static func is_struct(cat: String) -> bool:
 static func cost_of(kind: String) -> int:
 	return int(DB.def_of(kind).cost)
 
+## Koloniya chegirmasi bilan
+static func price(p: Player, kind: String) -> int:
+	return roundi(cost_of(kind) * float(p.perks.get("cost", {}).get(kind, 1.0)))
+
 static func count_and_power(S: Sim) -> void:
 	for p in S.players:
 		p.counts = {}
@@ -46,6 +50,7 @@ static func blocked(S: Sim, owner: int, kind: String, producing := false) -> Str
 	if d.has("superweapon") and not S.supers: return "Superqurollar öçirilgan"
 	if d.has("superweapon") and p.counts.has(kind): return "Faqat bitta superqurol"
 	if d.has("colony") and d.colony != p.colony: return "Boşqa koloniyaniki"
+	if kind in p.perks.get("ban", []): return "Koloniyangiz buni qurmaydi"
 	var prod: String = DB.c.PRODUCER[cat]
 	if not p.counts.has(prod): return "Kerak: " + DB.buildings[prod].name
 	for r: String in d.req:
@@ -69,7 +74,7 @@ static func plane_room(S: Sim, owner: int, producing := false) -> int:
 static func build_time(S: Sim, owner: int, kind: String) -> float:
 	var p := S.players[owner]
 	var n: int = p.counts.get(DB.c.PRODUCER[cat_of(kind)], 1)
-	var t := cost_of(kind) / 75.0 / (1 + 0.4 * (n - 1)) / p.build_mult
+	var t := price(p, kind) / 75.0 / (1 + 0.4 * (n - 1)) / p.build_mult
 	return maxf(1.5, t * 2 if p.low_power else t)
 
 static func enqueue(S: Sim, owner: int, kind: String, count := 1) -> bool:
@@ -95,6 +100,21 @@ static func cancel(S: Sim, owner: int, kind: String) -> bool:
 	q.list.remove_at(i)
 	return true
 
+## Eski saqlash: bo'limi o'zgargan bino (superqurollar endi Mudofaada) o'z navbatiga o'tadi, u band bo'lsa puli qaytadi
+static func resort(p: Player) -> void:
+	for cat: String in ["building", "defense"]:
+		var q: Player.Queue = p.queues[cat]
+		if q.list.is_empty() or cat_of(q.list[0]) == cat: continue
+		var to: Player.Queue = p.queues[cat_of(q.list[0])]
+		if to.list.is_empty():
+			to.list.append(q.list[0])
+			to.progress = q.progress
+			to.ready = q.ready
+		else: p.credits += q.progress
+		q.list.clear()
+		q.progress = 0
+		q.ready = false
+
 static func production(S: Sim, owner: int, dt: float) -> void:
 	var p := S.players[owner]
 	for cat in Player.CATS:
@@ -119,7 +139,7 @@ static func production(S: Sim, owner: int, dt: float) -> void:
 				q.progress = 0
 			q.list.push_front(q.list.pop_at(i))
 		var kind := q.list[0]
-		var cost := float(cost_of(kind))
+		var cost := float(price(p, kind))
 		if q.progress >= cost - 0.01:
 			if is_struct(cat):
 				q.progress = cost
@@ -152,7 +172,9 @@ static func research_blocked(S: Sim, owner: int, id: String) -> String:
 	var p := S.players[owner]
 	if p.upgrades.has(id): return "Ötkazib bölingan"
 	if p.research != "": return "Bir vaqtda faqat bitta yaxşilaş"
-	return "" if has_tech(S, owner) else "Kerak: " + DB.buildings.tech.name
+	if not has_tech(S, owner): return "Kerak: " + DB.buildings.tech.name
+	var need: String = DB.upgrades[id].get("need", "")
+	return "" if need == "" or has(p, need) else "Kerak: " + DB.buildings[need].name
 
 static func start_research(S: Sim, owner: int, id: String) -> bool:
 	if research_blocked(S, owner, id) != "": return false
@@ -177,7 +199,7 @@ static func research(S: Sim, owner: int, dt: float) -> void:
 	if p.research_p < d.cost - 0.01: return
 	p.upgrades[p.research] = true
 	if p.research == "engine":
-		for e in S.entities: if e.is_unit and e.owner == owner and not e.infantry: e.speed = e.def.speed * p.up("engine")
+		for e in S.entities: if e.is_unit and e.owner == owner and not e.infantry: e.speed = S.base_speed(e)
 	p.research = ""
 	p.research_p = 0.0
 	if owner == 0: S.notify("ready", d.name + ": yaxşilaş tayyor", "upgrade")
@@ -254,7 +276,7 @@ static func place_walls(S: Sim, owner: int, a: Vector2i, b: Vector2i, box := fal
 	if blocked(S, owner, "wall") != "": return 0
 	while p.queues.defense.list.has("wall"): cancel(S, owner, "wall")   # eski saqlashda navbatda qolgan devor
 	var n := 0
-	var cost := cost_of("wall")
+	var cost := price(p, "wall")
 	for c in wall_line(a, b, box):
 		if p.credits < cost: break
 		if not S.can_place("wall", c.x, c.y, owner, true): continue
@@ -277,7 +299,7 @@ static func default_face(S: Sim, owner: int, x: float, y: float) -> float:
 ## Sotilgan summa yoki -1 (sotib bo'lmaydi)
 static func sell(S: Sim, b: Ent) -> int:
 	if b.dead or b.is_unit or b.kind == "house" or b.kind == "bridge" or b.def.has("point"): return -1
-	var refund := int(b.def.get("sellValue", b.def.cost) * 0.5 * (b.hp / b.max_hp))
+	var refund := int(b.def.get("sellValue", price(S.players[b.owner], b.kind)) * 0.5 * (b.hp / b.max_hp))
 	var crew := b.built >= 1 and refund >= 200
 	if crew: refund -= cost_of("rifle")
 	S.players[b.owner].credits += refund

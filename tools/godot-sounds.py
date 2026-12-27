@@ -156,6 +156,13 @@ def orbital(v):   # 2.2 s: sun'iy yo'ldosh quvvat yig'adi, so'ng nur tushadi
     d = 2.2; return mix(d, (0, 0.4, note(1319, 0.2, 0.05)), (0.25, 0.4, note(1319, 0.2, 0.05)), (0, 0.6, sweep(d, 90, 900, 1.6, 'saw', 0.01) * line(d, (0, 0), (2.0, 1), (2.2, 0.2))), (0.4, 0.5, noise(1.8, 2000, 9000) * line(1.8, (0, 0), (1.6, 1), (1.8, 0))))
 def launch(v):   # 3.5 s: start gumburlashi, uzoqlashish, tushayotgan hushtak
     d = 3.5; return mix(d, (0, 0.6, clank(0.4, 240, 0.1)), (0.1, 1.0, dark(2.4, [900, 3000, 5000, 2200, 700], 0.45) * fade(2.4, 0.15, 1.7)), (0.1, 1.0, noise(2.4, 30, 160) * fade(2.4, 0.2, 1.6)), (2.0, 0.35, sweep(1.45, 2300, 500, 0.9) * line(1.45, (0, 0), (1.3, 1), (1.45, 0))), (2.0, 0.4, noise(1.45, 600, 2500) * line(1.45, (0, 0), (1.35, 1), (1.45, 0))))
+def frost(v):   # 1 s da ayoz yig'iladi, so'ng hammasi qarsillab muzlaydi
+    d = 2.0; return room(mix(d, (0, 0.8, noise(1.05, 2500, 12000) * line(1.05, (0, 0), (0.95, 1), (1.05, 0))), (0, 0.4, sweep(1.0, 300, 1500, 0.3, vib=0.02) * line(1.0, (0, 0), (0.95, 1), (1.0, 0))), (1.0, 1.0, thump(0.4, 160, 50, 0.08)),
+        *[(1.0 + rng.random() * 0.45, 0.35, note(2200 + rng.random() * 3200, 0.35, 0.05)) for _ in range(14)], (1.0, 0.9, crumbs(0.7, 34, 2500, 10000))), 0.5, 0.25, 7000)
+def drop(v):   # 2.5 s: transport samolyoti o'tib ketadi, parashyutlar ochiladi
+    d = 2.6; return mix(d, (0, 0.9, noise(d, 70, 420) * line(d, (0, 0.1), (0.7, 1), (2.6, 0))), (0, 0.5, sweep(d, 150, 95, shape='saw') * line(d, (0, 0.1), (0.7, 1), (2.4, 0))), *[(0.75 + i * 0.22, 0.8, noise(0.2, 300, 2600) * env(0.2, 0.05, 0.012)) for i in range(4)], (2.4, 0.5, thump(0.2, 150, 60, 0.04)))
+def rush(v):   # dvigatellar birdan yuqori aylanishga o'tadi
+    d = 1.5; return drive(mix(d, (0, 0.8, sweep(d, 55, 210, 0.6, shape='saw') * fade(d, 0.05, 0.4)), (0, 0.6, sweep(d, 83, 316, 0.6, shape='saw') * fade(d, 0.05, 0.4)), (0, 0.5, noise(d, 200, 2600) * line(d, (0, 0.2), (1.0, 1), (1.5, 0))), (0.0, 0.7, clank(0.25, 420, 0.05))), 1.5)
 def armed(v): return room(mix(1.7, *[(i * 0.5, 0.6, (sweep(0.45, 440, 880, 0.3, 'sq')) * fade(0.45, 0.05, 0.1)) for i in range(3)], (0, 0.6, clank(0.4, 200, 0.12))), 0.5, 0.25, 3000)
 
 # ---------- Baza ishlari ----------
@@ -439,6 +446,7 @@ LEVEL = {
     'quake': (1, -22),
     'pulse': (1, -24),
     'hit': (3, -26), 'dirt': (3, -26), 'boom': (3, -20), 'wreck': (3, -19), 'bigboom': (2, -17), 'crumble': (2, -23), 'nuke': (1, -14), 'splash': (2, -24), 'crash': (2, -20), 'botdie': (3, -24), 'timber': (2, -25), 'ram': (1, -21),
+    'frost': (1, -21), 'drop': (1, -21), 'rush': (1, -22),
     'orbital': (1, -20), 'launch': (1, -18), 'armed': (1, -21),
     'build': (1, -22), 'wall': (1, -24), 'deploy': (1, -21), 'bridge': (1, -23), 'repair': (1, -26), 'sell': (1, -23), 'cash': (1, -28), 'unload': (3, -31), 'capture': (1, -23), 'enter': (1, -25), 'leave': (1, -25), 'takeoff': (1, -24), 'land': (1, -26), 'cloak': (1, -28),
     'rank': (1, -24), 'research': (1, -25), 'upgrade': (1, -22), 'ready': (1, -22), 'goal': (1, -21),

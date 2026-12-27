@@ -27,6 +27,7 @@ var _list := VBoxContainer.new()
 var _cards := GridContainer.new()
 var _who := Label.new()
 var _desc := Label.new()
+var _perk := Label.new()     # koloniyaning afzalligi, voz kechishi va yordami
 var _map := Control.new()
 var _seed := LineEdit.new()
 var _size := OptionButton.new()
@@ -58,6 +59,12 @@ func _init(last: Dictionary) -> void:
 	sup.button_pressed = supers
 	sup.toggled.connect(func(on: bool) -> void: Snd.play("click"); supers = on)
 	left.add_child(sup)
+	_perk.custom_minimum_size = Vector2(500, 0)
+	_perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiTheme.type(_perk, 12)
+	_perk.add_theme_constant_override("line_spacing", -2)
+	_perk.add_theme_color_override("font_color", Color("c6bdcd"))
+	left.add_child(_perk)
 	var right := VBoxContainer.new()
 	right.custom_minimum_size.x = 340
 	main.add_child(right)
@@ -313,11 +320,13 @@ static func colony(id: String) -> Dictionary:
 	return {}
 
 func _describe(id: String) -> void:
+	_perk.text = ""
 	if id == "":
 		_desc.text = "Koloniya jang boşida tasodifiy tanlanadi."
 		return
 	var k := colony(id)
 	_desc.text = "%s · $%d\n%s" % [DB.def_of(k.element).name, Economy.cost_of(k.element), k.desc]
+	if not k.perks.is_empty(): _perk.text = "+ %s\n− %s\nYordam — %s: %s" % [k.perks.plus, k.perks.minus, k.perks.support.name, k.perks.support.desc]
 
 func _card(id: String) -> void:
 	var on: bool = rows[sel].colony == id

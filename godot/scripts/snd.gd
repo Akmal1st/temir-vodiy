@@ -6,7 +6,7 @@ const COMMON := {
 	quake = [1, 2, 120, 2],
 	pulse = [1, 1, 150, 2], hit = [3, 0, 60, 4], dirt = [3, 0, 60, 4], boom = [3, 2, 70, 4],
 	wreck = [3, 2, 70, 4], bigboom = [2, 3, 90, 3], crumble = [2, 1, 80, 3], nuke = [1, 4, 0, 2], splash = [2, 1, 90, 3], crash = [2, 3, 90, 3],
-	botdie = [3, 1, 80, 3], timber = [2, 1, 120, 3], ram = [1, 2, 120, 2], orbital = [1, 4, 0, 2], launch = [1, 4, 0, 2], armed = [1, 4, 70, 1],
+	botdie = [3, 1, 80, 3], timber = [2, 1, 120, 3], ram = [1, 2, 120, 2], frost = [1, 3, 90, 2], drop = [1, 3, 90, 2], rush = [1, 3, 90, 2], orbital = [1, 4, 0, 2], launch = [1, 4, 0, 2], armed = [1, 4, 70, 1],
 	build = [1, 3, 90, 2], wall = [1, 2, 120, 2], deploy = [1, 3, 90, 2], bridge = [1, 3, 90, 2], repair = [1, 2, 120, 2], sell = [1, 3, 90, 2],
 	cash = [1, 2, 150, 1], unload = [3, 1, 110, 2], capture = [1, 3, 90, 2], enter = [1, 2, 120, 2], leave = [1, 2, 120, 2], takeoff = [1, 2, 120, 2],
 	land = [1, 2, 120, 2], cloak = [1, 2, 120, 2], rank = [1, 2, 120, 2], research = [1, 4, 70, 2], upgrade = [1, 4, 70, 2], ready = [1, 4, 70, 2],

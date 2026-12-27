@@ -15,6 +15,7 @@ var _sell := [[], 0]               # sotishni tasdiqlash: [bino id lari, vaqt]
 var _obj_key := ""
 var placing := ""
 var super_mode := false
+var support_mode := false    # koloniya yordami uchun joy tanlanyapti
 var attack_mode := false
 var patrol_mode := false
 var tool := ""                   # "repair" yoki "sell": bosilgan o'z binosiga shu amal qo'llanadi (G, Y)
@@ -123,6 +124,7 @@ func _ready() -> void:
 	side.build_clicked.connect(_on_build)
 	side.action.connect(do_action)
 	side.super_clicked.connect(func() -> void: _cancel_modes(); super_mode = true)
+	side.support_clicked.connect(_on_support)
 	side.tool_clicked.connect(set_tool)
 	side.kind_clicked.connect(func(kind: String, remove: bool) -> void:
 		for e in selected(): if (e.kind == kind) == remove: world.selected.erase(e.id)
@@ -181,6 +183,13 @@ func show_hp(on: bool) -> void:
 	settings.hp = on
 	world.all_hp = on
 	Store.write("settings", settings)
+
+## Buyruq qaysi tugmada: true — chapda, o'ng tugma tanlovni bekor qiladi; false — o'ngda
+func set_classic(on: bool) -> void:
+	settings.classic = on
+	side.classic = on
+	Store.write("settings", settings)
+	_ui_t = 0
 
 func show_fps(on: bool) -> void:
 	settings.fps = on
@@ -396,6 +405,7 @@ func start_sim(sim: Sim) -> void:
 	talk.clear()
 	talk.faction = S.faction
 	_share_map()
+	side.classic = settings.classic
 	side.start(S)
 	_radar.start(S)
 	_radar.visible = false
@@ -594,7 +604,7 @@ func _process(dt: float) -> void:
 	for mm: Minimap in [side.mini, _radar]:
 		mm.cam = v
 		mm.fog = world.fog_tex
-		mm.aiming = attack_mode or patrol_mode or super_mode
+		mm.aiming = attack_mode or patrol_mode or super_mode or support_mode
 	_drag_to = m
 	_box.queue_redraw()
 	_ui_t -= dt
@@ -937,7 +947,7 @@ func _give(u: Ent, type: String, target: int, more: bool) -> void:
 func _cursor(h: Ent, over_ui: bool) -> Input.CursorShape:
 	if menu.visible: return Input.CURSOR_ARROW
 	if tool != "": return TOOL_CURSOR[tool][0 if h or over_ui else 1]
-	if attack_mode or patrol_mode or super_mode: return Input.CURSOR_CROSS
+	if attack_mode or patrol_mode or super_mode or support_mode: return Input.CURSOR_CROSS
 	if h == null: return Input.CURSOR_ARROW
 	var inside := _enter_state(h) if placing == "" and not Input.is_key_pressed(KEY_CTRL) else ""
 	if inside != "": return ENTER_CURSOR[inside]
@@ -1141,7 +1151,7 @@ func _on_build(kind: String, button: int, shift: bool) -> void:
 	if kind == "wall":
 		# devor navbatsiz: darhol chiziladi
 		var no := Economy.blocked(S, 0, kind)
-		if no == "" and S.players[0].credits < Economy.cost_of(kind): no = "Pul yetarli emas"
+		if no == "" and S.players[0].credits < Economy.price(S.players[0], kind): no = "Pul yetarli emas"
 		if no != "": _warn(no)
 		else:
 			_cancel_modes()
@@ -1159,11 +1169,28 @@ func _on_build(kind: String, button: int, shift: bool) -> void:
 	elif Economy.enqueue(S, 0, kind, 5 if shift else 1): Snd.play("queue")
 	else: _warn("Navbat tölgan")
 
+## Joy kerak bo'lmagan yordam darhol ishlaydi
+func _on_support() -> void:
+	if menu.visible or paused: return
+	_cancel_modes()
+	var h := Support.info(S.players[0])
+	if h.aim:
+		support_mode = true
+		Snd.play("aim")
+	else: _use_support(Vector2.ZERO)
+
+func _use_support(w: Vector2) -> void:
+	var why := Support.use(S, 0, w.x, w.y)
+	if why == "": notify(Support.info(S.players[0]).name + "!", Color("9cff9c"))
+	else: _warn(why)
+	_ui_t = 0
+
 func _cancel_modes() -> bool:
-	var had := placing != "" or super_mode or attack_mode or patrol_mode or tool != ""
+	var had := placing != "" or super_mode or support_mode or attack_mode or patrol_mode or tool != ""
 	placing = ""
 	tool = ""
 	super_mode = false
+	support_mode = false
 	attack_mode = false
 	patrol_mode = false
 	world.wall_from = Vector2i(-1, -1)
@@ -1219,6 +1246,10 @@ func _mode_click(p: Vector2) -> bool:
 		if b and Combat.fire_super(S, b, w.x, w.y): notify(b.def.superweapon.name + " uçirildi!", Color("ff8a6a"))
 		else: _warn("Bu yerga ura olmaysiz (tuman yoki xarita taşqarisi)")
 		return true
+	if support_mode:
+		support_mode = false
+		_use_support(w)
+		return true
 	if attack_mode or patrol_mode:
 		var more := _append()
 		if patrol_mode:
@@ -1261,8 +1292,20 @@ func _left_up(ev: InputEventMouseButton) -> void:
 		_box_select(from, ev.position, ev.shift_pressed)
 		return
 	var e := pick(ev.position)
+	if settings.classic and _orders_at(e, ev):
+		command(ev.position, ev.ctrl_pressed, ev.shift_pressed)
+		return
 	if e and ev.shift_pressed and world.selected.has(e.id): world.selected.erase(e.id)
 	else: _select([e] if e else [], ev.shift_pressed)
+
+## Klassik boshqaruv: chap tugma bosilgan joy buyruqmi (aks holda obyekt tanlanadi)
+func _orders_at(e: Ent, ev: InputEventMouseButton) -> bool:
+	if _own_units().is_empty():
+		# zavod tanlangan: bo'sh joy — yig'ilish nuqtasi, Ctrl bilan binoning o'zi — bekor qilish
+		return (e == null or ev.ctrl_pressed) and selected().any(func(b: Ent) -> bool: return not b.is_unit and b.owner == 0 and b.def.has("produces"))
+	if e == null or ev.ctrl_pressed or S.is_enemy(e.owner, 0) or e.kind == "bridge" or e.def.has("hold"): return true
+	if e.is_unit and ev.shift_pressed: return false   # tanlovga qo'shish
+	return _enter_state(e) != ""
 
 func _box_select(a: Vector2, b: Vector2, add: bool) -> void:
 	var r := Rect2(a, b - a).abs()
@@ -1281,7 +1324,9 @@ func _mouse_button(ev: InputEventMouseButton) -> void:
 				_pan = ev.position
 				_panned = false
 			else:
-				if not _panned and ev.button_index == MOUSE_BUTTON_RIGHT and _pan != Vector2.INF: command(ev.position, ev.ctrl_pressed, ev.shift_pressed)
+				if not _panned and ev.button_index == MOUSE_BUTTON_RIGHT and _pan != Vector2.INF:
+					if settings.classic: _select([])
+					else: command(ev.position, ev.ctrl_pressed, ev.shift_pressed)
 				_pan = Vector2.INF
 				_panned = false
 

@@ -128,6 +128,7 @@ func start(sim: Sim) -> void:
 	_lumps.clear()
 	_ore_ov = Rect2()
 	_built.clear()
+	_ruins.clear()
 	_calm_it.clear()
 	S = sim
 	selected.clear()
@@ -1140,6 +1141,7 @@ func _draw_decals() -> void:
 		elif f.type == "corpse":
 			var q := Sprites.qdir(f.dir, 16)
 			_blit(n, Sprites.pair("i|%s|%d|%d|5" % [Sprites.skin(f.kind, f.team), DB.team_id(f.team), q])[0], U.to_screen(f.x, f.y).round(), clampf((f.dur - f.t) / 1.5, 0, 1), DB.tint(f.team))
+	for f in S.effects: if f.type == "ruin" and f.t + _time_lag() >= RUIN: _draw_ruin(n, f, f.t)   # kuygan yer ustida
 	for o in _ore: _blit(n, o[0][0], o[1], o[4] if o.size() > 4 else 1.0)
 	# suv yuzasidagi yaltirashlar
 	for i: int in (_near_water if ease_ < 2 else PackedInt32Array()):
@@ -1495,11 +1497,7 @@ func _draw_effect(f: Dictionary, k: float) -> void:
 				var s := maxf(0, k - i * 0.05)
 				var at := U.to_screen(lerpf(f.x, f.x2, s), lerpf(f.y, f.y2, s), f.z * (1 - s * s))
 				_spr("fire" if i < 2 else "smoke", v + i, at - Vector2(0, i * 2), r * (0.8 + i * 0.2), 0.9 - i * 0.12, v + i + k * 3)
-		"ruin":   # cho'kayotgan bino atrofidagi chang
-			var size: float = 32.0
-			for i in 10:
-				var a := i / 10.0 * TAU + v
-				_spr("puff", v + i, U.to_screen(f.x + cos(a) * size * (0.8 + k * 0.8), f.y + sin(a) * size * (0.8 + k * 0.8), 3 + k * 10), 18 + k * 26, 0.55 * (1 - k), a + k)
+		"ruin": _ruin_fx(f, k * f.dur, v)
 		"heal":
 			var c := Color(0.43, 1, 0.5, 1 - k)
 			p = (p - Vector2(0, k * 14)).round()
@@ -1545,14 +1543,120 @@ func _draw_falling() -> void:
 			var at := U.to_screen(lerpf(f.x, f.x2, k), lerpf(f.y, f.y2, k), f.z * (1 - k * k)) + Vector2(0, DB.units[f.kind].get("hover", 40.0))
 			_blit(_upper, Sprites.pair(_crash_key(f, k))[0], at, 1.0, DB.tint(f.team))
 			continue
-		var kind: String = f.kind + (str(f.floors) if f.kind == "house" and f.floors > 1 else "")
-		var key := "b|%s|%d|5|2|0|0" % [Sprites.skin(kind, f.team, f.get("side", -1)), DB.team_id(f.team)]
-		if not Sprites.has(key): continue
-		var spr: Sprites.Spr = Sprites.pair(key)[0]
-		# yerga cho'kadi: pastki qismi kesiladi, qolgani pastga tushadi
-		var cut := roundf(spr.src.size.y * k * k)
-		var shake := Vector2(roundf(sin(clk * 60) * 1.5 * (1 - k)), 0)
-		_upper.draw_texture_rect_region(Sprites.sheet, Rect2(U.to_screen(f.x, f.y).round() + spr.off + shake + Vector2(0, cut), spr.src.size - Vector2(0, cut)), Rect2(spr.src.position, spr.src.size - Vector2(0, cut)), Color(1 + 4 * DB.tint(f.team), 1 + 4 * spr.page, 1, 1 - k * k * k))
+		if f.t + lag < RUIN: _draw_ruin(_upper, f, maxf(0, f.t + lag))
+
+const RUIN := 1.6     # soniya: bino shuncha vaqtda parchalanib qulaydi, keyin vayronasi yerda qoladi
+var _ruins := {}      # qulagan bino -> parchalari (faqat ko'rinish)
+
+## Bino rasmi uchburchak parchalarga bo'linadi: har biri [markazi, uchlari, uv, tushadigan joyi, kechikishi, tushish vaqti, burilishi, otilish balandligi, qorayishi].
+## Yerdagi qismi deyarli joyida qoladi, balanddagilari bino turgan maydonga sochiladi
+func _shards(f: Dictionary) -> Dictionary:
+	var id := [f.kind, f.x, f.y, f.team]
+	if _ruins.has(id): return _ruins[id]
+	var kind: String = f.kind + (str(f.floors) if f.kind == "house" and f.floors > 1 else "")
+	var key := "b|%s|%d|5|1|0|0" % [Sprites.skin(kind, f.team, f.get("side", -1)), DB.team_id(f.team)]
+	if not Sprites.has(key): return {}
+	if _ruins.size() > 40: _ruins.clear()
+	var spr: Sprites.Spr = Sprites.pair(key)[0]
+	var size := spr.src.size
+	var step := clampf(sqrt(size.x * size.y / 110), 9, 22)
+	var nx := maxi(2, roundi(size.x / step))
+	var ny := maxi(2, roundi(size.y / step))
+	var half := Vector2(size.x * 0.44, size.x * 0.22)   # yerdagi maydonning yarmi
+	var v := int(f.x * 7 + f.y * 13)
+	var at := func(i: int, j: int) -> Vector2:   # to'r tuguni: ichkaridagilari tasodifiy surilgan
+		var q := Vector2(i, j)
+		if i > 0 and i < nx: q.x += (U.hash2(v + i, j, 21) - 0.5) * 0.7
+		if j > 0 and j < ny: q.y += (U.hash2(v + i, j, 22) - 0.5) * 0.7
+		return q * size / Vector2(nx, ny)
+	var out := []
+	var tall := maxf(1, -spr.off.y)
+	for j in ny: for i in nx:
+		var c: Array[Vector2] = [at.call(i, j), at.call(i + 1, j), at.call(i + 1, j + 1), at.call(i, j + 1)]
+		for t: Array in ([[0, 1, 2], [0, 2, 3]] if (i + j) % 2 else [[0, 1, 3], [1, 2, 3]]):
+			var n := out.size()
+			var mid: Vector2 = (c[t[0]] + c[t[1]] + c[t[2]]) / 3
+			var from := mid + spr.off
+			var r := [U.hash2(v + n, 1, 23), U.hash2(v + n, 2, 24), U.hash2(v + n, 3, 25), U.hash2(v + n, 4, 26)]
+			var x: float = clampf(from.x * (0.75 + r[0] * 0.5), -half.x, half.x)
+			var edge := half.y * (1 - absf(x) / half.x)
+			var y: float = maxf(from.y, lerpf(-edge, edge, r[1]))
+			y -= maxf(0, 1 - Vector2(x / half.x, y / half.y).length()) * minf(20, half.x * 0.3) * r[2]   # o'rtasi uyum bo'lib turadi
+			y = maxf(y, from.y - 4)   # yerdagi parcha ko'tarilmaydi
+			var high := maxf(0, y - from.y)
+			var hop: float = (14 + r[3] * 34) if r[2] > 0.82 and high > 8 else 0.0   # ba'zilarini portlash yuqoriga otadi
+			if hop: x *= 1.35
+			var pts := []
+			var uv := []
+			for q: int in t:
+				pts.append(c[q] - mid)
+				uv.append((spr.src.position + c[q]) / Sprites.sheet.get_size())
+			out.append([from, pts, uv, Vector2(x, y), 0.1 + r[0] * 0.22 + 0.16 * clampf(-from.y / tall, 0, 1), minf(0.95, sqrt((high + hop * 2) / 260.0) + 0.05), (r[1] - 0.5) * minf(3.6, high / 9.0), hop, 0.55 + r[3] * 0.5])
+	out.sort_custom(func(p: Array, q: Array) -> bool: return p[3].y < q[3].y)
+	_ruins[id] = {list = out, page = spr.page}
+	return _ruins[id]
+
+## Qulayotgan bino va uning vayronasi: hamma parcha bitta chaqiruvda
+func _draw_ruin(n: Node2D, f: Dictionary, t: float) -> void:
+	var g := _shards(f)
+	if g.is_empty(): return
+	var base := U.to_screen(f.x, f.y).round()
+	if not view.grow(200).has_point(base): return
+	var still := t >= RUIN
+	if not still or not g.has("pts"):   # yotgan vayrona qayta hisoblanmaydi
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		var cols := PackedColorArray()
+		var ids := PackedInt32Array()
+		var red: float = 4.0 * DB.tint(f.team)
+		var green: float = 4.0 * g.page
+		var shake := Vector2(sin(t * 70) * 1.5 * (1 - t / 0.35), 0) if t < 0.35 else Vector2.ZERO
+		for s: Array in g.list:
+			var k := clampf((t - s[4]) / s[5], 0, 1)
+			var land: Vector2 = s[3]
+			var from: Vector2 = s[0]
+			var p := base + Vector2(lerpf(from.x, land.x, k), lerpf(from.y, land.y, k * k) - s[7] * 4 * k * (1 - k)) + shake
+			var flat := Vector2(1 - 0.12 * k, 1 - 0.35 * k * minf(1, absf(s[6])))
+			var dark := lerpf(1, s[8], k)
+			for i in 3:
+				ids.append(ids.size())
+				pts.append(p + (s[1][i] as Vector2).rotated(s[6] * k) * flat)
+				uvs.append(s[2][i])
+				cols.append(Color(dark + red, dark * 0.95 + green, dark * 0.92, 1))
+		if still: g.merge({pts = pts, uvs = uvs, cols = cols, ids = ids})
+		else:
+			RenderingServer.canvas_item_add_triangle_array(n.get_canvas_item(), ids, pts, cols, uvs, PackedInt32Array(), PackedFloat32Array(), Sprites.sheet.get_rid())
+			return
+	var a := clampf((f.dur - t) / 4, 0, 1)
+	var c: PackedColorArray = g.cols
+	if a < 1:
+		c = c.duplicate()
+		for i in c.size(): c[i].a = a
+	RenderingServer.canvas_item_add_triangle_array(n.get_canvas_item(), g.ids, g.pts, c, g.uvs, PackedInt32Array(), PackedFloat32Array(), Sprites.sheet.get_rid())
+
+## Qulash changi, uchqunlari, keyin vayronadagi olov va tutun
+func _ruin_fx(f: Dictionary, t: float, v: int) -> void:
+	var size: float = maxf(DB.buildings[f.kind].w, DB.buildings[f.kind].h) * 16.0
+	if t < 0.5:   # ichidan yorib chiqqan portlashlar
+		for i in 3:
+			var q := (t - i * 0.12) / 0.26
+			if q > 0 and q < 1: _spr("flash" if q < 0.3 else "fire", v + i, U.to_screen(f.x + (U.hash2(v, i, 31) - 0.5) * size, f.y + (U.hash2(v, i, 32) - 0.5) * size, 10 + i * 9), size * (0.8 + q * 0.6), 1 - q * q, v + i)
+		_debris(f.x, f.y, 14, size * 0.8, t / 0.5, v, 16)
+	if t > 0.4 and t < 2.8:   # yerga urilgan parchalardan ko'tarilgan chang
+		var k := (t - 0.4) / 2.4
+		var wide := 1 - (1 - k) * (1 - k)
+		for i in 12:
+			var a := i / 12.0 * TAU + v
+			var d := size * (0.5 + wide * (0.8 + 0.3 * U.hash2(v, i, 33)))
+			_spr("puff", v + i, U.to_screen(f.x + cos(a) * d, f.y + sin(a) * d, 3 + k * 14), size * (0.6 + wide * 0.9), 0.6 * (1 - k) * minf(1, k * 8), a + k)
+	if t > 0.9:   # vayrona yonib turadi
+		var hot := clampf(1 - t / 9, 0, 1)
+		var thin := clampf((18 - t) / 8, 0, 1)
+		for i in 3:
+			var p := U.to_screen(f.x + (U.hash2(v, i, 34) - 0.5) * size * 1.1, f.y + (U.hash2(v, i, 35) - 0.5) * size * 1.1).round()
+			var s := fmod(t * 0.6 + i / 3.0, 1)
+			if thin > 0: _spr("smoke", v + i, p - Vector2(sin(i + t) * 3 - s * 10, 6 + s * 36), 9 + s * 17, 0.5 * (1 - s) * minf(1, s * 6) * thin, v + s)
+			if hot > 0: _spr("fire", v + i + int(t * 9), p - Vector2(0, 4 + fmod(t * 1.7 + i * 0.4, 1) * 6), 11 + 9 * hot, 0.9 * minf(1, hot * 2), i + t)
 
 # ---------- Tuman ustidagi belgilar ----------
 func _bar(p: Vector2, w: float, f: float, c := Color.TRANSPARENT) -> void:
@@ -1775,13 +1879,41 @@ func _order_lines(lines: Dictionary) -> void:
 			else: _over.draw_rect(Rect2(to.round() - Vector2.ONE, Vector2(3, 3)), c)
 			p = to
 
+const DOME: Array[int] = [4, 7, 9, 11, 12, 13, 14, 15, 15, 16, 16, 16, 15]   # parashyut qatorlarining yarim eni
 func _draw_strike(st: Dictionary) -> void:
 	var p := U.to_screen(st.x, st.y)
 	var r: float = st.radius * T * 1.414
 	var k := minf(1, st.t / st.delay)
 	var c := Color(1, 0.24, 0.16, 0.6 + 0.4 * sin(clk * 12))
+	if st.kind == "frost" or st.kind == "drop": c = Color(Color("a6e4ff") if st.kind == "frost" else Color("b9cf4c"), c.a)
 	_ellipse(_over, p, r, c)
 	_ellipse(_over, p, r * (1 - k), c)
+	if st.kind == "frost":
+		# ayoz: markazga yig'ilayotgan qor uchqunlari
+		_disc(p, r, Color(0.65, 0.89, 1, 0.22 * k))
+		for i in 26:
+			var a := i * 2.4
+			var q := p + Vector2(cos(a), sin(a) * 0.5) * r * (0.25 + 0.75 * U.hash2(i, 7)) - Vector2(0, 150 * (1 - k) * (0.4 + U.hash2(i, 3)))
+			_over.draw_rect(Rect2(q, Vector2(2, 2)), Color(0.9, 0.98, 1, 0.9))
+		return
+	if st.kind == "drop":
+		# to'rtta quti parashyutda tushadi, yerda soyasi yig'iladi
+		var mine := Color(DB.teams[st.owner].color)
+		for i in 4:
+			var spot := p + Vector2((i % 2) * 44 - 22 + (i / 2) * 14 - 7, (i / 2) * 24 - 12)
+			_disc(spot, 7 + 5 * k, Color(0, 0, 0, 0.12 + 0.22 * k))
+			var q := (spot + Vector2(sin(clk * 2.4 + i * 1.7) * 5 * (1 - k), -(260 + i * 30) * (1 - k))).round()
+			for x: int in [-14, -5, 5, 14]: _over.draw_line(q + Vector2(x, -32), q + Vector2(signi(x) * 3, -11), Color("2a2730"), 1)
+			for h in DOME.size():
+				var w: int = DOME[h]
+				var y := -46 + h
+				_over.draw_rect(Rect2(q + Vector2(-w - 1, y), Vector2(w * 2 + 2, 1)), Color("1b1920"))
+				_over.draw_rect(Rect2(q + Vector2(-w, y), Vector2(w * 2, 1)), Color("e4decb").darkened(h * 0.03))
+				_over.draw_rect(Rect2(q + Vector2(-w * 0.45, y), Vector2(w * 0.9, 1)), mine.lightened(0.15 - h * 0.03))
+			_over.draw_rect(Rect2(q + Vector2(-6, -12), Vector2(12, 12)), Color("1b1920"))
+			_over.draw_rect(Rect2(q + Vector2(-5, -11), Vector2(10, 10)), Color("4c5a62"))
+			_over.draw_rect(Rect2(q + Vector2(-5, -8), Vector2(10, 3)), mine)
+		return
 	if st.kind == "orbital":
 		var a := maxf(0, (k - 0.55) / 0.45)
 		if a > 0:
@@ -1816,7 +1948,7 @@ func _draw_ghost() -> void:
 	if ghost == "": return
 	if ghost == "wall":
 		var n := 0
-		var cost := Economy.cost_of("wall")
+		var cost := Economy.price(S.players[0], "wall")
 		var money := S.players[0].credits
 		var plan := {}
 		var line := Economy.wall_line(wall_from if wall_from.x >= 0 else ghost_tile, ghost_tile, wall_box)

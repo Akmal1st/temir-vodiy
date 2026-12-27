@@ -6,6 +6,7 @@ Har shakl alohida hajm oladi: usti yorug', osti soyada. T — chizishda beriladi
 Ishlatish: python3 tools/godot-icons.py [ko'rish.png]"""
 import json, math, pathlib, sys
 from collections import Counter
+import numpy as np
 from PIL import Image, ImageDraw
 
 PAL = dict(w="f4f1dc", y="f0cd45", Y="b8912a", o="f08a35", r="dc4b38", R="93291f", g="62c050", G="3a8232", b="4d8fe0", B="2c5da6", c="a6e4ff",
@@ -34,6 +35,11 @@ I = dict(
     airsea=[["b", P, [12, 0, 14, 3, 14, 7, 23, 11, 23, 13, 14, 12, 13, 15, 16, 17, 16, 18, 8, 18, 8, 17, 11, 15, 10, 12, 1, 13, 1, 11, 10, 7, 10, 3]], ["c", E, [11, 2, 13, 6]], ["r", R, [3, 11, 5, 12]], ["g", R, [19, 11, 21, 12]],
             ["c", L, [1, 21, 4, 19.6, 7, 21, 10, 19.6, 13, 21, 16, 19.6, 19, 21, 23, 19.6], 1.6], ["B", L, [1, 23, 4, 22, 7, 23, 10, 22, 13, 23, 16, 22, 19, 23, 23, 22], 1.5]],
     strike=[["o", P, star(12, 12, 12, 6.5, 9)], ["y", P, star(12, 12, 8.5, 5, 9)], ["w", E, [8, 8, 16, 16]]],
+    frost=[q for i in range(6) for q in ([["c", L, [12, 12, 12 + math.cos(math.radians(i * 60 + 30)) * 11, 12 + math.sin(math.radians(i * 60 + 30)) * 11], 2.2]] +
+           [["w", L, [12 + math.cos(math.radians(i * 60 + 30)) * 6, 12 + math.sin(math.radians(i * 60 + 30)) * 6, 12 + math.cos(math.radians(i * 60 + 30 + k)) * 10, 12 + math.sin(math.radians(i * 60 + 30 + k)) * 10], 1.5] for k in (-24, 24)])] + [["w", E, [9, 9, 15, 15]]],
+    drop=[["T", P, [1, 10, 3, 4, 8, 1, 16, 1, 21, 4, 23, 10]], ["w", P, [8, 10, 9, 2, 15, 2, 16, 10]], ["d", L, [2, 10, 9, 17], 1], ["d", L, [22, 10, 15, 17], 1], ["d", L, [12, 10, 12, 16], 1], ["b", R, [8, 16, 16, 23]], ["y", R, [8, 18, 16, 20]]],
+    barrage=[*[q for x, y in ((2, 3), (9.5, 0), (17, 3)) for q in ([["o", P, [x, y + 12, x + 5, y + 12, x + 5, y + 5, x, y + 5]], ["y", P, [x, y + 5, x + 5, y + 5, x + 2.5, y]] ])], ["T", P, [0, 23, 4, 18, 8, 20, 12, 16, 16, 20, 20, 18, 24, 23]]],
+    rush=[["T", P, [x, 2, x + 5, 2, x + 13, 12, x + 5, 22, x, 22, x + 7, 12]] for x in (0, 10)],
     gear=[["s", P, [c for i in range(8) for c in (12 + math.cos(math.radians(i * 45 - 13)) * 11.6, 12 + math.sin(math.radians(i * 45 - 13)) * 11.6, 12 + math.cos(math.radians(i * 45 + 13)) * 11.6, 12 + math.sin(math.radians(i * 45 + 13)) * 11.6,
                                                 12 + math.cos(math.radians(i * 45 + 17)) * 8.6, 12 + math.sin(math.radians(i * 45 + 17)) * 8.6, 12 + math.cos(math.radians(i * 45 + 28)) * 8.6, 12 + math.sin(math.radians(i * 45 + 28)) * 8.6)]],
           ["S", E, [6, 6, 18, 18]], ["-", E, [8.5, 8.5, 15.5, 15.5]]],
@@ -78,8 +84,55 @@ I = dict(
     retry=[["g", L, arc(12, 12, 8.6, 20, 300, 40), 3.4], ["g", P, [13, 0, 22, 5, 14, 11]]],
     next=[["y", P, [2, 2, 6, 2, 13, 12, 6, 22, 2, 22, 8, 12]], ["y", P, [11, 2, 15, 2, 22, 12, 15, 22, 11, 22, 17, 12]]],
 )
+# Mayda qismlar: asosiy shakllar ustiga (panjara, parchin, deraza, choklar, shu'la)
+def dots(c, *at): return [[c, R, [x, y, x + 1, y + 1]] for x, y in at]
+MORE = dict(
+    building=[["k", R, [1, 17, 17, 18]], ["B", R, [6, 11, 7, 17]], ["B", R, [12, 11, 13, 17]], ["w", R, [3, 13, 4, 14]], ["w", R, [8, 13, 9, 14]], ["c", R, [13, 13, 16, 16]], ["w", R, [13, 13, 14, 14]], ["d", R, [5, 19, 6, 23]], ["d", R, [7, 19, 8, 23]], ["y", R, [4, 18, 9, 19]], ["o", R, [18, 20, 21, 22]], *dots("w", (12, 21), (15, 21))],
+    defense=[["y", P, [12, 8, 13.2, 11, 16, 11, 13.8, 13, 14.6, 16, 12, 14.2, 9.4, 16, 10.2, 13, 8, 11, 10.8, 11]], *dots("d", (3, 4), (20, 4), (3, 11), (20, 11), (12, 21)), ["c", R, [5, 6, 7, 7]]],
+    infantry=[["c", R, [9, 5, 10, 6]], ["c", R, [13, 5, 14, 6]], ["B", R, [6, 16, 18, 17]], ["o", R, [11, 13, 13, 14]], *dots("w", (7, 11), (16, 11)), *dots("k", (3, 12), (20, 12), (3, 15), (20, 15)), ["y", R, [2, 17, 5, 18]], ["y", R, [19, 17, 22, 18]], ["k", R, [7, 19, 11, 20]], ["k", R, [13, 19, 17, 20]], ["S", R, [8, 8, 16, 9]]],
+    vehicle=[["k", R, [22, 5, 24, 7]], ["w", R, [8, 6, 9, 7]], ["S", R, [6, 9, 16, 10]], ["d", L, [6, 0, 6, 5], 1], ["r", R, [5, 0, 7, 1]], *dots("c", (4, 12), (7, 12), (10, 12), (13, 12)), *[["k", R, [x, 21, x + 1, 22]] for x in (5, 8, 11, 14, 17)], *[["k", R, [x + 1.4, 18, x + 2.6, 19]] for x in (3, 7.7, 12.4, 17)], ["y", R, [2, 13, 3, 15]]],
+    airsea=[["w", R, [11, 2, 12, 4]], ["B", R, [4, 11, 10, 12]], ["B", R, [14, 11, 20, 12]], ["d", R, [6, 9, 8, 11]], ["d", R, [16, 9, 18, 11]], ["y", R, [6, 9, 8, 10]], ["y", R, [16, 9, 18, 10]], ["w", R, [11.4, 7, 12.6, 14]]],
+    strike=[["w", P, [12, 5, 13, 11, 19, 12, 13, 13, 12, 19, 11, 13, 5, 12, 11, 11]]],
+    frost=[["c", E, [10.6, 10.6, 13.4, 13.4]]],
+    drop=[["k", R, [8, 9, 9, 10]], ["k", R, [15, 9, 16, 10]], ["w", R, [9, 17, 10, 18]], ["B", R, [11.4, 16, 12.6, 23]], *dots("k", (8, 22), (15, 22))],
+    barrage=[q for x, y in ((2, 3), (9.5, 0), (17, 3)) for q in (["Y", R, [x, y + 9, x + 5, y + 10]], ["r", R, [x + 1, y + 12, x + 4, y + 14]], ["w", R, [x + 1, y + 6, x + 2, y + 9]])],
+    gear=[["w", L, arc(12, 12, 7, 200, 290), 1], *[["k", R, [12 + math.cos(math.radians(a)) * 7.2 - .5, 12 + math.sin(math.radians(a)) * 7.2 - .5, 12 + math.cos(math.radians(a)) * 7.2 + .5, 12 + math.sin(math.radians(a)) * 7.2 + .5]] for a in (0, 90, 180, 270)]],
+    stop=[["R", L, [8, 3, 16, 3, 21, 8, 21, 16, 16, 21, 8, 21, 3, 16, 3, 8, 8, 3], 1], ["s", R, [8, 15, 16, 16]]],
+    amove=[["r", E, [11, 11, 13, 13]], ["k", R, [11.5, 2, 12.5, 6]], ["k", R, [11.5, 18, 12.5, 22]], ["k", R, [2, 11.5, 6, 12.5]], ["k", R, [18, 11.5, 22, 12.5]]],
+    patrol=[["w", R, [3, 6.4, 5, 7.6]], ["w", R, [7, 6.4, 9, 7.6]], ["w", R, [11, 6.4, 13, 7.6]], ["w", R, [19, 16.4, 21, 17.6]], ["w", R, [15, 16.4, 17, 17.6]], ["w", R, [11, 16.4, 13, 17.6]]],
+    cease=[["o", P, [14, 9, 18, 12, 14, 15]], ["Y", R, [7, 9, 8, 15]]],
+    march=[*[["b", E, [x - 1.6, 14, x + 1.6, 17]] for x in (4, 12, 20)]],
+    deploy=[["w", P, [9, 18, 12, 16.5, 15, 18, 12, 19.5]], *dots("y", (3, 17.5), (20, 17.5), (11.5, 21.5))],
+    enter=[["y", R, [1, 9, 6, 10]], ["y", R, [18, 9, 23, 10]], ["d", R, [1, 20, 23, 21]], *dots("k", (3, 13), (3, 16), (20, 13), (20, 16))],
+    repair=[["w", L, [12, 11, 15, 8], 1], ["S", E, [12.4, 9.6, 14.4, 11.6]], ["o", L, [5, 18, 7, 16], 1], ["o", L, [7.4, 15.6, 9.4, 13.6], 1], ["k", R, [3, 20, 4, 21]]],
+    sell=[["w", L, [14, 3.5, 4.5, 13], 1], ["s", L, [16, 4, 20, 4], 1]],
+    primary=[["w", R, [4, 19, 20, 20]], ["o", E, [5.5, 14, 7, 15.5]]],
+    heart=[["o", P, [4, 5, 6, 4, 8, 4, 5, 8, 4, 10]], ["R", P, [12, 22, 20, 13, 18, 13, 12, 19]]],
+    skull=[["r", R, [7, 9, 9, 11]], ["r", R, [15, 9, 17, 11]], ["k", L, [16, 2, 15, 5, 17, 7], 1]],
+    ore=[["c", P, [13, 21, 14, 7, 10, 10, 9, 20]], ["c", P, [20, 22, 21, 14, 18, 15, 17, 22]], ["w", R, [10, 4, 11, 6]], *dots("N", (3, 21), (8, 21), (19, 21))],
+    ammo=[q for x in (2, 9.3, 16.6) for q in (["w", R, [x + 1, 9, x + 2, 19]], ["r", R, [x, 7, x + 5.6, 8]], ["N", R, [x, 21, x + 5.6, 22]])],
+    armor=[["d", R, [7, 18, 17, 19]], ["w", R, [4, 4, 7, 5]], ["w", R, [9, 9, 10, 15]], ["o", R, [11.4, 11, 12.6, 12]], ["d", R, [6, 12, 7, 20]], ["d", R, [17, 12, 18, 20]]],
+    engine=[["r", R, [10, 3, 16, 4]], ["w", R, [7, 7, 8, 9]], ["c", R, [12, 11, 13, 12]], *dots("k", (7, 17), (18, 17), (18, 7))],
+    bolt=[["w", P, [14, 2, 7, 11, 9, 11, 15, 2]]],
+    coin=[["w", L, arc(12, 11, 10, 190, 260), 1]],
+    star=[["w", P, [12, 4, 13, 10, 12, 13, 11, 10]]],
+    radar=[["w", L, [4, 9, 7, 14, 11, 17], 1], ["r", E, [15, 5, 17, 7]], ["k", R, [6, 22, 14, 23]]],
+    mouse=[["w", R, [7, 4, 8, 9]], ["S", R, [11.4, 5, 12.6, 9]]],
+    flag=[["R", P, [12, 4, 14, 4, 14, 13, 12, 13]], ["w", R, [5, 1, 6, 20]], ["y", E, [4.4, 0, 7.6, 2.6]], *dots("G", (5, 21), (15, 20), (19, 22))],
+    battle=[["c", L, [4, 4, 11, 11], 1], ["c", L, [20, 4, 13, 11], 1]],
+    load=[["S", R, [7, 8, 16, 9]], ["S", R, [7, 10, 14, 11]], ["Y", R, [3, 20, 19, 21]]],
+    save=[["w", R, [7, 2, 8, 8]], ["r", R, [4, 12, 20, 14]], *dots("k", (2, 21), (21, 21))],
+    stats=[["w", R, [4, 13, 5, 20]], ["w", R, [11, 8, 12, 20]], ["w", R, [18, 3, 19, 20]], ["o", L, [2, 9, 8, 6, 12, 3, 16, 1], 1]],
+    help=[["c", L, arc(12, 12, 9.6, 200, 290), 1]],
+    exit=[["N", R, [5, 7, 11, 11]], ["N", R, [5, 14, 11, 19]], ["w", R, [14, 11, 18, 12]]],
+    home=[["R", L, [3, 12, 12, 4.6, 21, 12], 1], ["w", R, [6, 14, 7, 16]], ["N", R, [8, 14, 9, 18]], ["N", R, [6, 15.6, 11, 16.6]], ["s", R, [4, 21, 20, 23]], ["n", R, [13, 14, 18, 23]], ["y", R, [16, 18, 17, 19]]],
+    surrender=[["s", P, [12, 4, 14, 4, 14, 15, 12, 15]], ["s", R, [18, 5, 19, 12]], ["y", E, [3.4, 0, 6.6, 2.6]]],
+    trash=[["w", R, [4, 5, 20, 6]], ["r", R, [11, 13, 13, 15]]],
+    retry=[["w", L, arc(12, 12, 9, 200, 270), 1]],
+)
+for _k, _v in MORE.items(): I[_k] = I[_k] + _v
 K = 8
-def cells(shapes):
+def layer(shapes):
     im = Image.new("L", (24 * K, 24 * K), 0)
     d = ImageDraw.Draw(im)
     for i, (c, kind, p, *w) in enumerate(shapes):
@@ -92,29 +145,46 @@ def cells(shapes):
         else:
             t = w[0] * K
             d.line(q, fill=n, width=round(t), joint="curve")
-    px = im.load()
+    return np.array(im)
+
+def cells(shapes):
+    px = Image.fromarray(layer(shapes)).load()
     return [[Counter(px[x * K + a, y * K + b] for a in range(0, K, 1) for b in range(0, K, 1)).most_common(1)[0][0] for x in range(24)] for y in range(24)]
 
+def smooth(m, r):
+    """Quti bo'yicha uch marta yumshatish (Gauss o'rniga)"""
+    for _ in range(3):
+        for ax in (0, 1):
+            c = np.cumsum(np.pad(m, [(r + 1, r) if a == ax else (0, 0) for a in (0, 1)], mode="edge"), ax)
+            m = (np.take(c, range(2 * r + 1, c.shape[ax]), ax) - np.take(c, range(0, c.shape[ax] - 2 * r - 1), ax)) / (2 * r + 1)
+    return m
+
 def draw(shapes):
-    g = cells(shapes)
-    at = lambda x, y: g[y][x] if 0 <= x < 24 and 0 <= y < 24 else 0
+    """Har shakl bo'rtma plastinka: yorug'lik chap-tepadan, chetida yorug' va soya qirra, tepadan pastga qorayadi, ustidagi shakl tagiga soya tashlaydi"""
+    ids = layer(shapes); g = cells(shapes); H = np.zeros(ids.shape); S = np.zeros(ids.shape)
+    for n in range(1, len(shapes) + 1):
+        m = (ids == n).astype(float)
+        if not m.any(): continue
+        a = smooth(m, 5); gy, gx = np.gradient(a)
+        ys = np.nonzero(m.any(1))[0]; t = (np.arange(24 * K) - ys[0]) / max(1, ys[-1] - ys[0])
+        lit = -(gx * 0.55 + gy) * -1
+        S += m * (np.clip(lit * 9, -0.42, 0.5) + (0.13 - 0.27 * t)[:, None])
+        # yaltiroq dog': yirik shaklning chap-tepa qismida
+        if m.sum() > 26 * K * K: S += m * 0.22 * (smooth(m, 9) > 0.93) * np.clip(1 - np.abs(t - 0.24) * 7, 0, 1)[:, None]
+    top = np.zeros(ids.shape); top[K:, K // 2:] = ids[:-K, :-(K // 2)]
+    S -= 0.2 * ((top > ids) & (ids > 0))
     out = Image.new("RGBA", (24, 24))
     for y in range(24):
         for x in range(24):
             n = g[y][x]
             if not n: continue
-            c = shapes[n - 1][0]
-            v = 0.0
-            u, b, l, r = at(x, y - 1) != n, at(x, y + 1) != n, at(x - 1, y) != n, at(x + 1, y) != n
-            if u and not b: v = 0.3
-            elif b and not u: v = -0.32
-            elif not u and at(x, y + 2) != n and at(x, y - 2) == n: v = -0.12
-            elif l and not r: v = 0.14
-            elif r and not l: v = -0.16
-            if c == "T": out.putpixel((x, y), (round(128 + v * 127),) * 3 + (253,))
-            else:
-                q = [int(PAL[c][i:i + 2], 16) for i in (0, 2, 4)]
-                out.putpixel((x, y), tuple(round(a + (255 - a) * v if v > 0 else a * (1 + v)) for a in q) + (255,))
+            c = shapes[n - 1][0]; q = ids[y * K:y * K + K, x * K:x * K + K] == n
+            v = float(np.clip(round(S[y * K:y * K + K, x * K:x * K + K][q].mean() * 11) / 11, -0.6, 0.62))
+            if c == "T": out.putpixel((x, y), (round(128 + v * 127),) * 3 + (253,)); continue
+            rgb = [int(PAL[c][i:i + 2], 16) for i in (0, 2, 4)]
+            # yorug'i iliqroq, soyasi sovuqroq
+            warm = (255, 250, 226) if v > 0 else (18, 16, 44)
+            out.putpixel((x, y), tuple(round(a + (b - a) * abs(v)) for a, b in zip(rgb, warm)) + (255,))
     return out
 
 if __name__ == "__main__":

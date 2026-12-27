@@ -79,6 +79,7 @@ func load_data(own: bool) -> void:
 		units[k] = d
 	# faqat Godot'dagi koloniyalar va ularning binolari
 	c.COLONIES.append_array(c.get("NEW_COLONIES", []))
+	for q: Dictionary in c.COLONIES: q.perks = c.get("PERKS", {}).get(q.id, {})
 	c.BUILD_ORDER.append_array(c.get("NEW_BUILDINGS", []))
 	c.BUILD_ORDER = c.BUILD_ORDER.filter(func(k: String) -> bool: return buildings[k].get("buildable", true))
 	_make_colors()

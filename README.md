@@ -32,6 +32,7 @@ Yoki Godot muharririda `godot/project.godot` faylini oçing.
 - **Tezkor jang:** 8 tagaça öyinçi (siz va kompyuterlar), jamoalar, superqurollarni yoqiş yoki öçiriş, 7 xil xarita ölçami (74 dan 196 katakkaça), 3 qiyinlik darajasi, 4 xil xarita turi: vodiy (6 xil körinişi: tong, kunduz, şom, tun, kuz va qiş), çöl (vohalar, quruq özan, jarlar) va qişki (muzlagan köllar ustidan yuriladi) va Temirga boy yarim orol (boy konlar dengizga çözilgan yarim orolda).
 - **Kampaniya:** öquv maşğuloti va 10 ta missiya. "Temir yurak siri" bobida bitta missiyadagi natija keyingisiga ötadi: omon qolgan birliklar va topilgan mayoq. "Oxirgi zavod" missiyasi rolik bilan boşlanadi, törtta bosqiçi, dialoglari va tanlovi bor.
 - **Fraksiyalar:** Şimoliy Ittifoq va Qizil Qum Legioni, har birida 5 tadan koloniya va özining superquroli. Binolari, himoyasi, robotlari va texnikasi ham boşqaça: Ittifoq — töq pölat va havorang çiroq, Legion — töq metall zirh, qiya tirgaklar, sariq plitalar va qahrabo çiroq.
+- **Koloniyalar:** har birining maxsus obyekti bor. Törttasida (Muzli Şimol, Osmon porti, Toğli qal'a, Çöl karvoni) boşlanğiç afzallik, evaziga voz keçiş va tekin yordam ham bor: Ayoz, Desant, Töp zarbasi, Şiddat. Yordam Tadqiqot markazi va tirik maxsus obyekt bilan töladi, jangda tezroq
 - **Imkoniyatlar:** iqtisod va energiya, devor va minoralar, suvga quriş, tepalik va örmon taktikasi, neft va kuzatuv minoralari, buziladigan daraxt va binolar, yaxşilaşlar, robot çiqadigan maşinalar, garnizon, samolyotlar, veteranlik.
 - **Saqlaş:** 3 ta joy va avtosaqlaş.
 
@@ -41,10 +42,10 @@ Hamma qoidalar va tugmalar öyin içidagi **Qöllanma** sahifasida.
 
 | Tugma | Amal |
 |---|---|
-| Çap tugma / ramka | Tanlaş |
-| Öng tugma | Yuriş, hujum, ruda yiğiş |
-| A yoki Ctrl + öng tugma | Hujumkor yuriş |
-| Shift + öng tugma | Buyruqni navbatga qöşiş |
+| Çap tugma / ramka | Tanlaş; tanlangan birlikka buyruq: yuriş, hujum, ruda yiğiş |
+| Öng tugma | Bekor qiliş; bosib sudralsa kamera (Sozlamalarda buyruqni öng tugmaga ötkazsa böladi) |
+| A yoki Ctrl + bosiş | Hujumkor yuriş |
+| Shift + bosiş | Buyruqni navbatga qöşiş |
 | S / X / C | Töxtaş / joyida tur / öt oçma |
 | Z / F | Patrul / qat'iy saf (bir xil oraliq, teng tezlik) |
 | D / B | Ştabni joylaştiriş / robotni maşinaga çiqariş |

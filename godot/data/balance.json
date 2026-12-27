@@ -1,31 +1,37 @@
 {
- "BUILD_ORDER": ["power", "refinery", "barracks", "factory", "airfield", "depot", "shipyard", "tech", "forcegen", "bazaar", "superradar", "orbital", "missile"],
+ "BUILD_ORDER": ["power", "refinery", "barracks", "factory", "airfield", "depot", "shipyard", "tech", "forcegen", "bazaar"],
+ "DEFENSE_ORDER": ["wall", "turret", "cannon", "ironshield", "flak", "railgun", "vortex", "seafort", "howitzer", "orbital", "missile"],
  "UPGRADES": {
   "mining": {"name": "Ruda boyitiş", "icon": "ore", "desc": "Yiğuvçilar topşirgan ruda 20% köp pul beradi.", "cost": 1500, "time": 60, "k": 1.2},
   "armor": {"name": "Zirh qoplama", "icon": "armor", "desc": "Texnika, kema va havo birliklari 15% kam zarar oladi.", "cost": 1800, "time": 60, "k": 0.85},
   "body": {"name": "Mustahkam korpus", "icon": "infantry", "desc": "Piyoda robotlar 20% kam zarar oladi.", "cost": 1400, "time": 50, "k": 0.8},
   "ammo": {"name": "Kuçli öq-dori", "icon": "ammo", "desc": "Barça birliklarning zarari 12% oşadi (minoralardan taşqari).", "cost": 2000, "time": 70, "k": 1.12},
   "engine": {"name": "Tezkor motor", "icon": "engine", "desc": "Texnika, kema va havo birliklari 15% tez yuradi.", "cost": 1400, "time": 50, "k": 1.15},
-  "nano": {"name": "Özini tiklaş", "icon": "heart", "desc": "8 soniya urilmagan birlik har soniyada 1,5% tiklanadi, pul ketmaydi.", "cost": 1200, "time": 50, "k": 0.015}
+  "nano": {"name": "Özini tiklaş", "icon": "heart", "desc": "8 soniya urilmagan birlik har soniyada 1,5% tiklanadi, pul ketmaydi.", "cost": 1200, "time": 50, "k": 0.015},
+  "scan": {"name": "Yöldoş kuzatuvi", "icon": "radar", "desc": "Butun xarita oçiladi. Aerodrom va yetarli energiya kerak, körinmaslarni oçmaydi.", "cost": 2500, "time": 80, "need": "airfield"}
  },
  "BUILDINGS": {
   "depot": {"req": ["factory"]},
   "airfield": {"cost": 1400, "power": -70, "hp": 1000, "sight": 9, "req": ["factory"], "desc": "Radar va uçiş maydoni bitta binoda: mini-xaritani yoqadi, vertolyot va samolyotlarni işlab çiqaradi. Har birida 4 ta samolyot turadi va qayta qurollanadi."},
   "radar": {"buildable": false, "desc": "Eski alohida radar: mini-xaritani yoqadi. Yangisi Aerodrom bilan bitta bino."},
+  "orbital": {"defense": true},
+  "missile": {"defense": true},
+  "superradar": {"buildable": false, "desc": "Eski super radar: butun xaritani oçadi. Endi bu Tadqiqot markazidagi \"Yöldoş kuzatuvi\" yaxşilaşi."},
   "power": {"float": true},
   "turret": {"float": true, "desc": "Faqat yerga: piyodalarga qarşi tez otar pulemyot. Havoga ota olmaydi.", "weapon": {"canAir": false, "dmg": 20}},
   "cannon": {"float": true, "desc": "Faqat yerga: texnikaga qarşi kuçli töp. Oğir tankni yakkama-yakka yengadi.", "weapon": {"dmg": 85}},
   "railgun": {"float": true, "desc": "Faqat yerga: uzoqqa otadi, öq çiziq böylab hamma duşmanni teşib ötadi. Sekin qayta zaryadlanadi."},
   "ironshield": {"req": ["airfield"], "float": true},
   "flak": {"req": ["airfield"], "float": true},
-  "seafort": {"float": true, "weapon": {"dmg": 85}, "desc": "Port bandargohi obyekti. Qirğoqda yoki suv ustida quriladi; 10 katakka suvga ham, quruqlikka ham otadi."},
+  "seafort": {"req": ["airfield"], "float": true, "weapon": {"dmg": 85}, "desc": "Port bandargohi obyekti. Qirğoqda yoki suv ustida quriladi; 10 katakka suvga ham, quruqlikka ham otadi."},
   "shipyard": {"desc": "Suvda quriladi, atrofida kemalar uçun oçiq suv kerak. Harbiy kemalar işlab çiqaradi."},
   "wall": {"cost": 25, "desc": "Navbatsiz, darhol quriladi: sudrab çiziq torting, Shift bilan törtburçak. Yerdagi birliklar öta olmaydi, faqat oğir qurollar buzadi. Qurilish maydonini kengaytirmaydi."},
   "tech": {"req": ["airfield", "factory"], "desc": "Ilğor texnologiyalar markazi. Tanlansa, qöşinga yaxşilaş ötkazadi: bir vaqtda bittadan."},
   "workshop": {"desc": "Neytral bino. Şar-muhandis egallasa, egasiga ötadi: Temir qöl 4 katak içidagi robot va texnikani bepul, sekundiga 20% ta'mirlaydi, atrofida bino quriş ham mumkin böladi."},
   "derrick": {"name": "Neft minorasi", "desc": "Şar-muhandis egallasa, egasiga har 10 soniyada $50 beradi va atrofida bino quriş mumkin böladi. Buzilsa, qayta tiklanmaydi.", "w": 2, "h": 2, "hp": 900, "cost": 1000, "power": 0, "armor": "building", "sight": 4, "req": [], "buildable": false, "point": true, "income": {"amount": 50, "every": 10}},
   "watchtower": {"name": "Kuzatuv minorasi", "desc": "Yonida jangovar birligingiz 4 soniya tursa (duşman bölmasa), sizga ötadi va uzoqni körsatadi. A bilan otib buziş mumkin.", "w": 1, "h": 1, "hp": 800, "cost": 500, "power": 0, "armor": "building", "sight": 11, "req": [], "buildable": false, "point": true, "hold": 4},
-  "geotherm": {"name": "Geotermal stansiya", "desc": "Geyzerlar vodiysi obyekti. +300 energiya va har 20 soniyada $50. Yer issiği bilan işlaydi.", "w": 2, "h": 2, "hp": 900, "cost": 1600, "power": 300, "armor": "building", "sight": 5, "req": ["tech"], "faction": 0, "colony": "geyser", "income": {"every": 20, "amount": 50}}
+  "howitzer": {"req": ["airfield"]},
+  "geotherm": {"name": "Geotermal stansiya", "desc": "Geyzerlar vodiysi obyekti. +300 energiya va har 20 soniyada $50. Yer issiği bilan işlaydi.", "w": 2, "h": 2, "hp": 900, "cost": 1600, "power": 300, "armor": "building", "sight": 5, "req": ["airfield"], "faction": 0, "colony": "geyser", "income": {"every": 20, "amount": 50}}
  },
  "CREWS": {
   "scout_rifle": {"strong": ["heli", "sniper", "rifle"], "weak": ["htank", "laser", "flame"], "name": "Qöş-pulemyot mex", "desc": "Android boşqaradi: ikki pulemyot, robotlar va vertolyotlarga qarşi.", "hp": 260, "weapon": {"dmg": 20, "range": 5, "rate": 0.3, "warhead": "bullet", "proj": "bullet", "canAir": true}},
@@ -45,17 +51,19 @@
   "arty": {"req": ["airfield"], "hp": 170, "weapon": {"minRange": 4}, "strong": ["rifle", "grenad", "guard"], "weak": ["htank", "laser", "flame"]},
   "rocket": {"weapon": {"dmg": 52}, "strong": ["heli", "htank", "laser"], "weak": ["rifle", "guard", "grenad"]},
   "sniper": {"req": ["airfield"], "weapon": {"rate": 2.4}, "strong": ["guard", "rocket", "grenad"], "weak": ["scout", "ltank", "htank"]},
-  "rtruck": {"weapon": {"reload": 6}, "strong": ["heli", "sniper", "arty"], "weak": ["rifle", "guard", "rocket"]},
+  "rtruck": {"req": ["airfield"], "desc": "Çöl karvoni obyekti. 8 ta raketa zalpi (45 dan, masofa 8), söng 6 soniya qayta öqlaydi. Vertolyotlarga ham otadi.", "weapon": {"reload": 6}, "strong": ["heli", "sniper", "arty"], "weak": ["rifle", "guard", "rocket"]},
   "rifle": {"strong": ["rocket", "ltank"], "weak": ["grenad", "guard", "flame"]},
   "guard": {"strong": ["rifle", "rocket", "scout"], "weak": ["sniper", "grenad", "laser"]},
   "htank": {"req": ["airfield"], "strong": ["scout", "arty", "sniper"], "weak": ["rocket", "heli"]},
   "laser": {"strong": ["arty", "guard", "scout"], "weak": ["rocket", "heli"]},
   "flame": {"strong": ["rifle", "guard", "arty"], "weak": ["laser", "heli"]},
-  "cryo": {"strong": ["rifle", "guard", "arty"], "weak": ["rocket", "heli"]},
+  "cryo": {"req": ["airfield"], "strong": ["rifle", "guard", "arty"], "weak": ["rocket", "heli"]},
   "heli": {"strong": ["htank", "laser", "arty"], "weak": ["rocket", "scout", "rtruck"]},
-  "aegis": {"strong": ["rifle", "sniper", "scout"], "weak": ["htank", "laser", "rocket"], "name": "Gumbaz maşinasi", "desc": "Qutb yoğdusi obyekti. 3,5 katak içidagi öz va ittifoqçi birliklar 30% kam zarar oladi (maşinaning özi va superquroldan taşqari). Yengil pulemyoti havoga ham otadi.", "cat": "vehicle", "cost": 1000, "hp": 480, "speed": 56, "armor": "heavy", "sight": 7, "radius": 12, "turret": true, "faction": 0, "colony": "aurora", "dome": {"radius": 3.5, "mult": 0.7}, "weapon": {"dmg": 14, "range": 5, "rate": 0.3, "warhead": "bullet", "proj": "bullet", "canAir": true}, "req": ["tech"]},
-  "seismic": {"strong": ["rifle", "guard", "rocket"], "weak": ["htank", "laser", "heli"], "name": "Seysmik tank", "desc": "Zilzila darasi obyekti. Yerni silkitadigan snaryad: 1,6 katak içidagi hamma zarar oladi va 2,5 soniya 45% sekin yuradi. Juda yaqinga ota olmaydi.", "cat": "vehicle", "cost": 1250, "hp": 540, "speed": 46, "armor": "heavy", "sight": 6, "radius": 12, "turret": true, "faction": 1, "colony": "quake", "weapon": {"dmg": 60, "range": 6, "minRange": 1.5, "rate": 2.8, "warhead": "artillery", "proj": "arty", "speed": 260, "splash": 1.6, "quake": {"slow": 0.45, "dur": 2.5}}, "req": ["tech"]},
-  "scorpion": {"strong": ["htank", "ltank", "laser"], "weak": ["grenad", "rifle", "heli"], "name": "Çayon-robot", "desc": "Çayon darasi obyekti. Olti oyoqli robot, dumidan zanglatuvçi nur otadi: nişon 8 soniya davomida hammadan 25% köp zarar oladi. Katta, binolarga sığmaydi.", "cat": "infantry", "cost": 500, "hp": 210, "speed": 46, "armor": "robot", "sight": 6, "radius": 6, "infantry": true, "big": true, "faction": 1, "colony": "scorpion", "weapon": {"dmg": 21, "range": 4.5, "rate": 0.7, "warhead": "laser", "proj": "beam", "mark": 8, "col": "a8e05a"}, "req": ["tech"]}
+  "drone": {"req": ["airfield"]},
+  "medic": {"req": ["airfield"]},
+  "aegis": {"strong": ["rifle", "sniper", "scout"], "weak": ["htank", "laser", "rocket"], "name": "Gumbaz maşinasi", "desc": "Qutb yoğdusi obyekti. 3,5 katak içidagi öz va ittifoqçi birliklar 30% kam zarar oladi (maşinaning özi va superquroldan taşqari). Yengil pulemyoti havoga ham otadi.", "cat": "vehicle", "cost": 1000, "hp": 480, "speed": 56, "armor": "heavy", "sight": 7, "radius": 12, "turret": true, "faction": 0, "colony": "aurora", "dome": {"radius": 3.5, "mult": 0.7}, "weapon": {"dmg": 14, "range": 5, "rate": 0.3, "warhead": "bullet", "proj": "bullet", "canAir": true}, "req": ["airfield"]},
+  "seismic": {"strong": ["rifle", "guard", "rocket"], "weak": ["htank", "laser", "heli"], "name": "Seysmik tank", "desc": "Zilzila darasi obyekti. Yerni silkitadigan snaryad: 1,6 katak içidagi hamma zarar oladi va 2,5 soniya 45% sekin yuradi. Juda yaqinga ota olmaydi.", "cat": "vehicle", "cost": 1250, "hp": 540, "speed": 46, "armor": "heavy", "sight": 6, "radius": 12, "turret": true, "faction": 1, "colony": "quake", "weapon": {"dmg": 60, "range": 6, "minRange": 1.5, "rate": 2.8, "warhead": "artillery", "proj": "arty", "speed": 260, "splash": 1.6, "quake": {"slow": 0.45, "dur": 2.5}}, "req": ["airfield"]},
+  "scorpion": {"strong": ["htank", "ltank", "laser"], "weak": ["grenad", "rifle", "heli"], "name": "Çayon-robot", "desc": "Çayon darasi obyekti. Olti oyoqli robot, dumidan zanglatuvçi nur otadi: nişon 8 soniya davomida hammadan 25% köp zarar oladi. Katta, binolarga sığmaydi.", "cat": "infantry", "cost": 500, "hp": 210, "speed": 46, "armor": "robot", "sight": 6, "radius": 6, "infantry": true, "big": true, "faction": 1, "colony": "scorpion", "weapon": {"dmg": 21, "range": 4.5, "rate": 0.7, "warhead": "laser", "proj": "beam", "mark": 8, "col": "a8e05a"}, "req": ["airfield"]}
  },
  "WARHEAD": {
   "laser": {"robot": 0.65, "none": 0.65},
@@ -68,5 +76,19 @@
   {"id": "quake", "faction": 1, "name": "Zilzila darasi", "element": "seismic", "desc": "Seysmik tank: yerni silkitib, butun guruhni sekinlaştiradi", "perks": {}},
   {"id": "scorpion", "faction": 1, "name": "Çayon darasi", "element": "scorpion", "desc": "Çayon-robot: zirhni zanglatadi, nişonga hamma köproq zarar beradi", "perks": {}}
  ],
- "NEW_BUILDINGS": ["geotherm"]
+ "NEW_BUILDINGS": ["geotherm"],
+ "PERKS": {
+  "arctic": {"chill": 0.2, "melt": 1, "ban": ["arty"],
+   "plus": "Mudofaa öqi sekinlaştiradi, sekinlaşganni Kriyo tank tezroq muzlatadi", "minus": "Artilleriya yöq",
+   "support": {"id": "frost", "from": "cryo", "name": "Ayoz", "desc": "3 katakdagi duşmanlar 4 soniya muzlab qoladi", "color": "a6e4ff", "full": 200, "aim": true, "radius": 3, "dur": 4}},
+  "sky": {"cost": {"airfield": 0.7, "drone": 0.8}, "ban": ["htank"],
+   "plus": "Aerodrom 30%, Dron tödasi 20% arzon", "minus": "Oğir tank yöq",
+   "support": {"id": "drop", "from": "drone", "name": "Desant", "desc": "Körinib turgan joyga 4 ta Android tuşadi", "color": "b9cf4c", "full": 200, "aim": true}},
+  "fort": {"cost": {"wall": 0.5}, "speed": 0.9,
+   "plus": "Devor 50% arzon", "minus": "Jangovar texnika 10% sekin",
+   "support": {"id": "barrage", "from": "howitzer", "name": "Töp zarbasi", "desc": "4 tagaça Gaubitsa bunkeri 2 tadan snaryad otadi", "color": "ff8a5a", "full": 200, "aim": true, "dmg": 130}},
+  "caravan": {"speed": 1.05, "cost": {"turret": 1.25, "cannon": 1.25, "vortex": 1.25, "flak": 1.25}, "ban": ["htank"],
+   "plus": "Jangovar texnika 5% tez", "minus": "Oğir tank yöq, minoralar 25% qimmat",
+   "support": {"id": "rush", "from": "rtruck", "name": "Şiddat", "desc": "Hamma jangovar texnika 12 soniya 30% tezroq yuradi", "color": "f0cd45", "full": 200, "aim": false, "dur": 12, "k": 1.3}}
+ }
 }

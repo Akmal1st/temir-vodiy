@@ -1,0 +1,161 @@
+class_name Help
+extends HBoxContainer
+## Qo'llanma sahifasi: chapda bo'limlar, o'ngda ikonkali qisqa bandlar va tugmalar jadvali.
+## Bo'lim: [nomi, ikonka, bandlar]; band: [ikonka, sarlavha, qatorlar] yoki [ikonka, sarlavha, KEYS, [[tugma, amal]...]]
+
+const GOLD := Color("ffc04a")
+const TEXT := Color("ddd3d8")
+const KEYS := "keys"
+const PAGES: Array[Array] = [
+	["Boşlaş", "flag", [
+		["flag", "Maqsad", ["Duşmanning barça binolari va köçma ştabini yöq qiling.", "Kampaniyada vazifalar çap yuqori burçakda turadi."]],
+		["building", "Birinçi qadamlar", ["Avval Elektr stansiyasi, keyin Ruda zavodi quring.", "Söng Kazarma, Texnika zavodi va Aerodrom: keyingi binolarga yöl oçadi."]],
+		["ore", "Iqtisod", ["Yiğuvçi rudani yiğadi, zavod uni pulga aylantiradi. Oltinrang ruda 1,5 baravar qimmat.", "Energiya yetmasa, quriliş sekinlaşadi va minoralar sust otadi.", "Yiğuvçi ham, pul ham qolmasa, Ştab 30 soniyada bitta zaxira yiğuvçi yuboradi: öyinda bir marta, raqibga ham."]],
+		["battle", "Tezkor jang", ["8 tagaça öyinçi: siz va 7 tagaça kompyuter.", "Bir xil raqamli jamoalar ittifoqçi: hujum qilmaydi, körganini bölişadi.", "Joyni köçiriş uçun öyinçini tanlab, xarita sxemasini bosing.", "Bazangiz yöq qilinsa, ittifoqçingiz tirik bölsa ham mağlub bölasiz."]]]],
+	["Boşqaruv", "mouse", [
+		["mouse", "Siçqonça", KEYS, "mouse"],
+		["amove", "Buyruqlar", KEYS, [["A", "hujumkor yuriş"], ["S", "töxtaş"], ["X", "joyida turiş"], ["C", "öt oçmaslik"], ["Z", "patrul"], ["F", "qat'iy saf"], ["D", "ştabni joylaştiriş"], ["B", "maşinaga çiqiş, tuşiş"], ["Shift", "buyruqni navbatga qöşiş"], ["Ctrl", "hujumkor bosiş"]]],
+		["infantry", "Tanlaş va guruhlar", KEYS, [["Ctrl+1..9", "guruh saqlaş"], ["Shift+1..9", "guruhga qöşiş"], ["1..9", "guruhni tanlaş"], ["Ctrl+A", "butun qöşin"], ["N", "bekor yiğuvçi"], ["Probel", "tanlanganga ötiş"]]],
+		["building", "Baza", KEYS, [["Q W E R T", "quriş bölimlari"], ["G", "ta'mirlaş rejimi"], ["Y", "sotiş rejimi"], ["Delete ×2", "tanlangan binoni sotiş"]]],
+		["radar", "Köriniş", KEYS, [["H", "bazaga ötiş"], ["V", "oxirgi voqea joyi"], ["M", "katta radar"], ["F3", "FPS hisoblagiçi"], ["F4", "HP çiziği hammada"], ["F11", "butun ekran"], ["P", "pauza"], ["+ -", "öyin tezligi"], ["Esc", "bekor qiliş, menyu"]]]]],
+	["Quriş", "building", [
+		["building", "Bino va qöşin", ["Ikonkani bosing (Shift: 5 ta), öng tugma: bekor qiliş.", "Bino tayyor bölgaç, ikonkani yana bosib yoki oçiq bölim harfi bilan xaritaga joylang.", "Zavod tanlansa, uning bölimi özi oçiladi."]],
+		["defense", "Devor", ["Navbatsiz, bölagi $25: xaritada sudrab çiziq torting, Shift bilan törtburçak halqa.", "Öng tugma yoki Esc tugatadi. Töp va raketa devorni buzadi, öq va olov buzmaydi."]],
+		["airsea", "Suvga quriş", ["Kema zavodi faqat suvga quriladi va oçiq suv kerak.", "Elektr stansiyasi va köp minoralar suvda ponton ustida turadi. Ponton quriliş maydonini kengaytirmaydi."]],
+		["repair", "Ta'mir va sotiş", ["Kalit yoki yorliq tugmasini, keyin binoni bosing. Xira kursor: bu yerda bölmaydi.", "Ustaxona yonidagi birliklar tez, Texnika zavodi yonidagi texnika sekinroq tiklanadi: ozroq pul ketadi."]],
+		["star", "Yaxşilaşlar", ["Tadqiqot markazini tanlang: 7 ta yaxşilaş, bir vaqtda bittasi, pul asta ketadi.", "Yana bossangiz bekor böladi va pul qaytadi. Markaz buzilsa iş töxtaydi, tayyorlari qoladi."]]]],
+	["Jang", "battle", [
+		["defense", "Minoralar", ["Hammasi 360° otadi, lekin yo yerga, yo havoga: ikkalasidan ham quring.", "Yerga: pulemyot (piyodaga), töp (texnikaga), relsli töp, Qum girdobi, gaubitsa, Dengiz qal'asi.", "Havoga: Temir qalqon (samolyotga, 9 katak), Zenit (dron va vertolyotga, 6 katak)."]],
+		["move", "Joy taktikasi", ["Tepadan pastga 1 katak uzoqroq va 15% kuçliroq otiladi. Pastdan tepalik usti körinmaydi.", "Tepadan otgan birlik 2 soniya özini foş qiladi.", "Örmon yonidagi piyoda 25% kam zarar oladi, olovdan himoya yöq.", "Texnika yondan +15%, orqadan +30% zarar oladi."]],
+		["select", "Otiş doirasi", ["Birlik yoki minora tanlansa çiqadi, duşmannikida ham.", "Uzuq içki doira: undan yaqinga ota olmaydi. Havorang: havoga otiş yoki kuç maydoni. Yaşil: ta'mirlaş."]],
+		["star", "Veteranlik", ["3 ta yöq qiliş: +25% zarar, 10% himoya.", "7 ta: +50% zarar, 20% himoya, özini tiklaydi."]],
+		["strike", "Buziş", ["Har bir daraxt va neytral bino buziladi: A ni, keyin nişonni bosing.", "Katakdagi hamma daraxt yiqilsa, u yerdan yuriş va quriş mumkin, örmon himoyasi esa yöqoladi."]]]],
+	["Birliklar", "vehicle", [
+		["enter", "Içiga kiriş", ["Kursor yaşil strelkaga aylansa, bosing. Xira bölsa, joy yöq.", "Piyoda fuqaro binosiga kiradi va içidan otadi."]],
+		["repair", "Şar-muhandis", ["Duşman binosi, neft minorasi va Ustaxonani egallaydi: atrofida quriş mumkin böladi.", "Öz binosini ta'mirlaydi. Buzilgan köprik yonida 20 soniya tursa, uni tiklaydi."]],
+		["board", "Robot + maşina", ["Robotni tanlab, Razvedka maşinasini bosing yoki ikkalasini tanlab B: maşina yangi turga aylanadi.", "Android: qöş pulemyot. Kentavr-raketa: raketa. Minomyot-android: minomyot.", "Snayper: uzoqdan otiş. Soya-android: körinmaslik. Gorilla-mex: zirh va minigun. Muhandis: texnikani ta'mirlaş.", "Maşina yöq qilinsa, robot yarim HP bilan omon qoladi."]],
+		["airsea", "Havo", ["Aerodrom mini-xaritani yoqadi va samolyotlarni çiqaradi, 4 ta joyi bor.", "Samolyot faqat buyruq bilan hujum qiladi, öq-dorisi tugasa qaytadi. Unga faqat havoga otadigan qurol yetadi."]]]],
+	["Xarita", "radar", [
+		["flag", "Muhim joylar", ["Neft minorasi: muhandis egallasa, har 10 soniyada $50.", "Kuzatuv minorasi: jangovar birlik yonida 4 soniya tursa, sizga ötadi va uzoqni körsatadi."]],
+		["move", "Xarita turlari", ["Vodiy: köllar, tepaliklar va örmonlar.", "Çöl: suv faqat vohalarda, kema deyarli qurilmaydi.", "Qişki: muz ustidan yuriladi, lekin qurib bölmaydi.", "Temirga boy yarim orol: ötada boy konlar, yöli tor, kemalar uç tomondan otadi."]],
+		["select", "Belgilar", ["Pastdagi qator: saqlangan guruhlar. Bosilsa tanlanadi, ikki marta bosilsa kamera ham boradi.", "Çetdagi qizil strelka: ekrandan taşqarida hujum. Xabarni bosiş ham öşa joyga olib boradi.", "Birlik yonida sariq uçburçak: tepalikda, yaşil nuqta: örmon himoyasida."]],
+		["frost", "Kun vaqti", ["Tong, kunduz, şom, tun, kuz yoki qiş faqat körinişni özgartiradi, qoidalar bir xil."]]]],
+	["Koloniyalar", "primary", []],
+]
+const MOUSE := {
+	true: [["Çap", "tanlaş, buyruq beriş"], ["Öng", "bekor qiliş"], ["Çap, sudraş", "ramka bilan tanlaş"], ["Öng, sudraş", "kamera"], ["Çap ×2", "şu turning hammasi"], ["Shift+çap", "tanlovga qöşiş"], ["Radar, çap", "kamerani suriş"], ["Radar, öng", "buyruq"]],
+	false: [["Çap", "tanlaş"], ["Öng", "buyruq beriş"], ["Çap, sudraş", "ramka bilan tanlaş"], ["Öng, sudraş", "kamera"], ["Çap ×2", "şu turning hammasi"], ["Shift+çap", "tanlovga qöşiş"], ["Radar, çap", "kamerani suriş"], ["Radar, öng", "buyruq"]]}
+const WIDE := 640.0
+
+static var last := 0   # oxirgi ochilgan bo'lim
+var classic := true
+var _tabs: Array[Button] = []
+var _scroll := ScrollContainer.new()
+var _body := VBoxContainer.new()
+
+func _init(tall: float, classic_: bool) -> void:
+	classic = classic_
+	add_theme_constant_override("separation", 14)
+	var side := VBoxContainer.new()
+	add_child(side)
+	for i in PAGES.size():
+		var b := Button.new()
+		b.text = PAGES[i][0]
+		b.icon = Icons.big(PAGES[i][1])
+		b.toggle_mode = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(150, 38)
+		b.add_theme_constant_override("h_separation", 10)
+		b.pressed.connect(func() -> void: Snd.play("click"); show_part(i))
+		side.add_child(b)
+		_tabs.append(b)
+	_scroll.custom_minimum_size = Vector2(WIDE + 16, tall)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_scroll)
+	_body.size_flags_horizontal = SIZE_EXPAND_FILL
+	_body.add_theme_constant_override("separation", 6)
+	_scroll.add_child(_body)
+	show_part(last)
+
+func show_part(i: int) -> void:
+	last = i
+	for j in _tabs.size(): _tabs[j].set_pressed_no_signal(j == i)
+	for c in _body.get_children():
+		_body.remove_child(c)
+		c.queue_free()
+	_scroll.scroll_vertical = 0
+	if PAGES[i][2].is_empty(): _colonies()
+	for q: Array in PAGES[i][2]:
+		_head(q[1], Icons.big(q[0]))
+		if q[2] is String: _keys(MOUSE[classic] if q[3] is String else q[3])
+		else: for t: String in q[2]: _line(t)
+		_gap()
+
+func _label(t: String, col: Color, n: int, width: float, on: Control) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_constant_override("line_spacing", 0)
+	UiTheme.type(l, n)
+	if width > 0:
+		l.custom_minimum_size.x = width
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	on.add_child(l)
+	return l
+
+func _head(t: String, pic: Texture2D, note := "") -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	_body.add_child(h)
+	var p := TextureRect.new()
+	p.texture = pic
+	p.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	h.add_child(p)
+	_label(t, GOLD, 15, 0, h).size_flags_vertical = SIZE_SHRINK_CENTER
+	if note != "": _label(note, Color("9a90a4"), 13, 0, h).size_flags_vertical = SIZE_SHRINK_CENTER
+
+func _line(t: String, mark := "•", col := Color("8a8094")) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	_body.add_child(h)
+	var d := _label(mark, col, 13, 0, h)
+	d.custom_minimum_size.x = 14
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	d.size_flags_vertical = SIZE_SHRINK_BEGIN
+	_label(t, TEXT, 13, WIDE - 26, h)
+
+func _gap() -> void:
+	var c := Control.new()
+	c.custom_minimum_size.y = 6
+	_body.add_child(c)
+
+## Tugmalar ikki ustunda: ramkadagi tugma va uning amali
+func _keys(list: Array) -> void:
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 4)
+	_body.add_child(g)
+	for q: Array in list:
+		var k := _label(q[0], Color("f1e7da"), 13, 0, g)
+		k.custom_minimum_size.x = 104
+		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		k.add_theme_stylebox_override("normal", UiTheme.box(Color("2c2733"), Color("6a6076"), 6, 1))
+		_label(q[1], TEXT, 13, 0, g).custom_minimum_size.x = 196
+
+func _colonies() -> void:
+	_line("Har koloniyada bitta maxsus obyekt bor, u Aerodromdan keyin oçiladi.")
+	_line("Yordam tekin: Tadqiqot markazi va maxsus obyekt tirik bölsa töladi, duşmanni yöq qilsangiz tezroq. Tugmasi panelda çiqadi.")
+	_gap()
+	for k: Dictionary in DB.c.COLONIES:
+		var a := AtlasTexture.new()
+		a.atlas = Sprites.icons
+		a.region = Sprites.icon_rect(Sprites.skin(k.element, 0, int(k.faction)), 2 if int(k.faction) else 0)
+		_head(k.name, a, DB.c.FACTIONS[int(k.faction)].name)
+		_line(k.desc)
+		if not k.perks.is_empty():
+			_line(k.perks.plus, "+", Color("9cff9c"))
+			_line(k.perks.minus, "-", Color("ff8a6a"))
+			_line("Yordam: %s. %s" % [k.perks.support.name, k.perks.support.desc], "•", Color("7dd0ff"))
+		_gap()

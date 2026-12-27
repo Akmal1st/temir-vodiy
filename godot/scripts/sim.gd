@@ -78,6 +78,8 @@ func _init(p_seed: int, p_size: int, p_faction := 0, p_difficulty := "normal", c
 	for o in sides: if o > 2: bots.append(AI.new(self, o))
 	relief = p_relief
 	gen = p_gen
+	if gen != 1:
+		for p in players: if p.owner != 2: p.perks = Lobby.colony(p.colony).get("perks", {})
 	var m := MapGen.new(seed_, size, relief) if gen == 1 else MapGen3.new(seed_, size, relief, gen, slots) if gen == 6 else MapGen2.new(seed_, size, relief, gen, slots)
 	W = m.W; H = m.H
 	terrain = m.terrain; ore = m.ore; height = m.height; ramp = m.ramp; ice = m.ice
@@ -241,7 +243,9 @@ static func restore(d: Dictionary) -> Sim:
 	for i in S.players.size():
 		var p: Dictionary = d.players[i]
 		_unpack(S.players[i], p, ["queues"])
+		if not p.has("perks"): S.players[i].perks = {}   # eski jang eski qoidada davom etadi
 		for c: String in p.queues: if S.players[i].queues.has(c): _unpack(S.players[i].queues[c], p.queues[c])
+		Economy.resort(S.players[i])
 	for q: Dictionary in d.entities:
 		if not DB.buildings.has(q.kind) and not DB.units.has(q.kind): continue
 		var e := Ent.new()
@@ -549,7 +553,6 @@ func create_unit(owner: int, kind: String, x: float, y: float) -> Ent:
 	e.x = x; e.y = y; e.lx = x; e.ly = y; e.nx = x; e.ny = y
 	_common(e)
 	e.radius = d.radius; e.speed = d.speed
-	if not d.get("infantry", false): e.speed *= players[owner].up("engine")
 	e.gx = x; e.gy = y
 	e.cool = randf() * 0.5; e.scan_t = randf() * 0.5
 	e.hs = "seek" if kind == "harvester" else ""
@@ -560,6 +563,7 @@ func create_unit(owner: int, kind: String, x: float, y: float) -> Ent:
 	e.infantry = d.get("infantry", false)
 	e.naval = d.get("naval", false)
 	e.mode = Pathfinder.AIR if d.get("air", false) else Pathfinder.WATER if e.naval else Pathfinder.LAND
+	e.speed = base_speed(e)
 	e.dir = facing(owner)
 	e.tdir = e.dir
 	e.anim = randf() * 10
@@ -771,9 +775,17 @@ func _occupied(u: Ent) -> PackedByteArray:
 		m[tile_of(v.x, v.y)] = 1
 	return m
 
+## Yaxshilash va koloniya bilan hisoblangan doimiy tezlik
+func base_speed(e: Ent) -> float:
+	var p := players[e.owner]
+	var v: float = e.def.speed
+	if not e.infantry: v *= p.up("engine")
+	return v * p.perks.speed if p.perks.has("speed") and Support.rushes(e) else v
+
 func speed_mult(u: Ent) -> float:
 	if u.frozen_t > time: return 0.0
 	var k := 1.0 - u.slow_k if u.slow_t > time else 1.0
+	if players[u.owner].rush_t > time and Support.rushes(u): k *= Support.info(players[u.owner]).get("k", 1.0)
 	return k * 0.75 if u.mode == Pathfinder.LAND and ramp[tile_of(u.x, u.y)] else k
 
 func _arrive(u: Ent) -> bool:
@@ -1538,6 +1550,7 @@ var show_all := false       # menyu fonidagi jang: hammasi ko'rinadi (saqlanmayd
 func map_revealed(owner := 0) -> bool:
 	if show_all and owner == 0: return true
 	if players[owner].low_power: return false
+	if players[owner].upgrades.has("scan") and Economy.has(players[owner], "airfield"): return true
 	for e in entities:
 		if not e.is_unit and e.owner == owner and not e.dead and e.built >= 1 and e.def.get("revealMap", false): return true
 	return false
@@ -1722,6 +1735,7 @@ func _slice() -> void:
 			if _rep_t <= 0:
 				_rep_t = 1
 				Economy.field_repair(self)
+				Support.update(self)
 			_next_stage()
 		4:
 			Combat.update_projectiles(self, dt)

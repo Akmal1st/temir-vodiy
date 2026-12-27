@@ -27,6 +27,10 @@ var counts := {}          # bino turi -> soni (har qadamda yangilanadi)
 var upgrades := {}        # tugagan yaxshilashlar: id -> true
 var research := ""        # hozir o'tkazilayotgani
 var research_p := 0.0     # unga sarflangan pul
+var perks := {}           # koloniyaning afzalligi, cheklovi va yordami (Support); kampaniya va eski saqlashlarda bo'sh
+var sup := 0.0            # yordam shkalasi
+var sup_on := false       # yordam to'lyapti (obyekt va Tadqiqot markazi bor)
+var rush_t := 0.0         # Shiddat shu vaqtgacha
 var aid_t := 0.0          # yig'uvchisiz va pulsiz o'tgan soniyalar
 var aid_used := false     # Shtab zaxira yig'uvchisini yuborgan (bir o'yinda bir marta)
 var stats := {units_built = 0, units_lost = 0, units_killed = 0, buildings_built = 0, buildings_lost = 0, buildings_destroyed = 0, harvested = 0.0, captured = 0}

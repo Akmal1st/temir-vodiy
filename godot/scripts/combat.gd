@@ -150,7 +150,7 @@ static func fire(S: Sim, src: Ent, t: Ent, w: Dictionary, from := Vector2.INF, w
 				t.slow_k = maxf(w.slow, was)
 				t.cryo_acc = t.cryo_acc + S.time - t.cryo_last if S.time - t.cryo_last < w.rate * 2 else 0.0
 				t.cryo_last = S.time
-				if t.cryo_acc >= w.freeze.after:
+				if t.cryo_acc >= w.freeze.after - (S.players[src.owner].perks.get("melt", 0.0) if t.chill_t > S.time else 0.0):
 					t.cryo_acc = 0
 					t.frozen_t = S.time + w.freeze.dur
 					S.fx("bubble", t.x, t.y, w.freeze.dur, t.radius + 4)
@@ -294,6 +294,10 @@ static func damage(S: Sim, t: Ent, raw: float, warhead: String, src: Ent, p_owne
 	if not t.is_unit and t.owner != 2: amt *= _field_mult(S, t)
 	if t.is_unit and not S.domes.is_empty() and warhead != "super": amt *= _dome_mult(S, t)
 	if t.def.has("frontArmor") and from != Vector2.INF and absf(U.ang_diff(t.dir, atan2(from.y - t.y, from.x - t.x))) < 1.1: amt *= t.def.frontArmor
+	if src and not src.is_unit and t.is_unit and not t.is_air() and S.players[src.owner].perks.has("chill") and src.def.get("defense", false):
+		t.slow_k = maxf(S.players[src.owner].perks.chill, t.slow_k if t.slow_t > S.time else 0.0)
+		t.slow_t = maxf(t.slow_t, S.time + 1)
+		t.chill_t = S.time + 2
 	if t.shield > 0:
 		var ab := minf(t.shield, amt)
 		t.shield -= ab
@@ -322,6 +326,7 @@ static func kill(S: Sim, e: Ent, killer: int, src: Ent) -> void:
 	if e.def.has("point") and e.owner == 0: S.alert(e.def.name + " yöq qilindi!", e.x, e.y)
 	e.hp = 0
 	var enemy := killer >= 0 and killer != e.owner
+	if enemy: Support.on_kill(S, killer, e)
 	if e.is_unit:
 		unload(S, e, 0.5)   # mashina buzilsa, robot yarim HP bilan omon qoladi
 		S.players[e.owner].stats.units_lost += 1
@@ -371,7 +376,7 @@ static func kill(S: Sim, e: Ent, killer: int, src: Ent) -> void:
 	if enemy and e.kind != "wall" and e.owner != 2: S.players[killer].stats.buildings_destroyed += 1
 	for k in e.w * e.h + 2: S.fx("exp", (e.tx + randf() * e.w) * T, (e.ty + randf() * e.h) * T, 0.9, 18 + randf() * 14, 0, -randf() * 0.6)
 	if e.kind != "wall" and e.kind != "bridge" and e.built >= 1:
-		S.fx("ruin", e.x, e.y, 1.1).merge({team = e.owner, kind = e.kind, floors = e.floors, side = e.side})
+		S.fx("ruin", e.x, e.y, 28).merge({team = e.owner, kind = e.kind, floors = e.floors, side = e.side})
 		S.fx("plume", e.x, e.y, 4, maxi(e.w, e.h) * 9.0)
 	S.fx("scorch", e.x, e.y, 30, maxi(e.w, e.h) * T * 0.6)
 	S.sound("crumble" if e.kind == "wall" else "bigboom", e.x, e.y)
@@ -517,6 +522,9 @@ static func update_strikes(S: Sim, dt: float) -> void:
 		k.t += dt
 		if k.t < k.delay or k.done: continue
 		k.done = true
+		if k.kind == "frost" or k.kind == "drop":
+			Support.land(S, k)
+			continue
 		var shell: bool = k.kind == "shell"   # missiyadagi artilleriya o'qi: kichik, tumanga qaramaydi
 		var r: float = k.radius * T
 		for e in S.entities:

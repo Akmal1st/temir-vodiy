@@ -113,6 +113,7 @@ var side := -1            # egallangan binoning asl fraksiyasi: ko'rinishi o'zga
 var afloat := false       # suv ustida, ponton ustiga qurilgan
 var repairing := false
 var rally := Vector2.INF
+var chill_t := 0.0        # koloniya mudofaasi sekinlashtirgan (shu vaqtgacha tezroq muzlaydi)
 var charge := 0.0
 var garrison: Array[Dictionary] = []   # {kind, owner, hp, kills, cool}
 var inc_t := 0.0

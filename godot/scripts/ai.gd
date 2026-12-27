@@ -12,8 +12,8 @@ const PLAN: Array[Array] = [
 
 ## Kuchli raqib rejasi: avval iqtisod, keyin qo'shin bilan birga o'sadi (_short: qo'shin yetmasa bino kutadi)
 const SMART_PLAN: Array[Array] = [
-	["power", 1], ["refinery", 1], ["barracks", 1], ["factory", 1], ["power", 2], ["refinery", 2], ["turret", 1], ["airfield", 1], ["power", 3], ["refinery", 3],
-	["depot", 1], ["cannon", 1], ["AA", 1], ["tech", 1], ["power", 4], ["LAB", 1], ["SUPP", 1], ["geotherm", 1], ["howitzer", 1], ["factory", 2], ["cannon", 2], ["shipyard", 1], ["seafort", 1],
+	["power", 1], ["refinery", 1], ["barracks", 1], ["factory", 1], ["power", 2], ["refinery", 2], ["turret", 1], ["airfield", 1], ["geotherm", 1], ["power", 3], ["refinery", 3],
+	["depot", 1], ["cannon", 1], ["howitzer", 1], ["AA", 1], ["tech", 1], ["power", 4], ["LAB", 1], ["SUPP", 1], ["factory", 2], ["cannon", 2], ["shipyard", 1], ["seafort", 1],
 	["power", 5], ["AA", 2], ["SUPER", 1], ["power", 6], ["barracks", 2], ["turret", 3], ["cannon", 3], ["power", 7], ["power", 8],
 ]
 const CORE: Array[String] = ["power", "refinery", "barracks", "factory"]
@@ -317,6 +317,7 @@ func _think_base(p: Player, army: Array[Ent], harvesters: int, bpos: Vector2) ->
 	if not _broke: _train(p, harvesters)
 	if smart() and not _broke: _research(p, army)
 	_super()
+	if smart(): _support(army)
 	_engineers()
 	# Kuchli raqib boshida askarlarini tarqatmaydi: yagona yig'uvchini qo'riqlaydi
 	if not smart() or S.time > 150:
@@ -413,7 +414,7 @@ func _build(p: Player, cat: String, hq: Ent, base: Vector2, home: Vector2) -> vo
 	var c := p.counts
 	if q.ready:
 		var kind := q.list[0]
-		var def := cat == "defense"
+		var def: bool = cat == "defense" and not DB.buildings[kind].has("superweapon")   # superqurol old chiziqqa emas, baza ichiga
 		var at := base.lerp(home, 0.18) if def else base
 		if kind == "refinery":
 			var second := _bare_hq()
@@ -495,12 +496,12 @@ func _research(p: Player, army: Array[Ent]) -> void:
 	for u in army:
 		sum += u.def.cost
 		if u.infantry: inf += u.def.cost
-	var w := {mining = 5.0, ammo = 1.0, body = 2 * inf / sum, armor = 2 - 2 * inf / sum, engine = 0.5, nano = 0.6}
+	var w := {mining = 5.0, ammo = 1.0, body = 2 * inf / sum, armor = 2 - 2 * inf / sum, engine = 0.5, nano = 0.6, scan = 0.2}
 	var best := ""
 	var bs := 0.0
 	for id: String in DB.upgrades:
 		var v: float = w.get(id, 0.5) * (0.6 + randf() * 0.8)
-		if v > bs and not p.upgrades.has(id):
+		if v > bs and Economy.research_blocked(S, me, id) == "":
 			bs = v
 			best = id
 	if best != "": Economy.start_research(S, me, best)
@@ -523,7 +524,8 @@ func _train(p: Player, harvesters: int) -> void:
 	if _short: reserve = -200
 	var tech := c.has("tech")
 	var f := p.faction
-	if tech:
+	var own := tech or S.mission.is_empty() and Economy.has(p, "airfield")   # koloniya obyektlari: kampaniyada eski tartibda
+	if own:
 		for k: String in DB.units:
 			if DB.units[k].get("colony", "") == p.colony and _find(k) == null and _can(k) and not p.queues[DB.units[k].cat].list.has(k): Economy.enqueue(S, me, k)
 	if c.has("barracks") and iq.list.size() < 2 and p.credits > 300 + reserve:
@@ -534,8 +536,8 @@ func _train(p: Player, harvesters: int) -> void:
 		if tech: inf.append_array([sig, "rifle" if f == 0 else "guard"])
 		var medics := 0
 		for e in S.entities: medics += 1 if e.kind == "medic" and e.owner == me and not e.dead else 0
-		if tech and medics < 2 and _can("medic"): inf.append("medic")
-		if tech and _can("scorpion"): inf.append_array(["scorpion", "scorpion"])
+		if own and medics < 2 and _can("medic"): inf.append("medic")
+		if own and _can("scorpion"): inf.append_array(["scorpion", "scorpion"])
 		if tech and not made.has(sig) and _can(sig):
 			Economy.enqueue(S, me, sig)
 			made[sig] = true
@@ -544,11 +546,11 @@ func _train(p: Player, harvesters: int) -> void:
 	if c.has("factory") and vq.list.size() < 2 and p.credits > 800 + reserve:
 		var opts: Array[String] = ["ltank", "ltank", "scout"]
 		var sig := "laser" if f == 0 else "flame"
-		if tech: opts.append_array(["htank", "htank", sig, sig])
-		if Economy.has(p, "airfield"): opts.append("arty")
+		if tech: opts.append_array(["htank", "htank", sig, sig] if _can("htank") else [sig, sig])
+		if Economy.has(p, "airfield") and _can("arty"): opts.append("arty")
 		for k: String in ["cryo", "rtruck", "seismic"]:
-			if tech and _can(k): opts.append_array([k, k])
-		if tech and _can("aegis") and S.entities.filter(func(e: Ent) -> bool: return e.kind == "aegis" and e.owner == me and not e.dead).size() < 2: opts.append_array(["aegis", "aegis"])
+			if own and _can(k): opts.append_array([k, k])
+		if own and _can("aegis") and S.entities.filter(func(e: Ent) -> bool: return e.kind == "aegis" and e.owner == me and not e.dead).size() < 2: opts.append_array(["aegis", "aegis"])
 		if tech and not made.has(sig) and _can(sig):
 			Economy.enqueue(S, me, sig)
 			made[sig] = true
@@ -655,6 +657,47 @@ func _super() -> void:
 				bs = sc
 				best = c
 		if best: Combat.fire_super(S, b, best.x, best.y)
+
+## Koloniya yordami: ko'rinib turgan dushman to'plamiga; Shiddat — hujum paytida
+func _support(army: Array[Ent]) -> void:
+	var p := S.players[me]
+	if p.perks.is_empty() or not Support.ready(p) or "support" in off: return
+	var d := Support.info(p)
+	if not d.aim:
+		var n := 0
+		for u in army: n += 1 if Support.rushes(u) and (u.wave or u.retreat or raid.has(u.id)) else 0
+		if n >= 3 and Support.use(S, me) == "": _use("support")
+		return
+	var list: Array[Ent] = []
+	for e in S.entities:
+		if e.dead or not S.is_enemy(e.owner, me) or e.is_air() or not _known(e) or not S.vis[me][S.tile_of(e.x, e.y)]: continue
+		if d.id == "frost" and (not e.is_unit or e.weapon.is_empty()): continue
+		list.append(e)
+	var best: Ent = null
+	var top := 5 if d.id == "barrage" else 3   # arzimas nishonga sarflamaydi
+	for c in list:
+		if d.id == "drop" and c.is_unit: continue
+		var sc := 0
+		for e in list:
+			if U.hyp(e.x - c.x, e.y - c.y) > T * 3: continue
+			# desant qurolsiz joyni qidiradi, zarba va ayoz — eng zichini
+			if d.id == "drop": sc += 2 if e.weapon.is_empty() else -2
+			else: sc += 1 if e.is_unit else 3
+		if sc > top or best == null and sc == top:
+			top = sc
+			best = c
+	if best == null: return
+	var at := Vector2(best.x, best.y)
+	if d.id == "drop":
+		var c := S.path.nearest_free(int(at.x / T), int(at.y / T), int(at.x / T), int(at.y / T), 5)
+		if c.x < 0: return
+		at = (Vector2(c) + Vector2(0.5, 0.5)) * T
+	if Support.use(S, me, at.x, at.y) == "": _use("support")
+
+## Desantdagi robot darhol hujumga o'tadi
+func dropped(u: Ent, x: float, y: float) -> void:
+	u.wave = true
+	S.order_move(u, x, y, true)
 
 func _engineers() -> void:
 	for u in S.entities:
