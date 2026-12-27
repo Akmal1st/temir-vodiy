@@ -175,6 +175,8 @@ def cargo(v):   # kema gudogi, keyin rampa tushadi
     d = 2.9; return room(mix(d, (0, 0.8, horn(0.9, 104)), (0.2, 0.4, noise(2.0, 200, 1500) * fade(2.0, 0.4, 0.5)), (1.9, 0.6, servo(0.45, 420, 160)), (2.35, 1.0, clank(0.4, 150, 0.1)), (2.35, 0.8, thump(0.35, 120, 45, 0.1))), 0.6, 0.25, 4000)
 def surge(v):   # bug' bosimi ko'tariladi, stansiya to'liq quvvatga chiqadi
     d = 2.1; return drive(room(mix(d, (0, 0.7, noise(1.0, 1200, 8000) * line(1.0, (0, 0.05), (0.85, 0.8), (1.0, 0))), (0, 0.7, sweep(1.6, 60, 240, 0.8, shape='saw', vib=0.01) * fade(1.6, 0.2, 0.5)), (0.95, 0.9, clank(0.4, 260, 0.1)), (1.0, 0.7, sweep(0.9, 240, 480, 0.4) * fade(0.9, 0.05, 0.5))), 0.4, 0.2, 4000), 1.2)
+def blackout(v):   # generatorlar to'xtaydi: g'uvullash pasayib so'nadi, oxirida rele shiqillaydi
+    return drive(room(mix(1.9, (0, 0.9, sweep(1.5, 320, 38, 0.9, shape='saw') * fade(1.5, 0.02, 0.4)), (0, 0.5, sweep(1.4, 160, 30, 0.9) * fade(1.4, 0.02, 0.4)), (0.05, 0.6, clank(0.3, 180, 0.08)), (1.45, 0.8, clank(0.3, 240, 0.07))), 0.4, 0.2, 3000), 1.3)
 def armed(v): return room(mix(1.7, *[(i * 0.5, 0.6, (sweep(0.45, 440, 880, 0.3, 'sq')) * fade(0.45, 0.05, 0.1)) for i in range(3)], (0, 0.6, clank(0.4, 200, 0.12))), 0.5, 0.25, 3000)
 
 # ---------- Baza ishlari ----------
@@ -187,6 +189,7 @@ def wall(v): return mix(0.6, *[(at, g, mix(0.25, (0, 1.0, thump(0.2, 170 * p, 65
 def deploy(v):
     # köchma shtab yoyiladi: bug', gidravlika, plitalar joyiga tushadi
     return mix(1.8, (0, 0.7, noise(0.35, 2000, 9000) * env(0.35, 0.1, 0.01)), (0.1, 0.8, servo(0.9, 90, 260)), (0.1, 0.4, noise(0.9, 300, 1500) * fade(0.9, 0.1, 0.3)), (0.55, 0.7, clank(0.4, 380, 0.08)), (0.85, 0.8, clank(0.4, 320, 0.09)), (1.15, 1.3, thump(0.5, 105, 36, 0.12)), (1.15, 0.9, clank(0.5, 240, 0.13)), (1.2, 0.5, noise(0.45, 1800, 8000) * env(0.45, 0.12, 0.01)))
+def brace(v): return mix(0.7, (0, 0.6, servo(0.22, 260, 130)), (0.12, 0.7, clank(0.2, 620, 0.04)), (0.24, 0.8, clank(0.2, 480, 0.05)), (0.34, 1.1, thump(0.25, 150, 55, 0.05)), (0.35, 0.4, noise(0.25, 500, 3000) * env(0.25, 0.05, 0.003)))   # android qalqonini yerga tiraydi
 def bridge(v): return mix(1.3, *[(i * 0.17, 0.8, mix(0.15, (0, 1.0, thump(0.12, 420 + 40 * (i % 2), 230, 0.018)), (0, 0.5, noise(0.04, 900, 5000) * env(0.04, 0.006, 0.0004)))) for i in range(5)], (0.9, 1.0, thump(0.3, 160, 70, 0.06)), (0.9, 0.5, noise(0.3, 300, 1800) * env(0.3, 0.06, 0.003)))
 def repair(v): return mix(0.75, (0, 0.8, ratchet(6, 1700, 0.05)), (0.36, 0.8, ratchet(5, 1900, 0.045)), (0.6, 0.6, clank(0.15, 1400, 0.03)))
 def sell(v):
@@ -263,6 +266,7 @@ def turbine(d, f, air=1.0): q = np.asarray(f) * np.ones(int(d * SR)); return 0.6
 def coin(f): return mix(0.45, (0, 0.8, rec(pick('c_item_coins_01', 'c_item_coins_02', 'c_item_coins_03'), 0.4, (f / 2400) ** 0.5, 0.15)), (0, 0.35, _coin(f)))
 def timber(v): return mix(1.7, (0, 0.8, rec(('b_wood_cracking_02', 'b_wood_cracking_03', 'b_wood_cracking_04')[v % 3])), (0.14, 0.9, rec('b_wood_breaking_01', None, 0.85 + 0.1 * v)), (0.6, 0.9, rec('b_wood_falling_01', 1.0, 0.85)), (0, 0.4, _timber(v)))
 def splash(v): return mix(1.1, (0, 1.0, rec(('a_splash_01', 'a_splash_02')[v % 2], None, 0.75)), (0, 0.5, _splash(v)))
+def rockfall(v): return mix(1.9, (0, 0.6, rec('c_stones_03', 1.0, 0.9 + 0.1 * v)), (0.1, 0.5, _crumble(v)), *[(0.2 + i * 0.16, 0.5 + i * 0.1, thump(0.2, 150 - i * 12, 60, 0.04)) for i in range(4)], (0.7, 1.2, thump(0.6, 95, 36, 0.12)), (0.7, 0.9, rec('c_stones_02', 1.1, 0.6 + 0.08 * v)), (0.75, 0.5, crumbs(1.0, 50, 250, 2600)))
 def flame(v): return mix(0.6, (0, 1.0, rec(('c_spell_fire_01', 'c_spell_fire_02', 'c_spell_fire_04')[v % 3], 0.55, 0.9, at=0.1)), (0, 0.45, _flame(v)))
 def laser(v): return mix(0.8, (0, 0.8, rec(('k_laserLarge_000', 'k_laserLarge_002', 'k_laserLarge_004')[v % 3], 0.7, 0.9, 0.25)), (0, 0.6, _laser(v)))
 def whoosh(d, peak, tail): return mix(d, (0, 0.8, _whoosh(d, peak, tail)), (0, 0.7, loop('k_thrusterFire_002', d, 1.1) * fade(d, min(peak, d / 3), d * 0.55)), (0, 0.6, rec('c_spell_fire_06', d, 1.1, tail * 1.6)))
@@ -457,10 +461,10 @@ GAIN = -10   # hammasiga umumiy: musiqa va eski ovozlarga nisbatan muvozanat
 LEVEL = {
     'quake': (1, -22),
     'pulse': (1, -24),
-    'hit': (3, -26), 'dirt': (3, -26), 'boom': (3, -20), 'wreck': (3, -19), 'bigboom': (2, -17), 'crumble': (2, -23), 'nuke': (1, -14), 'splash': (2, -24), 'crash': (2, -20), 'botdie': (3, -24), 'timber': (2, -25), 'ram': (1, -21),
+    'hit': (3, -26), 'dirt': (3, -26), 'boom': (3, -20), 'wreck': (3, -19), 'bigboom': (2, -17), 'crumble': (2, -23), 'nuke': (1, -14), 'splash': (2, -24), 'crash': (2, -20), 'botdie': (3, -24), 'timber': (2, -25), 'rockfall': (2, -21), 'ram': (1, -21),
     'frost': (1, -21), 'drop': (1, -21), 'rush': (1, -22), 'tremor': (1, -18), 'heal': (1, -23), 'tunnel': (1, -20), 'veil': (1, -22), 'cargo': (1, -21), 'surge': (1, -21),
-    'orbital': (1, -20), 'launch': (1, -18), 'armed': (1, -21),
-    'build': (1, -22), 'wall': (1, -24), 'deploy': (1, -21), 'bridge': (1, -23), 'repair': (1, -26), 'sell': (1, -23), 'cash': (1, -28), 'unload': (3, -31), 'capture': (1, -23), 'enter': (1, -25), 'leave': (1, -25), 'takeoff': (1, -24), 'land': (1, -26), 'cloak': (1, -28),
+    'orbital': (1, -20), 'launch': (1, -18), 'armed': (1, -21), 'blackout': (1, -20),
+    'build': (1, -22), 'wall': (1, -24), 'deploy': (1, -21), 'brace': (1, -26), 'bridge': (1, -23), 'repair': (1, -26), 'sell': (1, -23), 'cash': (1, -28), 'unload': (3, -31), 'capture': (1, -23), 'enter': (1, -25), 'leave': (1, -25), 'takeoff': (1, -24), 'land': (1, -26), 'cloak': (1, -28),
     'rank': (1, -24), 'research': (1, -25), 'upgrade': (1, -22), 'ready': (1, -22), 'goal': (1, -21),
     'click': (1, -30), 'tab': (1, -31), 'talk': (1, -30), 'queue': (1, -28), 'cancel': (1, -28), 'plan': (1, -29), 'error': (1, -26), 'aim': (1, -27), 'stop': (1, -26), 'hold': (1, -25), 'safety': (1, -27), 'march': (1, -26), 'alert': (1, -21), 'win': (1, -18), 'lose': (1, -18),
 }

@@ -15,6 +15,7 @@ const TESTS := {
 	yaqin_atrof = KERAK,
 	ravonlik = KERAK,
 	ruda_qazish = KERAK,
+	qatlamlar = KERAK,
 }
 
 func spritelar() -> void:
@@ -417,23 +418,23 @@ func ruda_qazish() -> void:
 	S.ore[i] = 0
 	v._ore_ov = Rect2(p - Vector2(300, 300), Vector2(600, 600))
 	var none := v._ore_change(i, [], p)
-	ok(v._pushes.is_empty() and v._ore_anim.is_empty() and none[2] == 0, "birinchi ko'rinishda jonlantirildi")
+	ok(v._soil.is_empty() and v._ore_anim.is_empty() and none[2] == 0, "birinchi ko'rinishda jonlantirildi")
 	S.ore[i] = 100
 	var o := v._ore_change(i, none, p)
-	ok(v._pushes.size() == 1 and v._ore_anim.has(i), "burg'i rudani surmadi")
+	ok(v._soil.has(i) and v._ore_anim.has(i), "tuproq yorilmadi")
 	v._ore_blend(i, o)
-	ok(v._ore.is_empty(), "ruda turtki yetmasdan paydo bo'ldi")
-	v.clk += WorldView.ORE_FLY + 0.1
+	ok(v._ore.is_empty(), "ruda tuproq yorilmasdan paydo bo'ldi")
+	v.clk += WorldView.ORE_SOIL + 0.2
 	v._ore_blend(i, o)
 	ok(v._ore.size() == 1 and v._ore[0][4] > 0 and v._ore[0][4] < 1, "ruda asta o'smadi")
-	v.clk += 1
+	v.clk += 1.5
 	v._ore.clear()
 	v._ore_blend(i, o)
 	ok(v._ore.size() == 1 and v._ore[0].size() == 4 and v._ore_anim.is_empty(), "o'sish tugamadi")
-	v._pushes.clear()
+	v._soil.clear()
 	S.ore[i] = 0
 	var gone := v._ore_change(i, o, p)
-	ok(v._pushes.is_empty() and v._ore_anim.has(i) and gone[2] == 0, "qazilgan ruda asta yo'qolmadi")
+	ok(v._soil.is_empty() and v._ore_anim.has(i) and gone[2] == 0, "qazilgan ruda asta yo'qolmadi")
 	S.ore[i] = 100
 	v._ore_ov = Rect2()
 	v._ore_anim.clear()
@@ -484,5 +485,46 @@ func ruda_qazish() -> void:
 	h.hs = "mine"
 	h.order = "move"
 	ok(not WorldView._digs(h), "yurayotgan yig'uvchi qazib ko'rindi")
+	v.free()
+	S.close()
+
+
+## Kim kimning oldida: burg'i, Aerodrom burchagi, qabul joyidagi samosval, qulayotgan bino va korpus
+func qatlamlar() -> void:
+	var S := Sim.new(5, 64)
+	S.bot_of(1).enabled = false
+	S.show_all = true
+	for e in S.entities: if e.is_unit: e.dead = true
+	var v := WorldView.new()
+	v.start(S)
+	var look_at := func(x: float, y: float) -> void:
+		S.compute_visibility()
+		v.refresh(Rect2(U.to_screen(x, y) - Vector2(400, 300), Vector2(800, 600)), 1.0)
+	var depth := func(e: Ent) -> float:
+		for it in v._ground: if it.e == e: return it.d
+		return NAN
+	var w := S.wells[0]
+	var at := Vector2(w % S.W + 0.5, w / S.W + 0.5) * 32
+	var back := S.create_unit(0, "ltank", at.x - 26, at.y - 26)
+	var front := S.create_unit(0, "ltank", at.x + 26, at.y + 26)
+	look_at.call(at.x, at.y)
+	var well := v._ground.filter(func(q: WorldView.Item) -> bool: return q.e == null and q.fx.is_empty() and q.d == at.x + at.y)
+	ok(well.size() == 1 and depth.call(back) < well[0].d and depth.call(front) > well[0].d, "burg'i birliklar orasida emas")
+	var f := _open_field(S)
+	var af := S.create_building(0, "airfield", f.x, f.y)
+	var u := S.create_unit(0, "rifle", af.tx * 32 + 3, (af.ty + af.h) * 32 + 6)       # old yonida, chap burchakda
+	var z := S.create_unit(0, "rifle", (af.tx + af.w) * 32 - 3, af.ty * 32 - 6)       # orqasida, o'ng burchakda
+	look_at.call(af.x, af.y)
+	ok(depth.call(u) > depth.call(af) and depth.call(z) < depth.call(af), "Aerodrom burchagidagi robotlar teskari tartibda")
+	for k in 2: S.fx(["hulk", "ruin"][k], af.x, af.y - 90 + k * 200, 9.0).merge({team = 0, kind = ["ltank", "power"][k], dir = 0.0})
+	S.effects[-1].t = 0.0
+	look_at.call(af.x, af.y)
+	var loose := v._ground.filter(func(q: WorldView.Item) -> bool: return not q.fx.is_empty())
+	ok(loose.size() == 2 and loose[0].fx.type == "hulk" and loose[0].d < depth.call(af) and loose[1].d > depth.call(af), "korpus va qulayotgan bino chuqurlik tartibida emas")
+	S.effects[-1].t = WorldView.RUIN + 1
+	look_at.call(af.x, af.y)
+	ok(v._ground.filter(func(q: WorldView.Item) -> bool: return not q.fx.is_empty()).size() == 1, "yotgan vayrona hali obyektlar orasida")
+	var order := v.get_children()
+	ok(order.find(v._marks) < order.find(v._sh_group) and order.find(v._sh_group) < order.find(v._decals) and order.find(v._decals) < order.find(v._objects), "qatlamlar tartibi")
 	v.free()
 	S.close()

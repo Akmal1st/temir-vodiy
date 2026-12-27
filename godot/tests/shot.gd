@@ -204,6 +204,16 @@ func _menus() -> void:
 	await _wait(0.1)
 	var lb: Lobby = m.menu._box.get_children().filter(func(c: Node) -> bool: return c is Lobby)[0]
 	_shot("lobbi2")
+	# koloniya almashganda oyna o'lchami o'zgarmaydi
+	var panel: Control = m.menu._box.get_parent()
+	var size0 := panel.size
+	for id: String in DB.colonies_of(0) + DB.colonies_of(1) + [""]:
+		lb._describe(id)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		ok(panel.size == size0, "koloniya '%s' tanlanganda oyna o'zgardi: %s, %s edi" % [id, panel.size, size0])
+	lb._refresh()
+	await _wait(0.1)
 	await _click(MOUSE_BUTTON_LEFT, lb._list.get_child(5).get_global_rect().get_center())
 	ok(lb.rows.size() == 3 and lb._list.get_child_count() == 8, "bo'sh joy bosilganda raqib qo'shildi: %d" % lb.rows.size())
 	lb.remove(1)
@@ -217,6 +227,7 @@ func _menus() -> void:
 	var ps := {}
 	for r in lb.rows: cs[r.color] = 1; ps[r.pos] = 1
 	ok(cs.size() == 8 and ps.size() == 8, "ranglar va joylar takrorlanmaydi")
+	ok(panel.size.y == size0.y, "8 o'yinchida balandlik o'zgarmaydi: %s, %s edi" % [panel.size, size0])
 	ok(m.menu._box.get_parent().size.y <= 540 and m.menu._box.get_parent().size.x <= 960, "lobbi sig'adi: %s" % m.menu._box.get_parent().size)
 	_shot("lobbi8")
 	await _click(MOUSE_BUTTON_LEFT, lb._map.global_position + lb.spot_at(5))
@@ -237,6 +248,26 @@ func _menus() -> void:
 	ok(lb.land == 3 and not lb._time.disabled and lb._size.is_item_disabled(0) and not lb._size.is_item_disabled(1), "yarim orol: kun vaqti bor, 3 o'yinchiga kichik xarita yo'q")
 	ok(m.menu._box.get_parent().size.x <= 960, "yarim orol sahifasi sig'adi: %s" % m.menu._box.get_parent().size)
 	_shot("lobbi_orol")
+	# tayyor xarita: o'lcham va tur o'zgarmaydi, o'yinchilar soni xaritaga moslanadi
+	var books: OptionButton = lb.find_child("Xarita", true, false)
+	books.select(1)
+	books.item_selected.emit(1)
+	await _wait(0.1)
+	ok(lb.book == 101 and lb.most() == 8 and not lb._size.visible and not lb._kinds.visible and not lb._add.disabled, "tayyor xarita tanlandi")
+	ok(m.menu._box.get_parent().size.y <= 540 and m.menu._box.get_parent().size.x <= 960, "tayyor xarita sahifasi sig'adi: %s" % m.menu._box.get_parent().size)
+	var got := []
+	var hear := func(_n: int, size_: int, _l: Array, _t: String, gen: int, _s: bool) -> void: got.append([size_, gen])
+	var was: Array = lb.start.get_connections().map(func(q: Dictionary) -> Callable: return q.callable)
+	for q: Callable in was: lb.start.disconnect(q)
+	lb.start.connect(hear)
+	lb.go()
+	ok(got == [[112, 101]] and lb.memory().book == 101, "tayyor xarita jangga uzatiladi: %s" % str(got))
+	_shot("lobbi_tayyor")
+	lb.start.disconnect(hear)
+	for q: Callable in was: lb.start.connect(q)
+	books.select(0)
+	books.item_selected.emit(0)
+	ok(lb.rows.size() == 3, "tasodifiy xaritaga qaytganda o'yinchilar qoldi: %d" % lb.rows.size())
 	kinds.select(1)
 	kinds.item_selected.emit(1)
 	var sup: CheckBox = lb.find_child("Super", true, false)
@@ -249,7 +280,7 @@ func _menus() -> void:
 	ok(m.S != null and m.S.sides.size() == 3 and m.S.size == 124 and m.S.gen == 4 and m.S.theme == "chol", "uch tomonli jang cho'lda boshlandi")
 	ok(m.settings.last.players.size() == 3 and m.settings.last.land == 1, "tanlov eslab qolindi")
 	ok(not m.S.supers and not m.settings.last.supers and not m.side._btn.has("orbital") and not m.side._btn.has("missile"), "superqurolsiz jang: panelda ham yo'q")
-	ok(m.side._btn.shipyard.visible == m.S.possible("shipyard") and m.side._btn.factory.visible, "qurib bo'lmaydigan bino panelda yo'q")
+	ok(m.side._btn.shipyard.get_meta("off") != m.S.possible("shipyard") and m.side._btn.power.visible and not m.side._btn.factory.visible and not m.side._btn.refinery.visible, "panelda faqat yo'li ochilgan binolar")
 	_shot("uch_tomon")
 	for q in ["campaign", "stats", "help", "new", "pause", "settings", "load"]:
 		m.menu.open(q)
@@ -547,6 +578,16 @@ func _battle() -> void:
 	S.players[0].upgrades.mining = true
 	await _wait(0.4)
 	_shot("yaxshilash")
+	# yo'ldosh kuzatuvi: qora parda ko'tariladi
+	S.players[0].research = "sat"
+	S.players[0].research_p = DB.upgrades.sat.cost - 1
+	await _wait(0.8)
+	ok(S.players[0].upgrades.has("sat") and S.explored.count(0) == 0, "qora parda qoldi")
+	m.center_on(S.W * 16, S.H * 16)
+	await _wait(0.6)
+	_shot("yoldosh")
+	S.players[0].research = "armor"
+	m.center_on(tc.x, tc.y)
 	# otish masofasi: minora, keyin guruh va raqib birligi
 	var tw: Ent = null
 	for r in range(4, 14): for y in range(st.y - r, st.y + r): for x in range(st.x - r, st.x + r): if tw == null and S.can_place("cannon", x, y): tw = S.create_building(0, "cannon", x, y)
@@ -914,6 +955,27 @@ func _drag(a: Vector2, b: Vector2) -> void:
 func _shot(n: String) -> void:
 	get_viewport().get_texture().get_image().save_png("res://tests/output/%s.png" % n)
 
+## Shtabga eng yaqin ochiq maydon (o'ngi va chapi 6, tepasi va pasti 3 katak bo'sh)
+func _clearing(S: Sim, hq: Vector2i) -> Vector2i:
+	for r in range(6, 30):
+		for y in range(hq.y - r, hq.y + r + 1):
+			for x in range(hq.x - r, hq.x + r + 1):
+				if maxi(absi(x - hq.x), absi(y - hq.y)) != r or x < 8 or y < 6 or x >= S.W - 8 or y >= S.H - 6: continue
+				var ok_ := true
+				for j in range(-3, 4):
+					for i in range(-6, 7):
+						if not S.path.passable((y + j) * S.W + x + i, Pathfinder.LAND): ok_ = false; break
+					if not ok_: break
+				if ok_: return Vector2i(x, y)
+	return S.path.nearest_free(hq.x + 6, hq.y + 5, hq.x, hq.y, 8)
+
+## Birlikni eng yaqin bo'sh katakka qo'yadi: bino yoki daraxt ustida turib qolmasin
+func _put(S: Sim, kind: String, x: float, y: float) -> Ent:
+	var i := Vector2i(int(x / 32), int(y / 32))
+	var c := S.path.nearest_free(i.x, i.y, i.x, i.y, 8)
+	if c != i: x = c.x * 32 + 16; y = c.y * 32 + 16
+	return S.create_unit(0, kind, x, y)
+
 ## Koloniya yordami: panel tugmasi bosiladi, xaritadan joy tanlanadi, ish bajariladi
 func _aid() -> void:
 	var S: Sim = m.S
@@ -921,13 +983,13 @@ func _aid() -> void:
 	var keep := [p.perks, p.colony, p.sup, m.cam, S.faction]
 	var hq := S.starts[0]
 	var made: Array[Ent] = []
-	var c := S.path.nearest_free(hq.x + 6, hq.y + 5, hq.x, hq.y, 8)
+	var c := _clearing(S, hq)
 	var at := Vector2(c) * 32 + Vector2(16, 16)
-	if not Economy.has_tech(S, 0): made.append(S.create_building(0, "tech", hq.x + 3, hq.y - 5))
+	if not Economy.works(S, 0, "airfield"): made.append(S.create_building(0, "airfield", hq.x + 3, hq.y - 5))
 	for id: String in ["arctic", "sky", "fort", "caravan", "quake", "oasis", "scorpion", "aurora", "port", "geyser"]:
 		p.perks = Lobby.colony(id).perks
 		var d := Support.info(p)
-		made.append(S.create_unit(0, d.from, at.x - 90, at.y) if DB.units.has(d.from) else S.create_building(0, d.from, c.x - 5, c.y))
+		made.append(_put(S, d.from, at.x - 64, at.y) if DB.units.has(d.from) else S.create_building(0, d.from, c.x - 5, c.y))
 		var foe := S.create_unit(1, "ltank", at.x, at.y)
 		foe.stance = Ent.CEASE
 		foe.hp = 1e5
@@ -935,9 +997,10 @@ func _aid() -> void:
 		match d.id:   # yordamning o'z sharti
 			"heal":
 				for i in 4:
-					made.append(S.create_unit(0, "rifle", at.x - 100 + i * 14, at.y + 26))
+					made.append(_put(S, "rifle", at.x - 100 + i * 14, at.y + 26))
 					made[-1].hp = 12
-			"tunnel": for i in 5: made.append(S.create_unit(0, "rifle", (hq.x + 1 + i % 3) * 32, (hq.y + 4 + i / 3) * 32))
+			"tunnel": for i in 5: made.append(_put(S, "rifle", (hq.x + 1 + i % 3) * 32, (hq.y + 4 + i / 3) * 32))
+			"barrage": for i in 4: made.append(S.create_building(0, "power", hq.x - 6 + i / 2 * 2, hq.y - 5 + i % 2 * 3))   # bunker energiyasiz otmaydi
 			"surge": for i in 2: made.append(S.create_building(0, "power", hq.x - 6, hq.y - 5 + i * 3))
 		S.compute_visibility()
 		Economy.count_and_power(S)

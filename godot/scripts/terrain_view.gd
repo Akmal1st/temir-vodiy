@@ -184,7 +184,7 @@ func _chunk(r: Rect2i) -> Dictionary:
 static func _look(S: Sim, x: int, y: int) -> int:
 	var i := y * S.W + x
 	if S.ice[i]: return ICE
-	var t := U.Ter.TREE as int if S.felled.has(i) else S.terrain[i]   # yiqitilgan o'rmon yeri saqlashdan keyin ham o'sha rangda
+	var t := U.Ter.TREE as int if S.felled.has(i) else U.Ter.ROCK as int if S.fallen.has(i) else S.terrain[i]   # yiqitilgan o'rmon yeri saqlashdan keyin ham o'sha rangda
 	if t != 1 or x == 0 or y == 0 or x == S.W - 1 or y == S.H - 1: return t
 	var a := S.terrain[i - 1]
 	if a != U.Ter.TREE and a != 0: return t

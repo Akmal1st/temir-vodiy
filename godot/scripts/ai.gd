@@ -347,6 +347,9 @@ func _think_extra(p: Player, army: Array[Ent], bpos: Vector2, home: Vector2) -> 
 	if _sea(): _sail(bpos)
 	if smart() and tactics:
 		_crews(army, bpos)
+		_shelter(army)
+		_rocks(army)
+		_dig(army)
 		_air(army)
 		_sell_lost()
 		_slow_t -= 1
@@ -359,7 +362,7 @@ func _think_extra(p: Player, army: Array[Ent], bpos: Vector2, home: Vector2) -> 
 func _think_last(p: Player, hq: Ent) -> void:
 	# Shtab yo'q bo'lsa — Ko'chma shtab
 	var vq: Player.Queue = p.queues.vehicle
-	if hq == null and p.counts.has("factory") and not vq.list.has("mcv") and _find("mcv") == null:
+	if hq == null and p.counts.has("factory") and not vq.list.has("mcv") and _find("mcv") == null and _can("mcv"):
 		p.credits += vq.progress
 		vq.list.push_front("mcv")
 		vq.progress = 0
@@ -426,7 +429,7 @@ func _rescue(p: Player) -> bool:
 
 func _repair(p: Player) -> void:
 	for e in S.entities:
-		if e.owner == me and not e.is_unit and not e.dead and e.hp < e.max_hp * 0.6 and p.credits > 500 and not _broke: e.repairing = true
+		if e.owner == me and not e.is_unit and not e.dead and e.hp < e.max_hp * (0.95 if p.low_power and e.kind == "power" else 0.6) and p.credits > 500 and not _broke: e.repairing = true
 
 func _build(p: Player, cat: String, hq: Ent, base: Vector2, home: Vector2) -> void:
 	var q: Player.Queue = p.queues[cat]
@@ -452,9 +455,13 @@ func _build(p: Player, cat: String, hq: Ent, base: Vector2, home: Vector2) -> vo
 			skip[kind] = S.time + 240
 			if smart() and _can_use("wood"): _clear_woods(base)
 		return
+	# energiya yetmasa minoralar o'chadi: navbatdagi boshqa bino kutadi, avval stansiya
+	if cat == "building" and p.low_power and not q.list.is_empty() and q.list[0] != "power" and _can("power") and _can_use("grid"):
+		Economy.cancel(S, me, q.list[0])
+		_use("grid")
 	if not q.list.is_empty() or hq == null: return
 	var next := ""
-	if cat == "building" and p.power_used + 40 > p.power and c.get("power", 0) < 10: next = "power"
+	if cat == "building" and p.power_used + 40 > p.power and c.get("power", 0) < (14 if _can_use("grid") else 10): next = "power"
 	else:
 		var f := p.faction
 		var names := {SUPER = ["orbital", "missile"][f], LAB = ["railgun", "vortex"][f], AA = ["ironshield", "flak"][f], SUPP = ["forcegen", "bazaar"][f]}
@@ -474,6 +481,7 @@ func _build(p: Player, cat: String, hq: Ent, base: Vector2, home: Vector2) -> vo
 		if next == "" and p.credits > 2500:
 			if cat == "defense" and c.get("turret", 0) + c.get("cannon", 0) < 12: next = "turret" if randf() < 0.5 else "cannon"
 			elif cat == "building" and c.get("power", 0) < 10: next = "power"
+	if next != "" and cat == "defense" and _can_use("grid") and p.power_used - DB.buildings[next].power > p.power: return   # shu minora qolganlarini ham o'chirib qo'yadi: avval stansiya
 	if next != "": Economy.enqueue(S, me, next)
 
 ## Dushman havo kuchi ko'rilsa, unga yetarli havo mudofaasi kerak (ko'rilmagan bo'lsa odatdagi reja)
@@ -510,12 +518,7 @@ func _uncovered(base: Vector2) -> Vector2:
 ## Yaxshilash: avval ruda, keyin qo'shin tarkibiga qarab
 func _research(p: Player, army: Array[Ent]) -> void:
 	if p.research != "" or p.credits < 700 or not Economy.has_tech(S, me): return
-	var inf := 0.0
-	var sum := 1.0
-	for u in army:
-		sum += u.def.cost
-		if u.infantry: inf += u.def.cost
-	var w := {mining = 5.0, ammo = 1.0, body = 2 * inf / sum, armor = 2 - 2 * inf / sum, engine = 0.5, nano = 0.6, scan = 0.2}
+	var w := {mining = 5.0, ammo = 1.0, armor = 2.0, nano = 0.6, sat = 0.0}   # tuman pardasi raqibga xalaqit bermaydi
 	var best := ""
 	var bs := 0.0
 	for id: String in DB.upgrades:
@@ -552,12 +555,12 @@ func _train(p: Player, harvesters: int) -> void:
 		if f == 1: inf.append_array(["grenad", "grenad"])
 		elif Economy.has(p, "airfield"): inf.append("sniper")
 		var sig := "sniper" if f == 0 else "guard"
-		if tech: inf.append_array([sig, "rifle" if f == 0 else "guard"])
+		if tech or f == 1 and _can(sig): inf.append_array([sig, "rifle" if f == 0 else "guard"])
 		var medics := 0
 		for e in S.entities: medics += 1 if e.kind == "medic" and e.owner == me and not e.dead else 0
 		if own and medics < 2 and _can("medic"): inf.append("medic")
 		if own and _can("scorpion"): inf.append_array(["scorpion", "scorpion"])
-		if (tech or f == 0) and not made.has(sig) and _can(sig):
+		if not made.has(sig) and _can(sig):
 			Economy.enqueue(S, me, sig)
 			made[sig] = true
 		elif S.time > 120 and _find("engineer") == null and p.credits > (700 if _free_point() else 1200) and randf() < (0.8 if smart() and _free_point() else 0.25): Economy.enqueue(S, me, "engineer")
@@ -579,17 +582,17 @@ func _train(p: Player, harvesters: int) -> void:
 		var planes: Array[String] = ["jet" if f == 0 else "bomber"]
 		if _can("drone"): planes.append("drone")
 		var k: String = planes.pick_random()
-		var first: bool = smart() and tech and not made.has(planes[0]) and _can(planes[0])   # o'z samolyotini hech bo'lmasa bir marta sinaydi
+		var first: bool = smart() and not made.has(planes[0]) and _can(planes[0])   # o'z samolyotini hech bo'lmasa bir marta sinaydi
 		if first: k = planes[0]
-		if Economy.enqueue(S, me, k if first or (tech and randf() < 0.5 and _can(k)) else "heli"): made[k] = true
+		if Economy.enqueue(S, me, k if first or ((tech or smart()) and randf() < 0.5 and _can(k)) else "heli"): made[k] = true
 	if c.has("shipyard") and _sea() and _fleet().size() < mini(FLEET_MAX, 2 + int(S.time / 150)):
 		if p.queues.naval.list.is_empty() and p.credits > 500 + reserve: _sea_ship(p, c)
 	elif c.has("shipyard") and p.queues.naval.list.is_empty() and p.credits > 1200 and randf() < 0.4:
 		var ships: Array[String] = ["gunboat"]
 		if Economy.has(p, "airfield"): ships.append("destroyer")
-		if tech: ships.append("cruiser" if f == 0 else "sub")
+		if _can("cruiser" if f == 0 else "sub"): ships.append("cruiser" if f == 0 else "sub")
 		var ship: String = ships.pick_random()
-		if smart() and tech and not made.has(ships[-1]): ship = ships[-1]
+		if smart() and ships[-1] in ["cruiser", "sub"] and not made.has(ships[-1]): ship = ships[-1]
 		if Economy.enqueue(S, me, ship): made[ship] = true
 
 # ---------- Dengiz xaritasi (yarim orol): flot ----------
@@ -997,7 +1000,10 @@ func _air(army: Array[Ent]) -> void:
 	var aa: Array[Ent] = []
 	for e in S.entities:
 		if S.is_enemy(e.owner, me) and not e.dead and e.weapon.get("canAir", false) and _known(e): aa.append(e)
-	var worth := {orbital = 1600, missile = 1600, tech = 1100, refinery = 1000, howitzer = 900, harvester = 900, hq = 800, power = 700, factory = 700, radar = 600, airfield = 700}
+	# minoralari ko'p dushmanning stansiyasi qimmat nishon: ular birga o'chadi
+	var towers := 0
+	for e in S.entities: if not e.is_unit and not e.dead and S.is_enemy(e.owner, me) and e.def.get("defense", false) and e.def.power < 0 and _known(e): towers += 1
+	var worth := {orbital = 1600, missile = 1600, tech = 1100, refinery = 1000, howitzer = 900, harvester = 900, hq = 800, power = 1250 if towers >= 3 else 700, factory = 700, radar = 600, airfield = 700}
 	var best: Ent = null
 	var bs := 0.0
 	for e in S.entities:
@@ -1079,7 +1085,7 @@ func _bare_hq() -> Ent:
 
 ## Ikkinchi baza: boy bo'lganda o'z tomonidagi uzoq konga Ko'chma shtab yuboradi
 func _expand(p: Player, base: Vector2, home: Vector2) -> void:
-	if not _can_use("expand") or mode == "defend" or _short or S.time < 480 or p.credits < 2600 or not p.counts.has("factory"): return
+	if not _can_use("expand") or mode == "defend" or _short or S.time < 480 or p.credits < 2600 or not p.counts.has("factory") or not _can("mcv"): return
 	if p.counts.get("hq", 0) != 1 or _find("mcv") or p.queues.vehicle.list.has("mcv") or used.get("expand", 0) >= 2: return
 	var lab := S.path.regions(Pathfinder.LAND)
 	var mine := S.path.nearest_free(floori(base.x / T), floori(base.y / T), floori(base.x / T), floori(base.y / T), 6)
@@ -1128,6 +1134,65 @@ func _patrol(army: Array[Ent], base: Vector2) -> void:
 			S.order_group([u] as Array[Ent], to.x, to.y, true, false, true)
 			_use("patrol")
 			return
+
+## Himoyadagi androidlar (hujumga ketmaganlari) dushman otish masofasiga kelganda yoki minora qo'riqlayotganda o'rnashadi
+## Dushman guruhi omonat qoya ostidan o'tayotgan bo'lsa, yaqindagi og'ir qurollar qoyani uradi
+func _rocks(army: Array[Ent]) -> void:
+	if S.loose.is_empty() or not _can_use("rocks"): return
+	var near: Array[Ent] = []
+	var mine: Array[Ent] = []
+	for e in S.entities:
+		if not e.is_unit or e.dead or e.is_air(): continue
+		if e.owner == me or S.friends(e.owner, me): mine.append(e)
+		elif S.is_enemy(e.owner, me) and S.spots(me, e): near.append(e)
+	if near.size() < 2: return
+	var guns := army.filter(func(u: Ent) -> bool: return not u.weapon.is_empty() and not u.is_air() and not u.dug and not u.retreat and not lurk.has(u.id) and not u.weapon.get("airOnly", false) and not u.weapon.warhead in ["bullet", "fire"] and u.target > 0)
+	if guns.is_empty(): return
+	for i: int in S.loose:
+		if S.fallen.has(i): continue
+		var at: Vector2 = S.loose[i]
+		var under := func(e: Ent) -> bool: return at.distance_to(Vector2(e.x, e.y)) < Sim.ROCK_R * T * 0.8
+		if near.filter(under).size() < 2 or mine.any(under): continue
+		var p := Vector2(i % S.W + 0.5, i / S.W + 0.5) * T
+		var n := 0
+		for u: Ent in guns:
+			var d := p.distance_to(Vector2(u.x, u.y))
+			if n >= 3 or d > u.weapon.range * T or d < u.weapon.get("minRange", 0.0) * T: continue
+			S.give(u, {type = "attack", target = S.tree_id(i, Sim.ROCK_K)})
+			n += 1
+		if n:
+			_use("rocks")
+			return
+
+## Otishayotgan bo'sh piyoda 3 katak ichidagi kraterga kirib oladi, agar u yerdan ham nishonga yetsa
+func _shelter(army: Array[Ent]) -> void:
+	if S.craters.is_empty() or not _can_use("crater"): return
+	for u in army:
+		if not u.infantry or u.is_air() or u.dug or u.wave or u.retreat or u.order != "idle" or not u.queue.is_empty() or raid.has(u.id) or lurk.has(u.id) or guards.has(u.id) or S.sheltered(u): continue
+		var t := S.get_ent(u.target)
+		if t == null or t.dead: continue
+		for c: Dictionary in S.craters:
+			var at: Vector2 = Vector2(c.x, c.y) + Vector2.from_angle(u.id * 2.4) * c.r * 0.5
+			if at.distance_to(Vector2(u.x, u.y)) > T * 3 or at.distance_to(Vector2(t.x, t.y)) > u.weapon.get("range", 0.0) * T or not S.path.passable(S.tile_of(at.x, at.y), Pathfinder.LAND): continue
+			S.order_move(u, at.x, at.y)
+			_use("crater")
+			break
+
+func _dig(army: Array[Ent]) -> void:
+	if not _can_use("dig"): return
+	for u in army:
+		if not u.def.has("dig") or u.dug or u.retreat or raid.has(u.id): continue
+		if not u.infantry:   # artilleriya hujumda ham o'tiradi: nishon o'tirgan masofasida bo'lsa. Nishon qolmagach _lead uni yana yurgizadi
+			if (u.order == "idle" or u.wave and u.order == "amove") and u.queue.is_empty() and Combat.find_enemy(S, u, u.def.dig.weapon.range, false, u.def.dig.weapon, true):
+				S.dig_in([u] as Array[Ent])
+				_use("sit")
+			continue
+		if u.wave or u.order != "idle" or not u.queue.is_empty(): continue
+		var t := S.get_ent(u.target)
+		var near: bool = t != null and not t.dead and U.hyp(t.x - u.x, t.y - u.y) < u.def.dig.weapon.range * T
+		if near or guards.has(u.id) and u.stance == Ent.HOLD:
+			S.dig_in([u] as Array[Ent])
+			_use("dig")
 
 const LURKERS := 2        # bir vaqtda pistirmadagi snayperlar
 const LURK_WAIT := 90.0   # shuncha soniya hech kimga otmasa, boshqa joyga ko'chadi

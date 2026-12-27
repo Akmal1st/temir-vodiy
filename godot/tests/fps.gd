@@ -103,7 +103,7 @@ func _layers() -> void:
 	m.paused = true
 	await _wait(0.3)
 	var w: WorldView = m.world
-	var all := {yer = w.terrain, kopriklar = w._bridges, soyalar = w._sh_group, ruda_va_izlar = w._decals, obyektlar = w._objects, havo = w._upper, nurlar = w._glow, effektlar = w._fx, tuman = w._fog, belgilar = w._over, panel = m.side}
+	var all := {yer = w.terrain, kopriklar = w._bridges, soyalar = w._sh_group, izlar = w._marks, ruda = w._decals, obyektlar = w._objects, havo = w._upper, nurlar = w._glow, effektlar = w._fx, tuman = w._fog, belgilar = w._over, panel = m.side}
 	for n: String in all:
 		var with := [0.0, 0.0]
 		var gone := [0.0, 0.0]

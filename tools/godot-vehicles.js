@@ -177,18 +177,19 @@ module.exports = (TB) => {
       return { hull: q, turret: t, pivot: [-2, 0, 8] };
     },
     // Yuruvchi to'p (1-namuna): to'rt bo'g'imli oyoq, qora mexanizmli gavda, ustida mato, oldida qo'sh to'p
-    arty(f) {
-      const q = kit(40, 40, 18);
+    // s — o'tirishi (0..1): gavda yerga tushadi, oyoqlari yon tomonga yoyiladi
+    arty(f, c = 0, s = 0) {
+      const q = s ? kit(48, 48, 18) : kit(40, 40, 18), d = s * SINK.arty;
       for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         const p = ((f - 1) / 8 + (sx * sy > 0 ? 0 : 0.5)) % 1, w = (p - LEG.duty) / (1 - LEG.duty);   // yerda turgan oyoq gavda tezligida orqaga suriladi
         const st = !f ? 0 : w < 0 ? LEG.amp * (1 - 2 * p / LEG.duty) : -LEG.amp * Math.cos(Math.PI * w), up = f && w > 0 ? Math.sin(Math.PI * w) * LEG.lift : 0;
-        const k = [sx * 9 + st * 0.6, sy * 9, 11 + up * 0.5], e = [sx * 13 + st, sy * 13, up];
-        q.rod(sx * 3.5, sy * 3, 7, ...k, 1.3, M.dark); q.ball(sx * 4, sy * 3.5, 7, 1.8, M.steel); q.ball(...k, 1.6, M.steel);
+        const k = [sx * (9 + s * 2.4) + st * 0.6, sy * (9 + s * 2.4), 11 + up * 0.5 - s * 2.6], e = [sx * (13 + s * 5) + st, sy * (13 + s * 5), up];
+        q.rod(sx * 3.5, sy * 3, 7 - d, ...k, 1.3, M.dark); q.ball(sx * 4, sy * 3.5, 7 - d, 1.8, M.steel); q.ball(...k, 1.6, M.steel);
         const at = (u) => k.map((v, i) => v + (e[i] - v) * u);
         q.rod(...at(0.02), ...at(0.42), 1.9, M.teamB); q.rod(...at(0.3), ...at(0.62), 2.3, M.teamB); q.rod(...at(0.6), ...at(0.8), 1.7, G); q.rod(...at(0.45), ...at(1), 1, M.dark); q.rod(...at(0.7), ...at(0.86), 1.4, M.steel);
         for (const g of [-0.8, 0, 0.8]) { const a = Math.atan2(sy, sx) + g; q.rod(e[0], e[1], up + 1, e[0] + Math.cos(a) * 2.8, e[1] + Math.sin(a) * 2.8, up + 0.5, 0.7, G); } q.ball(e[0], e[1], up + 1.2, 1.2, M.dark);
       }
-      q.cylZ(0, 0, 4.5, 5, 8, M.dark); q.cylZ(0, 0, 3.2, 3.8, 5, M.steel); q.cylZ(0, 0, 5, 6.5, 7.5, M.steel);
+      q.cylZ(0, 0, 4.5, 5 - d, 8 - d, M.dark); q.cylZ(0, 0, 3.2, Math.max(0, 3.8 - d), 5 - d, M.steel); q.cylZ(0, 0, 5, 6.5 - d, 7.5 - d, M.steel); if (s) q.cylZ(0, 0, 6.4, 0, 1.4, M.steel);
       const t = kit(54, 18, 22);
       t.cylZ(0, 0, 4, 0, 1, M.dark); t.box(-6, 5, -4, 4, 1, 3, M.dark); t.fill(-9, 7, -5.6, 5.6, 2, 8.6, G, (x, y, z) => { const a = Math.abs(y), t = (z - 2) / 6.6; return a <= 5.6 - Math.max(0, x) * 0.42 - Math.max(0, t - 0.55) * 5 && x <= 7 - t * 4.5 && x >= -9 + t * 2; }); t.paint(-8, 4, -0.6, 0.6, 7.6, 9, M.steel);
       t.sfacet(-6, 2, 4.8, 6.6, 2.4, 5, M.steel, 2.3); for (const s of [1, -1]) { t.cylX(-6.5, 2.5, s * 3.4, 8.6, 1, M.dark); t.cylX(2.5, 3, s * 3.4, 8.6, 0.7, M.lightB); t.box(-3.5, -2.5, s * 3.4 - 1.2, s * 3.4 + 1.2, 7.8, 9.8, M.steel); } t.paint(4, 6, -3, -1.5, 3, 5, M.lightB); t.sbox(-1, 3, 4.5, 5.2, 2.5, 4.5, M.teamB);
@@ -452,6 +453,9 @@ module.exports = (TB) => {
     n.k = m.k; n.ant = (m.ant || []).map(([x, y, z, h]) => [x, y, z + x * p + y * b + D * m.k, h]); return [n, D * m.k];
   };
   // Yig'uvchi kuzovi samosvaldek ko'tariladi: [oshiq-moshiq x va z, kuzovning old cheti, bort ichki yarim eni]. Bosqichi 1..4, 4-da ruda orqadan sirpanib tushadi
+  // O'tirgan artilleriya: 1 — yarmida, 2 — to'liq; minorasi SINK birlik pastga tushadi
+  const SINK = { arty: 3.4, arty_l: 0 }, SITS = 2, sits = new Map();
+  function sit(kind, i) { const k = kind + i; if (!sits.has(k)) { const q = DEF[kind](0, 0, i / SITS).hull; if (LIVERY[kind]) LIVERY[kind](q, kit(60, 40, 40)); sits.set(k, q.m); } return sits.get(k); }
   const TIP = { harvester: [-15, 6.5, 5, 8], harvester_l: [-15.4, 6.5, 3.4, 7.4] }, TIPS = 4, tips = new Map();
   const tip = (kind, level, c) => {
     const key = `${kind}|${level}|${c}`; if (tips.has(key)) return tips.get(key);
@@ -471,5 +475,5 @@ module.exports = (TB) => {
     }
     tips.set(key, n); return n;
   };
-  return { TIP, TIPS, tip, get, crews, rotor, drive, LEAN, JETS, WAKE, lean, kits: { kit, dune, crew, DEF, DRIVE, roll } };
+  return { SINK, SITS, sit, TIP, TIPS, tip, get, crews, rotor, drive, LEAN, JETS, WAKE, lean, kits: { kit, dune, crew, DEF, DRIVE, roll } };
 };

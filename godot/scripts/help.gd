@@ -10,7 +10,7 @@ const PAGES: Array[Array] = [
 	["Boşlaş", "flag", [
 		["flag", "Maqsad", ["Duşmanning barça binolari va köçma ştabini yöq qiling.", "Kampaniyada vazifalar çap yuqori burçakda turadi."]],
 		["building", "Birinçi qadamlar", ["Avval Elektr stansiyasi, keyin Ruda zavodi quring.", "Söng Kazarma, Texnika zavodi va Aerodrom: keyingi binolarga yöl oçadi."]],
-		["ore", "Iqtisod", ["Yiğuvçi rudani yiğadi, zavod uni pulga aylantiradi. Oltinrang ruda 1,5 baravar qimmat.", "Energiya yetmasa, quriliş sekinlaşadi va minoralar sust otadi.", "Yiğuvçi ham, pul ham qolmasa, Ştab 30 soniyada bitta zaxira yiğuvçi yuboradi: öyinda bir marta, raqibga ham."]],
+		["ore", "Iqtisod", ["Yiğuvçi rudani yiğadi, zavod uni pulga aylantiradi. Oltinrang ruda 1,5 baravar qimmat.", "Energiya yetmasa, quriliş sekinlaşadi, radar öçadi. Minoralar 8 soniya batareyada işlaydi, keyin butunlay öçadi.", "Şikastlangan stansiya kam energiya beradi. Duşman stansiyalarini buzsangiz, uning minoralari ham öçadi.", "Yiğuvçi ham, pul ham qolmasa, Ştab 30 soniyada bitta zaxira yiğuvçi yuboradi: öyinda bir marta, raqibga ham."]],
 		["battle", "Tezkor jang", ["8 tagaça öyinçi: siz va 7 tagaça kompyuter.", "Bir xil raqamli jamoalar ittifoqçi: hujum qilmaydi, körganini bölişadi.", "Joyni köçiriş uçun öyinçini tanlab, xarita sxemasini bosing.", "Bazangiz yöq qilinsa, ittifoqçingiz tirik bölsa ham mağlub bölasiz."]]]],
 	["Boşqaruv", "mouse", [
 		["mouse", "Siçqonça", KEYS, "mouse"],
@@ -23,21 +23,28 @@ const PAGES: Array[Array] = [
 		["defense", "Devor", ["Navbatsiz, bölagi $25: xaritada sudrab çiziq torting, Shift bilan törtburçak halqa.", "Öng tugma yoki Esc tugatadi. Töp va raketa devorni buzadi, öq va olov buzmaydi."]],
 		["airsea", "Suvga quriş", ["Kema zavodi faqat suvga quriladi va oçiq suv kerak.", "Elektr stansiyasi va köp minoralar suvda ponton ustida turadi. Ponton quriliş maydonini kengaytirmaydi."]],
 		["repair", "Ta'mir va sotiş", ["Kalit yoki yorliq tugmasini, keyin binoni bosing. Xira kursor: bu yerda bölmaydi.", "Ustaxona yonidagi birliklar tez, Texnika zavodi yonidagi texnika sekinroq tiklanadi: ozroq pul ketadi."]],
-		["star", "Yaxşilaşlar", ["Tadqiqot markazini tanlang: 7 ta yaxşilaş, bir vaqtda bittasi, pul asta ketadi.", "Yana bossangiz bekor böladi va pul qaytadi. Markaz buzilsa iş töxtaydi, tayyorlari qoladi."]]]],
+		["building", "Yöl oçiş", ["Panelda faqat hozir qursa böladiganlar körinadi: har bino keyingilariga yöl oçadi.", "Elektr stansiyasi, keyin Ruda va Robot zavodi, Texnika zavodi, Aerodrom, Tadqiqot markazi.", "Bino nimani oçişi izohida yozilgan. Buzilsa, u oçganlari yana yopiladi.", "Köçma ştab uçun Ta'mirlaş ustaxonasi, qiruvçi uçun Aerodrom kerak."]],
+		["star", "Yaxşilaşlar", ["Tadqiqot markazini tanlang: 5 ta yaxşilaş, bir vaqtda bittasi, pul asta ketadi.", "Yöldoş kuzatuvi xaritadagi qora pardani olib taşlaydi: yer va ruda körinadi, duşmanni esa razvedka topadi.", "Yana bossangiz bekor böladi va pul qaytadi. Markaz buzilsa iş töxtaydi, tayyorlari qoladi."]]]],
 	["Jang", "battle", [
 		["defense", "Minoralar", ["Hammasi 360° otadi, lekin yo yerga, yo havoga: ikkalasidan ham quring.", "Yerga: pulemyot (piyodaga), töp (texnikaga), relsli töp, Qum girdobi, gaubitsa, Dengiz qal'asi.", "Havoga: Temir qalqon (samolyotga, 9 katak), Zenit (dron va vertolyotga, 6 katak)."]],
 		["move", "Joy taktikasi", ["Tepadan pastga 1 katak uzoqroq va 15% kuçliroq otiladi. Pastdan tepalik usti körinmaydi.", "Tepadan otgan birlik 2 soniya özini foş qiladi.", "Örmon yonidagi piyoda 25% kam zarar oladi, olovdan himoya yöq.", "Texnika yondan +15%, orqadan +30% zarar oladi."]],
 		["select", "Otiş doirasi", ["Birlik yoki minora tanlansa çiqadi, duşmannikida ham.", "Uzuq içki doira: undan yaqinga ota olmaydi. Havorang: havoga otiş yoki kuç maydoni. Yaşil: ta'mirlaş."]],
 		["star", "Veteranlik", ["3 ta yöq qiliş: +25% zarar, 10% himoya.", "7 ta: +50% zarar, 20% himoya, özini tiklaydi."]],
+		["armor", "Kraterlar", ["Superqurol va Töp zarbasi yerda 2 daqiqa turadigan krater qoldiradi.", "İçidagi piyoda 25% kam zarar oladi, olovdan himoya yöq. Texnika esa 25% sekin yuradi.", "Ustiga bino qurilsa, krater tekislanadi."]],
+		["strike", "Omonat qoyalar", ["Jar labidagi qoyani tank, raketa yoki artilleriya bilan ursangiz, u pastga ağdariladi: A ni, keyin qoyani bosing.", "Ostidagi hamma zarar oladi, öz birliklaringiz ham. Portlaş va Yer silkinişi ham qoyani qulatadi.", "Qulagan qoya örnidan yuriş mumkin böladi."]],
 		["strike", "Buziş", ["Har bir daraxt va neytral bino buziladi: A ni, keyin nişonni bosing.", "Katakdagi hamma daraxt yiqilsa, u yerdan yuriş va quriş mumkin, örmon himoyasi esa yöqoladi."]]]],
 	["Birliklar", "vehicle", [
+		["armor", "Artilleriya ötirişi", ["Artilleriyani tanlab D ni bosing: ötirib, 10 örniga 13 katakka otadi, lekin 5 katakdan yaqinga ota olmaydi.", "Ötirgan artilleriya yurmaydi. Yuriş buyruği berilsa yoki D yana bosilsa, turadi.", "Uzoqdagi nişonni körsatib turadigan birlik yoki minora kerak."]],
+		["armor", "Android örnaşişi", ["Androidni tanlab D ni bosing: çökkalab qalqon qöyadi, uzoqroq va tezroq otadi, 25% kam zarar oladi.", "Örnaşgan Android yurmaydi. Yuriş buyruği berilsa yoki D yana bosilsa, qalqonini yiğib turadi.", "Minomyot va artilleriya örnaşganga 2 baravar köp zarar beradi, Raketaçi va Oğir tank esa uzoqroqdan otadi."]],
 		["tree", "Snayper pistirmasi", ["2 soniya qimirlamasa körinmaydi, eng yaqin robotlarni birma-bir yöq qiladi. Yaşirin otilgan öq ikki baravar kuçli.", "Otgaç 4 soniya (ormonda 3) körinib qoladi. Duşman 3 katak (ormonda 2) yaqin kelsa, payqaydi.", "Raqib ham pistirma qöyadi: konlar yonidagi ormonlardan ehtiyot böling, qidirişga texnika yuboring."]],
 		["enter", "Içiga kiriş", ["Kursor yaşil strelkaga aylansa, bosing. Xira bölsa, joy yöq.", "Piyoda fuqaro binosiga kiradi va içidan otadi."]],
+		["repair", "Kvadrokopter", ["Vohalar koloniyasida: 7 katak içidagi yaralangan robotga özi uçib boradi, tuzatgaç joyiga qaytadi.", "Bir robotni bir vaqtda bittasi tuzatadi, köpi yaradorlarni bölişib oladi. Hujumkor yurişda (A) jangçilar orqasida turadi."]],
 		["repair", "Şar-muhandis", ["Duşman binosi, neft minorasi va Ustaxonani egallaydi: atrofida quriş mumkin böladi.", "Öz binosini ta'mirlaydi. Buzilgan köprik yonida 20 soniya tursa, uni tiklaydi."]],
 		["board", "Robot + maşina", ["Robotni tanlab, Razvedka maşinasini bosing yoki ikkalasini tanlab B: maşina yangi turga aylanadi.", "Android: qöş pulemyot. Kentavr-raketa: raketa. Minomyot-android: minomyot.", "Snayper: uzoqdan otiş. Gorilla-mex: zirh va minigun. Muhandis: texnikani ta'mirlaş.", "Maşina yöq qilinsa, robot yarim HP bilan omon qoladi."]],
 		["airsea", "Havo", ["Aerodrom mini-xaritani yoqadi va samolyotlarni çiqaradi, 4 ta joyi bor.", "Samolyot faqat buyruq bilan hujum qiladi, öq-dorisi tugasa qaytadi. Unga faqat havoga otadigan qurol yetadi."]]]],
 	["Xarita", "radar", [
 		["flag", "Muhim joylar", ["Neft minorasi: muhandis egallasa, har 10 soniyada $50.", "Kuzatuv minorasi: jangovar birlik yonida 4 soniya tursa, sizga ötadi va uzoqni körsatadi."]],
+		["radar", "Tayyor xaritalar", ["Tezkor jangda \"Tasodifiy xarita\" örniga nomli xaritani tanlang: u har safar bir xil.", "Qöş dara: boy konlar qal'a xarobasi va karyerda. Daryodan markazdagi keçuv yoki ikki köprikdan ötiladi, köprikni buzsa böladi."]],
 		["move", "Xarita turlari", ["Vodiy: köllar, tepaliklar va örmonlar.", "Çöl: suv faqat vohalarda, kema deyarli qurilmaydi.", "Qişki: muz ustidan yuriladi, lekin qurib bölmaydi.", "Temirga boy yarim orol: ötada boy konlar, yöli tor, kemalar uç tomondan otadi."]],
 		["select", "Belgilar", ["Pastdagi qator: saqlangan guruhlar. Bosilsa tanlanadi, ikki marta bosilsa kamera ham boradi.", "Çetdagi qizil strelka: ekrandan taşqarida hujum. Xabarni bosiş ham öşa joyga olib boradi.", "Birlik yonida sariq uçburçak: tepalikda, yaşil nuqta: örmon himoyasida."]],
 		["frost", "Kun vaqti", ["Tong, kunduz, şom, tun, kuz yoki qiş faqat körinişni özgartiradi, qoidalar bir xil."]]]],
@@ -147,7 +154,7 @@ func _keys(list: Array) -> void:
 
 func _colonies() -> void:
 	_line("Har koloniyada bitta maxsus obyekt bor, u Aerodromdan keyin oçiladi.")
-	_line("Yordam tekin: Tadqiqot markazi va maxsus obyekt tirik bölsa töladi, duşmanni yöq qilsangiz tezroq. Tugmasi panelda çiqadi.")
+	_line("Yordam tekin: Aerodrom va maxsus obyekt tirik bölsa töladi, duşmanni yöq qilsangiz tezroq. Tugmasi panelda çiqadi.")
 	_gap()
 	for k: Dictionary in DB.c.COLONIES:
 		var a := AtlasTexture.new()

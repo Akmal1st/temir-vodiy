@@ -2,6 +2,12 @@ extends "res://tests/suite.gd"
 ## Zarar, joy taktikasi, egallash, garnizon, minoralar, havo, superqurol, robotli mashina, buzish
 
 const TESTS := {
+	ornashish = KERAK,
+	artilleriya_otirishi = KERAK,
+	energiya = KERAK,
+	relsli_top = KERAK,
+	aerodromlar = KERAK,
+	kvadrokopter = KERAK,
 	zarar = KERAK,
 	yurib_otish = KERAK,
 	egallash = KERAK,
@@ -10,6 +16,8 @@ const TESTS := {
 	superqurol = KERAK,
 	aviatsiya = KERAK,
 	joy = KERAK,
+	krater = KERAK,
+	qoya = KERAK,
 	pistirma = KERAK,
 	minoralar = KERAK,
 	robotli_mashina = KERAK,
@@ -88,7 +96,10 @@ func kopriklar() -> void:
 		mini.start(S)
 		var at := Vector2i(tiles[0] % S.W, tiles[0] / S.W)
 		var whole := mini._im.get_pixelv(at)
+		var tank := S.create_unit(0, "ltank", br.x, br.y)
 		Combat.kill(S, br, 1, null)
+		ok(tank.dead and not S.effects.any(func(f: Dictionary) -> bool: return f.type in ["scorch", "hulk", "toss"]), "suv ustida krater yoki korpus qoldi")
+		ok(S.ruins.size() == 1 and S.ruins[0].tiles == tiles, "qoldig'i yo'q")
 		mini._paint_spans()
 		ok(not mini._im.get_pixelv(at).is_equal_approx(whole), "buzilgan ko'prik radarda butun")
 		ok(S.brg[tiles[0]] == 0, "ko'prik buzilmadi")
@@ -531,4 +542,365 @@ func pistirma() -> void:
 	S.compute_visibility()
 	run.call(1.0)
 	ok(hit.dead and pal.order == "amove" and U.hyp(pal.ox - sn.x, pal.oy - sn.y) < 32 * 4, "raqib qidirmadi: %s" % pal.order)
+	S.close()
+
+## Android o'rnashadi: yurmaydi, uzoqroq va tezroq otadi, kam zarar oladi; yurish buyrug'ida turib ketadi
+func ornashish() -> void:
+	seed(6)
+	var S := Sim.new(5, 48)
+	S.bot_of(1).enabled = false
+	var f := _open_field(S)
+	var c := (Vector2(f) + Vector2(0.5, 0.5)) * 32
+	S.show_all = true
+	var run := func(sec: float) -> void: for i in int(sec * 30): S.step(1.0 / 30)
+	var a := S.create_unit(0, "rifle", c.x, c.y)
+	var g: Dictionary = a.def.dig
+	ok(S.dig_in([a] as Array[Ent]) == 1 and a.dug, "o'rnashmadi")
+	run.call(g.time * 0.5)
+	ok(a.dig > 0 and a.dig < 1 and a.weapon.range == a.def.weapon.range, "birdan o'rnashdi")
+	run.call(g.time)
+	ok(a.dig == 1 and a.weapon.range == g.weapon.range, "quroli almashmadi")
+	# zarar: o'qdan kam, minomyotdan to'liq
+	var b := S.create_unit(0, "rifle", c.x, c.y + 96)
+	for wh: String in ["bullet", "artillery"]:
+		a.hp = 100; b.hp = 100
+		Combat.damage(S, a, 10, wh, null, 1)
+		Combat.damage(S, b, 10, wh, null, 1)
+		ok(absf((100 - a.hp) / (100 - b.hp) - float(g.armor if wh == "bullet" else g.shell)) < 0.01, "qalqon: " + wh)
+	b.dead = true
+	a.hp = 100
+	# uzoqroq otadi, quvmaydi
+	var foe := S.create_unit(1, "guard", c.x + 32 * 5, c.y)
+	foe.stance = Ent.CEASE
+	var x0 := a.x
+	S.compute_visibility()
+	run.call(2)
+	ok(foe.hp < foe.max_hp and a.x == x0, "o'rnashgan android otmadi yoki siljidi: %s" % [[foe.hp, a.x - x0, a.target, a.dig]])
+	foe.x += 32 * 4
+	run.call(2)
+	ok(a.x == x0 and a.dug, "nishonni quvib ketdi")
+	# saqlash
+	var S2 := _reload(S, "ornashish")
+	var a2 := S2.get_ent(a.id)
+	ok(a2.dug and a2.dig == 1 and a2.weapon.range == g.weapon.range, "saqlashda holati yo'qoldi")
+	S2.close()
+	# yurish buyrug'i: avval turadi, keyin yuradi
+	S.give(a, {type = "move", x = c.x - 32 * 4, y = c.y})
+	run.call(g.time * 0.5)
+	ok(a.x == x0 and not a.dug, "turmasdan yurdi")
+	run.call(3)
+	ok(a.x < x0 - 32 and a.dig == 0 and a.weapon.range == a.def.weapon.range, "yo'lga chiqmadi")
+	S.close()
+	# mashinaga chiqqan androidda qalqon qolmaydi, boshqa robot o'rnashmaydi
+	ok(not DB.units.scout_rifle.has("dig") and not DB.units.guard.has("dig"), "ortiqcha tur o'rnashadi")
+
+## Energiyasiz minora: batareya tugagach otmaydi, energiya qaytsa darhol otadi; missiyada eski qoida
+func energiya() -> void:
+	var S := Sim.new(5, 64)
+	S.bot_of(1).enabled = false
+	S.show_all = true
+	for e in S.entities: if e.is_unit: e.dead = true
+	var f := _open_field(S)
+	var tw: Array[Ent] = []
+	for q in ["turret", "cannon", "vortex", "railgun", "howitzer"].size(): tw.append(S.create_building(0, ["turret", "cannon", "vortex", "railgun", "howitzer"][q], f.x, f.y - 3 + q))
+	var sw := S.create_building(0, "orbital", S.starts[0].x - 5, S.starts[0].y - 2)
+	sw.charge = sw.def.superweapon.charge
+	var p := S.players[0]
+	var foe := S.create_unit(1, "htank", (f.x + 3.5) * 32, (f.y + 0.5) * 32)
+	foe.stance = Ent.CEASE
+	foe.max_hp = 1e6
+	foe.hp = 1e6
+	S.compute_visibility()
+	var hurt := func(sec: float) -> float:
+		var h := foe.hp
+		_run(S, sec)
+		return h - foe.hp
+	ok(hurt.call(4) > 0 and p.low_power, "batareyada ham otishi kerak")
+	_run(S, 6)
+	ok(p.batt == 0 and not Combat.powered(S, tw[0]), "batareya tugamadi: %.1f" % p.batt)
+	ok(hurt.call(8) == 0, "energiyasiz minora otdi")
+	ok(tw.all(func(b: Ent) -> bool: return b.target == 0), "nishon ushlab turibdi")
+	ok(not Combat.fire_super(S, sw, foe.x, foe.y) and sw.charge > 0, "energiyasiz superqurol uchdi")
+	var S2 := _reload(S, "energiya")
+	ok(S2.players[0].batt == 0, "batareya saqlanmadi")
+	S2.close()
+	S.mission = {id = "sinov"}
+	ok(Combat.powered(S, tw[0]), "missiyada eski qoida emas")
+	S.mission = {}
+	for i in 6: S.create_building(0, "power", S.starts[0].x - 8 + i * 2, S.starts[0].y + 4)
+	_run(S, 2)
+	ok(not p.low_power and hurt.call(4) > 0, "energiya qaytgach otmadi")
+	ok(p.batt > 0 and p.batt < Economy.RESERVE, "batareya birdan to'ldi: %.1f" % p.batt)
+	S.close()
+
+## Relsli to'p: aniq qaragachgina otadi, eng ko'p nishon teshadigan yo'nalishni tanlaydi, bino burchagini ham uradi
+func relsli_top() -> void:
+	var a := _arena()
+	var S: Sim = a[0]
+	var c: Vector2i = a[1]
+	for i in 3: S.create_building(0, "power", S.starts[0].x - 5 + i * 2, S.starts[0].y + 3)
+	var tw := S.create_building(0, "railgun", c.x + 6, c.y)
+	var mk := func(k: String, dx: float, dy: float, hp := 9000.0) -> Ent:
+		var u := S.create_unit(1, k, tw.x + dx * 32, tw.y + dy * 32)
+		u.stance = Ent.CEASE
+		u.max_hp = hp
+		u.hp = hp
+		return u
+	# yaqinda yolg'iz robot, boshqa tomonda qatorda uch tank
+	var lone: Ent = mk.call("rifle", 0, 2.5, 80.0)
+	var row: Array[Ent] = []
+	for i in 3: row.append(mk.call("htank", 3 + i * 1.6, 0))
+	S.compute_visibility()
+	var miss := 0.0
+	var shots := 0
+	var was := 0.0
+	for i in 30 * 7:
+		S.step(U.TICK)
+		if tw.fired_t > was:
+			was = tw.fired_t
+			shots += 1
+			if shots == 1:
+				ok(row.all(func(u: Ent) -> bool: return u.hp < 9000) and lone.hp == 80, "qatordagi uch tankni tanlamadi")
+				miss = absf(U.ang_diff(tw.tdir, atan2(row[0].y - tw.y, row[0].x - tw.x)))
+	ok(shots >= 2 and shots <= 4 and miss < 0.04, "otish: %d marta, burchak farqi %.3f" % [shots, miss])
+	for u in row: u.dead = true
+	_run(S, 4)
+	ok(lone.dead, "yolg'iz robotga otmadi")
+	# yonma-yon turgan nishon ham uriladi
+	var close: Ent = mk.call("htank", 0.9, 0.3)
+	_run(S, 4)
+	ok(close.hp < 9000, "yaqin nishonga otmadi")
+	ok(Combat._crosses(Vector2.ZERO, Vector2(300, 0), Rect2(100, -60, 64, 64)) and not Combat._crosses(Vector2.ZERO, Vector2(300, 0), Rect2(100, 10, 64, 64)) and not Combat._crosses(Vector2.ZERO, Vector2(80, 0), Rect2(100, -60, 64, 64)), "bino bilan kesishish")
+	S.close()
+
+## Kvadrokopter: yaradorni o'zi topadi, bo'lishib oladi, qaytadi, jangchilardan oldinga o'tib ketmaydi
+func kvadrokopter() -> void:
+	var a := _arena()
+	var S: Sim = a[0]
+	var c: Vector2i = a[1]
+	var mk := func(o: int, k: String, dx: float, dy := 0.0) -> Ent: return S.create_unit(o, k, (c.x + dx) * 32 + 16, (c.y + dy) * 32 + 16)
+	var m: Ent = mk.call(0, "medic", 0)
+	var post := Vector2(m.x, m.y)
+	var g: Ent = mk.call(0, "guard", 6)
+	var far: Ent = mk.call(0, "guard", 13)
+	g.hp = 200
+	far.hp = 100
+	_run(S, 13)
+	ok(g.hp == g.max_hp, "yaradorga bormadi (%d)" % g.hp)
+	ok(far.hp == 100, "juda uzoqqa ketdi")
+	_run(S, 6)
+	ok(Vector2(m.x, m.y).distance_to(post) < 40, "joyiga qaytmadi")
+	# "Joyingda tur": qimirlamaydi
+	g.hp = 100
+	m.stance = Ent.HOLD
+	_run(S, 3)
+	ok(g.hp == 100 and Vector2(m.x, m.y).distance_to(post) < 40, "joyida turmadi")
+	m.stance = 0
+	# aniq yurish buyrug'ida yaradorga chalg'imaydi
+	S.give(m, {type = "move", x = post.x, y = post.y + 90})
+	_run(S, 1)
+	ok(m.order == "move" and absf(m.x - post.x) < 20, "buyruqdan chalg'idi")
+	# ikkitasi ikki yaradorga bo'linadi, bitta robotda ta'mir qo'shilmaydi
+	for u: Ent in [m, g, far]: u.dead = true
+	S.step(U.TICK)
+	var two: Array[Ent] = [mk.call(0, "medic", 5), mk.call(0, "medic", 5, 1)]
+	var hurt: Array[Ent] = [mk.call(0, "guard", 0), mk.call(0, "guard", 11)]
+	for u in hurt: u.hp = 60
+	_run(S, 1)
+	ok(two[0].otarget != two[1].otarget and two[0].otarget and two[1].otarget, "bitta yaradorga yopirildi")
+	hurt[1].dead = true
+	for u in two:
+		u.x = hurt[0].x + 20
+		u.y = hurt[0].y
+	hurt[0].hp = 60
+	_run(S, 2)
+	ok(absf(hurt[0].hp - 84) < 2, "ta'mir qo'shilib ketdi: %.1f" % hurt[0].hp)
+	# hujumkor yurish: yonidagi robot jang qilayotganda oldinga o'tib ketmaydi
+	for u: Ent in [two[0], two[1], hurt[0]]: u.dead = true
+	S.step(U.TICK)
+	m = mk.call(0, "medic", 0)
+	g = mk.call(0, "guard", 1)
+	var foe: Ent = mk.call(1, "guard", 5)
+	foe.stance = Ent.CEASE
+	foe.max_hp = 9000
+	foe.hp = 9000
+	S.compute_visibility()
+	for u: Ent in [m, g]: S.give(u, {type = "amove", x = post.x + 13 * 32, y = post.y})
+	_run(S, 8)
+	ok(foe.hp < 9000 and m.x < foe.x - 40 and m.order == "amove", "jangchidan o'tib ketdi (%d)" % (foe.x - m.x))
+	foe.dead = true
+	_run(S, 14)
+	ok(absf(m.x - post.x - 13 * 32) < 60 and m.order == "idle", "jangdan keyin yo'lida davom etmadi")
+	S.close()
+
+## Bir nechta Aerodrom: samolyotlar bo'sh joyga taqsimlanadi, to'lasiga yopirilmaydi
+func aerodromlar() -> void:
+	var S := _yard()
+	var c := _open_field(S)
+	for i in 5: S.create_building(0, "power", S.starts[0].x - 8 + i * 3, S.starts[0].y - 6)
+	var af: Array[Ent] = []
+	for i in 2: af.append(S.create_building(0, "airfield", c.x + i * 5 - 2, c.y - 2))
+	S.players[0].primary["air"] = af[0].id
+	var fleet: Array[Ent] = []
+	for i in 6: fleet.append(Economy.spawn(S, 0, "jet"))
+	var at := func(b: Ent) -> int: return fleet.filter(func(u: Ent) -> bool: return not u.dead and u.home == b.id).size()
+	ok(at.call(af[0]) == 4 and at.call(af[1]) == 2, "taqsimot: %d / %d" % [at.call(af[0]), at.call(af[1])])
+	_run(S, 5)
+	var spots := {}
+	for u in fleet: spots[Vector2(u.x, u.y).round()] = true
+	ok(spots.size() == 6 and fleet.all(func(u: Ent) -> bool: return u.landed), "ustma-ust qo'ndi: %d joy" % spots.size())
+	# eski saqlash: hammasi bitta Aerodromga yozilgan bo'lsa ham ortiqchasi ko'chadi
+	for u in fleet:
+		u.home = af[0].id
+		u.pad = -1
+	_run(S, 14)
+	ok(at.call(af[0]) == 4 and at.call(af[1]) == 2, "ortiqchasi ko'chmadi: %d / %d" % [at.call(af[0]), at.call(af[1])])
+	# boshqa Aerodrom ustiga yuborilgan samolyot o'sha yerda qoladi
+	var u: Ent = fleet.filter(func(q: Ent) -> bool: return q.home == af[0].id)[0]
+	S.give(u, {type = "move", x = af[1].x, y = af[1].y})
+	_run(S, 10)
+	ok(u.home == af[1].id and u.landed, "boshqa Aerodromga ko'chmadi")
+	# Aerodrom buzilsa, qolgani sig'adiganini oladi
+	af[0].dead = true
+	_run(S, 14)
+	ok(at.call(af[1]) == 6 and fleet.filter(func(q: Ent) -> bool: return q.pad >= 0 and q.pad < 4).size() == 4, "buzilgandan keyin: %d" % at.call(af[1]))
+	S.close()
+
+## Artilleriya o'tirganda uzoqroqqa otadi, yurish buyrug'ida turadi
+func artilleriya_otirishi() -> void:
+	seed(6)
+	var S := Sim.new(5, 64)
+	S.bot_of(1).enabled = false
+	S.show_all = true
+	var f := _open_field(S)
+	var c := (Vector2(f) + Vector2(0.5, 0.5)) * 32
+	var side := 1.0
+	var run := func(sec: float) -> void: for i in int(sec * 30): S.step(1.0 / 30)
+	var a := S.create_unit(0, "arty", c.x, c.y)
+	a.stance = Ent.HOLD
+	var g: Dictionary = a.def.dig
+	ok(g.weapon.range > a.def.weapon.range, "o'tirganda masofa oshmaydi")
+	var foe := S.create_unit(1, "htank", c.x + side * 32 * (a.def.weapon.range + 1.5), c.y)
+	foe.stance = Ent.CEASE
+	S.create_unit(0, "scout", foe.x, foe.y + 96).stance = Ent.CEASE   # nishonni ko'rsatib turadi
+	S.compute_visibility()
+	run.call(5)
+	ok(foe.hp == foe.max_hp, "tik turib uzoqqa otdi")
+	S.dig_in([a] as Array[Ent])
+	run.call(g.time * 0.5)
+	ok(a.dig > 0 and a.dig < 1, "birdan o'tirdi")
+	run.call(9)
+	ok(a.dig == 1 and foe.hp < foe.max_hp, "o'tirib uzoqqa otmadi: %s" % [[a.dig, foe.hp, a.target]])
+	var x0 := a.x
+	S.give(a, {type = "move", x = c.x + side * 32 * 3, y = c.y})
+	run.call(g.time * 0.5)
+	ok(a.x == x0 and not a.dug, "turmasdan yurdi")
+	run.call(5)
+	ok(absf(a.x - x0) > 32 and a.dig == 0 and a.weapon.range == a.def.weapon.range, "yo'lga chiqmadi")
+	S.close()
+
+## Krater: superqurol qoldiradi, piyodaga pana, texnikaga to'siq, bino qurilsa yoki vaqti o'tsa yo'qoladi
+func krater() -> void:
+	seed(4)
+	var S := Sim.new(5, 48)
+	S.bot_of(1).enabled = false
+	var f := _open_field(S)
+	S.cover.fill(0)
+	var c := (Vector2(f) + Vector2(0.5, 0.5)) * 32
+	S.strikes.append({kind = "missile", x = c.x, y = c.y, t = 0.0, delay = 0.1, dmg = 10.0, radius = 3.6, owner = 0, done = false})
+	for i in 10: S.step(1.0 / 30)
+	ok(S.craters.size() == 1, "krater qolmadi: %d" % S.craters.size())
+	S.add_crater(c.x + 10, c.y, 20)
+	ok(S.craters.size() == 1 and S.craters[0].r > 60, "ustma-ust tushgani qo'shilmadi")
+	var hit := func(kind: String, x: float, wh: String) -> float:
+		var u := S.create_unit(1, kind, x, c.y)
+		Combat.damage(S, u, 10, wh, null, 0, Vector2(x + 50, c.y))
+		var d: float = u.max_hp - u.hp
+		u.dead = true
+		return d
+	var far: float = c.x + S.craters[0].r + 20
+	ok(is_equal_approx(hit.call("rifle", c.x, "bullet"), hit.call("rifle", far, "bullet") * Sim.COVER_MULT), "piyodaga pana bo'lmadi")
+	ok(is_equal_approx(hit.call("rifle", c.x, "fire"), hit.call("rifle", far, "fire")), "olovdan himoya qildi")
+	ok(is_equal_approx(hit.call("ltank", c.x, "bullet"), hit.call("ltank", far, "bullet")), "texnikaga pana bo'ldi")
+	var tank := S.create_unit(0, "ltank", c.x, c.y)
+	var bot := S.create_unit(0, "rifle", c.x, c.y)
+	ok(S.speed_mult(tank) == Sim.CRATER_SLOW and S.speed_mult(bot) == 1.0, "tezlik")
+	tank.x = far
+	ok(S.speed_mult(tank) == 1.0, "chetda ham sekin")
+	tank.dead = true
+	bot.dead = true
+	var S2 := _reload(S, "krater")
+	ok(S2.craters.size() == 1 and S2.in_crater(c.x, c.y), "saqlashda yo'qoldi")
+	S2.close()
+	# raqib piyodasi yonidagi kraterga kirib oladi
+	var u := S.create_unit(1, "rifle", far, c.y)
+	var foe := S.create_unit(0, "rifle", c.x - 40, c.y)
+	u.target = foe.id
+	var ai := S.bot_of(1)
+	ai._shelter([u] as Array[Ent])
+	ok(u.order == "move" and ai.used.get("crater", 0) == 1, "raqib kraterga kirmadi")
+	u.dead = true
+	foe.dead = true
+	S.step(1.0 / 30)
+	S.create_building(0, "power", f.x - 1, f.y - 1)
+	ok(S.craters.is_empty(), "bino ostida krater qoldi")
+	S.add_crater(c.x + 320, c.y, 40)
+	S.time += Sim.CRATER_LIFE + 1
+	S.step(1.0 / 30)
+	ok(S.craters.is_empty(), "krater vaqtida yo'qolmadi")
+	S.close()
+
+## Omonat qoya: jar labidagisi buziladi, pastdagilarni bosadi, tepadagiga tegmaydi, o'rni ochiladi
+func qoya() -> void:
+	ok(Sim.new(5, 48, 0, "normal", "", "", true, true, 1).loose.is_empty(), "eski generatorda omonat qoya bor")
+	var S: Sim = null
+	var tile := -1
+	for sd in range(11, 17):
+		S = Sim.new(sd, 96)
+		for i: int in S.loose:
+			var j := S.tile_of(S.loose[i].x, S.loose[i].y)
+			if S.terrain[j] < 2 and not S.ramp[j] and S.height[j] < S.height[i] and not S.bld[j]: tile = i
+		if tile >= 0: break
+		S.close()
+	ok(tile >= 0, "omonat qoya topilmadi")
+	if tile < 0: return
+	S.bot_of(1).enabled = false
+	var at: Vector2 = S.loose[tile]
+	var id := S.tree_id(tile, Sim.ROCK_K)
+	var e := S.get_ent(id)
+	ok(e != null and e.def.name == "Omonat qoya" and e.hp == Sim.ROCK_HP, "nishon emas")
+	Combat.damage(S, e, 40, "bullet", null, 0, at)
+	ok(S.get_ent(id).hp == Sim.ROCK_HP - 10, "o'q toshga kuchsiz bo'lsin: %d" % S.get_ent(id).hp)
+	var S2 := _reload(S, "qoya")
+	ok(S2.get_ent(id).hp == Sim.ROCK_HP - 10, "saqlashda HP")
+	S2.close()
+	var low := S.create_unit(1, "htank", at.x, at.y)
+	var own := S.create_unit(0, "htank", at.x + 6, at.y)
+	var top := S.create_unit(1, "htank", (tile % S.W + 0.5) * 32, (tile / S.W + 0.5) * 32)
+	for u: Ent in [low, own, top]: u.stance = Ent.CEASE
+	S.hurt_wood(top.x, top.y, 40, 1000, 0.0, 0)
+	ok(S.fallen.has(tile) and S.get_ent(id) == null and S.terrain[tile] == U.Ter.GRASS and S.path.passable(tile, Pathfinder.LAND), "qulamadi yoki o'rni ochilmadi")
+	ok(low.hp == low.max_hp, "tushmasdan urdi")
+	for i in 30: S.step(1.0 / 30)
+	ok(low.hp < low.max_hp and own.hp < own.max_hp, "ostidagilarga tegmadi")
+	ok(top.hp == top.max_hp, "tepadagiga tegdi")
+	S2 = _reload(S, "qoya2")
+	ok(S2.fallen.has(tile) and S2.terrain[tile] == U.Ter.GRASS and S2.get_ent(id) == null, "saqlashda qayta tiklandi")
+	S2.close()
+	S.close()
+	# raqib: ostidan o'tayotgan guruhga qoyani ag'daradi
+	S = Sim.new(S.seed_, 96)
+	S.show_all = true
+	for e2 in S.entities: if e2.is_unit: e2.dead = true   # ostida o'ziniki tursa, raqib ag'darmaydi
+	for q in 2: S.create_unit(0, "ltank", at.x + q * 8, at.y)
+	var gun := S.create_unit(1, "htank", at.x, at.y)
+	var ai := S.bot_of(1)
+	for d in 12:   # qoyaga yetadigan, ammo ostida turmagan joy
+		var p := at + Vector2.from_angle(d * TAU / 12) * 90
+		if p.distance_to(Vector2(tile % S.W + 0.5, tile / S.W + 0.5) * 32) < gun.weapon.range * 32: gun.x = p.x; gun.y = p.y
+	gun.target = S.entities[-2].id
+	S.compute_visibility()
+	ai.S.vis[1].fill(1)
+	ai._rocks([gun] as Array[Ent])
+	ok(ai.used.get("rocks", 0) == 1 and gun.target < 0, "raqib qoyani urmadi")
 	S.close()

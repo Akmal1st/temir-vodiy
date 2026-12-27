@@ -1,6 +1,6 @@
 // Robot modellari (piyoda birliklar), uslubi foydalanuvchi namunalaridan (robot_1..5): qirrali zirh plitalari, qora mexanizm, havorang visor.
 //   robot_4, robot_5 — android, minomyot-android, soya; robot_2 — gorilla-mex; robot_3 (gavda) + robot_1 (oyoqlar) — kentavr; robot_1 — shtativ-snayper va chayon.
-// TB.VXM.inf(tur, holat) ni almashtiradi. Holat: 0 — turgan, 4 — otish, 5 — yiqilgan (tik modeldan aylantirib yasaladi), 6..21 — yurish siklining 16 kadri.
+// TB.VXM.inf(tur, holat) ni almashtiradi. Holat: 0 — turgan, 4 — otish, 5 — yiqilgan (tik modeldan aylantirib yasaladi), 6..21 — yurish siklining 16 kadri, 22..25 — android o'rnashishi (`DIG`: cho'kkalab qalqon ochadi, 24 — tayyor, 25 — otish).
 // Yurish: GAIT da har turning qadami; oyoq yerda turganda gavda tezligida orqaga suriladi (sirpanmaydi), V.stride(tur) — bir siklda bosiladigan masofa. +x old tomon, birlik ~ 1 piksel.
 'use strict';
 module.exports = (TB) => {
@@ -131,12 +131,24 @@ module.exports = (TB) => {
     for (const e of [-0.9, 0, 0.9]) m.limb([foot[0], foot[1], foot[2]], [foot[0] + Math.cos(a + e) * 1.5 * b, foot[1] + Math.sin(a + e) * 1.5 * b, lift + 0.25], 0.45 * b, 0.25, G);
   };
 
+  // O'rnashgan android: 22, 23 — cho'kkalayotgani, 24, 25 — tayyor
+  const DIG = (pose) => (pose >= 22 ? [0.35, 0.7, 1, 1][pose - 22] : 0);
+  // Yerga tiralgan uch bo'lakli qalqon: t — ochilgani; ustida qurol uchun joy
+  const shield = (m, t, mat, trim) => {
+    const H = 8.2 * t, W = 2.4 + 1.5 * t, F = TB.FINE === 2, wall = (x0, y0, x1, y1, h) => {
+      const L = Math.hypot(x1 - x0, y1 - y0), nx = (y1 - y0) / L, ny = -(x1 - x0) / L, at = (X, Y) => [((X - x0) * (x1 - x0) + (Y - y0) * (y1 - y0)) / L, (X - x0) * nx + (Y - y0) * ny], lo = Math.min(x0, x1) - 1, hi = Math.max(x0, x1) + 1, a = Math.min(y0, y1) - 1, b = Math.max(y0, y1) + 1;
+      const put = (z0, z1, d0, d1, e, M1) => m.fill(lo, hi, a, b, z0, z1, M1, (X, Y, Z) => { const [u, v] = at(X, Y), lean = v + Z * 0.12; return u >= e && u <= L - e && lean >= d0 && lean <= d1; });
+      put(0, h, -0.5, 0.55, 0, mat); put(0, 0.9, -0.6, 0.95, 0, trim); put(h * 0.42, h * 0.8, 0.3, 0.95, 0.5, M.teamB); put(h - 0.7, h, -0.6, 0.8, 0, trim); if (F) { put(h * 0.22, h * 0.3, 0.4, 0.8, 0.3, M.dark); put(h * 0.86, h * 0.89, 0.4, 0.95, 0.6, M.lightB); }
+    };
+    wall(7, -W, 7, W, H * 0.92); if (t > 0.5) { const q = (t - 0.5) * 2; wall(7 - 2.6 * q, W + 2.9, 7, W, H); wall(7, -W, 7 - 2.6 * q, -W - 2.9, H); }
+    for (const s of [1, -1]) m.rod([5.9, s * W * 0.8, H * 0.6], [3.4, s * W, 0.4], 0.4, M.steel);
+  };
   const DEF = {
     // Zirhli askarlar: android (robot_4), minomyotchi (robot_5 chapdagi), soya (robot_5 o'rtadagi)
-    soldier(kind, walk, aim, dead) {
-      const m = new Bot(26, 20, 26), sh = kind === 'shadow', gr = kind === 'grenad', b = gr ? 1.2 : sh ? 0.95 : 1.05, w = 2.65 * b, zz = aim ? 13.4 : 11.6;
-      for (const s of [1, -1]) { const g = walk.p === undefined ? [s * walk * 1.8, 0] : step(kind, walk, s > 0 ? 0 : 0.5); leg(m, s, g[0], b, 9.6, 1.35 * b, G, sh ? M.dark : M.steel, g[1], walk.p === undefined ? null : hop(kind, walk)); }
-      m.up = 1 + hop(kind, walk);
+    soldier(kind, walk, aim, dead, pose) {
+      const dig = DIG(pose), m = new Bot(26, 20, 26), sh = kind === 'shadow', gr = kind === 'grenad', b = gr ? 1.2 : sh ? 0.95 : 1.05, w = 2.65 * b, zz = aim || dig ? 13.4 : 11.6;
+      for (const s of [1, -1]) { const g = walk.p === undefined ? [s * walk * 1.8, 0] : step(kind, walk, s > 0 ? 0 : 0.5); leg(m, s, g[0] + s * dig * 2.2, b, 9.6, (1.35 + dig * 0.7) * b, G, sh ? M.dark : M.steel, g[1], dig ? -5.4 * dig : walk.p === undefined ? null : hop(kind, walk)); }
+      if (dig) { shield(m, dig, G, M.steel); m.up = 1 - 5.4 * dig; } else m.up = 1 + hop(kind, walk);
       m.plate(0, 0, 8.7, 1.4 * b, 1.9 * b, 1, M.dark); for (const s of [1, -1]) { m.plate(0.1, s * 2.7 * b, 7.6, 1, 0.45, 1.5, G, 2.4); m.box(-0.5, 0.7, s * 3 * b, s * 3.25 * b, 7, 8.4, M.steel); m.box(0.9 * b, 1.6 * b, s * 0.5, s * 0.8, 11.9, 12.6, M.dark); m.cable([-1.6, s * 1.4, 15], [-0.6, s * 1.5, 16], [0, s * 1, 16.6]); }   // son zirhi, kabellar
       m.plate(1.1 * b, 0, 8.3, 0.7, 0.8, 1.2, G, 2);
       m.box(-1.5 * b, 1.5 * b, -2 * b, 2 * b, 9.4, 10.1, M.dark); for (const y of [-1.5, -0.5, 0.5, 1.5]) m.box(1.2 * b, 1.9 * b, y * b - 0.35, y * b + 0.35, 9.1, 10.3, Math.abs(y) < 1 ? M.steel : M.olive); for (const s of [1, -1]) m.box(-0.8, 0.8, s * 1.9 * b, s * 2.6 * b, 8.4, 10.2, M.olive);
@@ -171,7 +183,7 @@ module.exports = (TB) => {
       } else if (sh && !aim) {   // uzun miltiq yelkada, stvoli orqa-yuqoriga
         const p = [4.4, -w - 0.2, 13.2], q = [-7, -w + 0.6, 18.8], at = (t) => mix(p, q, t); m.limb(at(0), at(0.62), 0.75, 0.65, M.dark); m.limb(at(0.6), at(0.95), 0.4, 0.35, M.steel); m.limb(at(0.93), q, 0.6, 0.6, M.dark); m.limb(at(0), at(0.08), 1, 0.9, M.steel); m.rod(mix(at(0.3), [0, -w, 18], 0.3), mix(at(0.5), [-1, -w, 19], 0.3), 0.4, M.steel); m.box(...[0, 0.5].map((e) => at(0.35)[0] + e), ...[-1.1, -0.7].map((e) => at(0.35)[1] + e), ...[-0.2, 0.3].map((e) => at(0.35)[2] + e), M.lightB);
       } else {
-        const L = sh ? 11.5 : 8.6; m.box(0.2, 1.6, y - 0.45, y + 0.45, zz - 0.8, zz + 0.4, M.dark); m.box(1.4, 6, y - 0.6, y + 0.6, zz - 0.5, zz + 0.65, M.dark); m.box(5.6, 7, y - 0.45, y + 0.45, zz - 0.35, zz + 0.5, M.steel); m.rod([6, y, zz], [L, y, zz], 0.32, M.steel); m.rod([L - 1.2, y, zz], [L, y, zz], 0.55, M.dark);
+        const L = sh ? 11.5 : 8.6 + dig * 2.6; if (dig === 1) { m.plate(3.4, y - 1.3, zz - 0.6, 1, 0.8, 1, M.olive, 2.5); m.box(6.8, 9.4, y - 0.55, y + 0.55, zz - 0.45, zz + 0.5, M.steel); } m.box(0.2, 1.6, y - 0.45, y + 0.45, zz - 0.8, zz + 0.4, M.dark); m.box(1.4, 6, y - 0.6, y + 0.6, zz - 0.5, zz + 0.65, M.dark); m.box(5.6, 7, y - 0.45, y + 0.45, zz - 0.35, zz + 0.5, M.steel); m.rod([6, y, zz], [L, y, zz], 0.32, M.steel); m.rod([L - 1.2, y, zz], [L, y, zz], 0.55, M.dark);
         m.box(2.8, 3.8, y - 0.35, y + 0.35, zz - 2, zz - 0.4, M.steel); m.box(2.2, 4.6, y - 0.3, y + 0.3, zz + 0.8, zz + 1.5, M.steel); m.box(4.4, 4.8, y - 0.3, y + 0.3, zz + 0.9, zz + 1.4, M.lightB);
         if (TB.FINE === 2) { for (const e of [3.2, 4, 4.8]) m.box(e, e + 0.35, y - 0.7, y + 0.7, zz - 0.1, zz + 0.3, M.steel); m.box(1.6, 5.8, y - 0.15, y + 0.15, zz + 0.6, zz + 0.85, M.steel); m.box(5, 6.4, y - 0.25, y + 0.25, zz - 1.1, zz - 0.5, M.dark); m.fill(L - 0.1, L + 0.1, y - 0.25, y + 0.25, zz - 0.25, zz + 0.25, M.steel); m.box(6.2, 6.6, y - 0.1, y + 0.1, zz + 0.5, zz + 1, M.white); }
         if (aim && !sh) gunFire(m, L, y, zz);
@@ -318,7 +330,7 @@ module.exports = (TB) => {
     return R;
   };
   V.inf = (kind, pose) => {
-    const key = kind + pose + (TB.FINE || 0); if (!made.has(key)) made.set(key, (pose === 5 ? wreck(kind) : DEF[kind](kind, pose > 5 ? { p: (pose - 6) / 16 } : 0, pose === 4, false, pose)).m); return made.get(key);
+    const key = kind + pose + (TB.FINE || 0); if (!made.has(key)) made.set(key, (pose === 5 ? wreck(kind) : DEF[kind](kind, pose > 5 && pose < 22 ? { p: (pose - 6) / 16 } : 0, pose === 4 || pose === 25, false, pose)).m); return made.get(key);
   };
-  return { Bot, claw, step, hop, GAIT, STRIDE, FALL, mix, gunFire, DEF };
+  return { DIG, shield, Bot, claw, step, hop, GAIT, STRIDE, FALL, mix, gunFire, DEF };
 };

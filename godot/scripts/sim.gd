@@ -23,6 +23,7 @@ var slots := 2             # xaritadagi baza joylari soni
 var domes: Array[Ent] = [] # Gumbaz mashinalari (har qadamda yangilanadi)
 var rival: AI = null       # sinov: o'yinchi o'rnida o'ynaydigan ikkinchi AI
 var projectiles: Array[Dictionary] = []
+var craters: Array = []                 # katta portlash chuqurlari {x, y, r, t}: t — yo'qoladigan vaqti; eskisi oldinda
 var effects: Array[Dictionary] = []     # {type, x, y, z, t, dur, r, ...}: faqat ko'rinish uchun
 var supers := true                      # superqurollar yoqilgan (Tezkor jang sahifasida tanlanadi)
 var strikes: Array[Dictionary] = []     # superqurol zarbalari
@@ -80,7 +81,8 @@ func _init(p_seed: int, p_size: int, p_faction := 0, p_difficulty := "normal", c
 	gen = p_gen
 	if gen != 1:
 		for p in players: if p.owner != 2: p.perks = Lobby.colony(p.colony).get("perks", {})
-	var m := MapGen.new(seed_, size, relief) if gen == 1 else MapGen3.new(seed_, size, relief, gen, slots) if gen == 6 else MapGen2.new(seed_, size, relief, gen, slots)
+	if gen > 100: size = MapBook.info(gen).size
+	var m := MapGen.new(seed_, size, relief) if gen == 1 else MapBook.new(gen, slots) if gen > 100 else MapGen3.new(seed_, size, relief, gen, slots) if gen == 6 else MapGen2.new(seed_, size, relief, gen, slots)
 	W = m.W; H = m.H
 	terrain = m.terrain; ore = m.ore; height = m.height; ramp = m.ramp; ice = m.ice
 	wells = m.wells; starts = _seats(m.starts); rect = m.rect; bridge_spots = m.bridges
@@ -92,14 +94,16 @@ func _init(p_seed: int, p_size: int, p_faction := 0, p_difficulty := "normal", c
 		if p.owner != 2: v.resize(W * H)
 		vis.append(v)
 	_make_cover()
-	_make_rich()
+	_find_loose()
+	_make_rich(m.rich)
 	path = Pathfinder.new(self)
 	if not place: return
 	_place_start()
 	if DB.buildings.has("derrick"): _fill_wells()
-	_place_neutral()
+	if gen > 100: _place_marks(m.marks)
+	else: _place_neutral()
 	for t in bridge_spots: create_bridge(t)
-	_place_points()
+	if gen < 100: _place_points()
 	compute_visibility()
 
 ## Ega raqami: 0 — odam, 1, 3, 4... — kompyuter (2 neytral tomonga band)
@@ -153,8 +157,8 @@ func _seats(spots: Array[Vector2i]) -> Array[Vector2i]:
 
 ## Baza qaragan tomon (xarita markaziga), 45 daraja aniqlikda
 func facing(owner: int) -> float:
-	if owner == 0 and lobby.is_empty() and gen != 6: return -PI / 4
-	if owner == 2 or lobby.is_empty() and gen != 6: return PI * 3 / 4
+	if owner == 0 and lobby.is_empty() and gen < 6: return -PI / 4
+	if owner == 2 or lobby.is_empty() and gen < 6: return PI * 3 / 4
 	var d := Vector2(W, H) / 2 - Vector2(starts[owner])
 	return roundf(d.angle() / (PI / 4)) * PI / 4
 
@@ -188,7 +192,7 @@ static func for_mission(m: Dictionary, p_difficulty: String) -> Sim:
 
 # ---------- Saqlash ----------
 const SAVE_V := 1
-const SAVED: Array[String] = ["felled", "wood_hp", "theme", "time", "next_id", "ore", "explored", "mission", "ruins", "strikes", "projectiles", "last_alert", "_rep_t", "_vis_t", "_well_t", "_win_t", "supers"]
+const SAVED: Array[String] = ["felled", "fallen", "wood_hp", "theme", "time", "next_id", "ore", "explored", "mission", "ruins", "strikes", "craters", "projectiles", "last_alert", "_rep_t", "_vis_t", "_well_t", "_win_t", "supers"]
 static var _props := {}
 
 static func _prop_names(o: Object, skip: Array) -> Array:
@@ -238,6 +242,7 @@ static func restore(d: Dictionary) -> Sim:
 	var S := Sim.new(int(d.seed), int(d.size), int(d.faction), d.difficulty, d.players[0].colony, d.players[1].colony, false, d.relief, int(d.get("gen", 1)), d.get("lobby", []))
 	for n in SAVED: if d.has(n): _put(S, n, d[n])
 	for i: int in S.felled: if S.trees_left(i) == 0: S._clear_wood(i)
+	for i: int in S.fallen: S._clear_wood(i)
 	_unpack(S.ai, d.ai, ["S"])
 	for i in S.bots.size(): _unpack(S.bots[i], d.bots[i], ["S"])
 	for i in S.players.size():
@@ -253,7 +258,7 @@ static func restore(d: Dictionary) -> Sim:
 		if e.rev.size() < Ent.OWNERS: e.rev.resize(Ent.OWNERS)   # eski saqlashlar
 		if e.spot.size() < Ent.OWNERS: e.spot.resize(Ent.OWNERS)
 		e.def = DB.def_of(e.kind)
-		e.weapon = e.def.get("weapon", {})
+		e.weapon = e.def.dig.weapon if e.dig >= 1 and e.def.has("dig") else e.def.get("weapon", {})
 		S.entities.append(e)
 		S.by_id[e.id] = e
 		if not e.is_unit: S.mark_bld(e, e.id)
@@ -272,6 +277,13 @@ func _place_start() -> void:
 			var q := Vector2i(Vector2(spots[i][0], -spots[i][1]).rotated(turn).round())
 			var p := path.nearest_free(s.x + q.x, s.y + q.y, s.x, s.y, 5)
 			if p.x >= 0: create_unit(owner, kinds[i], p.x * T + T / 2.0, p.y * T + T / 2.0)
+
+## Tayyor xaritada chizib qo'yilgan neytral binolar
+func _place_marks(marks: Array[Array]) -> void:
+	for q in marks:
+		var p: Vector2i = q[1]
+		var e := create_building(2, q[0], p.x, p.y)
+		if q[0] == "house": e.floors = 1 + (p.x + p.y) % 3
 
 ## Neytral fuqaro binolari va Ustaxona (simmetrik juftlar)
 func _place_neutral() -> void:
@@ -366,12 +378,14 @@ func _fill_wells() -> void:
 const RICH_BONUS := 0.5
 var _rich := PackedByteArray()
 
-func _make_rich() -> void:
+func _make_rich(only: PackedInt32Array) -> void:
 	_rich.resize(W * H)
 	for w in wells:
 		var x := w % W
 		var y := w / W
-		if starts.any(func(s: Vector2i) -> bool: return U.hyp(s.x - x, s.y - y) < 14): continue
+		if gen > 100:   # tayyor xaritada boy konlar chizmada belgilangan
+			if not only.has(w): continue
+		elif starts.any(func(s: Vector2i) -> bool: return U.hyp(s.x - x, s.y - y) < 14): continue
 		for yy in range(maxi(0, y - 5), mini(H, y + 6)):
 			for xx in range(maxi(0, x - 5), mini(W, x + 6)): _rich[yy * W + xx] = 1
 
@@ -383,7 +397,7 @@ func _twin(p: Vector2i, bw: int) -> Vector2i:
 	return Vector2i(p.y, p.x) if gen == 6 else Vector2i(W - bw - p.x, H - bw - p.y)
 
 func _mir(i: int) -> int:
-	return i % W * W + i / W if gen == 6 else W * H - 1 - i
+	return i if gen > 100 else i % W * W + i / W if gen == 6 else W * H - 1 - i
 
 func _pair_ok(kind: String, p: Vector2i, far: float) -> bool:
 	var bw := int(DB.buildings[kind].w)
@@ -510,6 +524,7 @@ func create_building(owner: int, kind: String, tx: int, ty: int, instant := true
 	e.afloat = not e.flag("naval") and terrain[ty * W + tx] == U.Ter.WATER
 	_add(e)
 	if kind != "bridge": mark_bld(e, e.id)
+	if not craters.is_empty(): _fill_craters(Rect2(tx * T, ty * T, e.w * T, e.h * T))
 	return e
 
 func _common(e: Ent) -> void:
@@ -583,6 +598,8 @@ func morph(e: Ent, kind: String) -> void:
 	e.target = 0
 	e.cool = 0.5
 	e.cloaked = false
+	e.dug = false
+	e.dig = 0
 	e.still_t = time
 	e.vis_key = -1
 
@@ -786,7 +803,9 @@ func speed_mult(u: Ent) -> float:
 	if u.frozen_t > time: return 0.0
 	var k := 1.0 - u.slow_k if u.slow_t > time else 1.0
 	if Support.active(self, players[u.owner], "rush") and Support.rushes(u): k *= Support.info(players[u.owner]).k
-	return k * 0.75 if u.mode == Pathfinder.LAND and ramp[tile_of(u.x, u.y)] else k
+	if u.mode != Pathfinder.LAND: return k
+	if ramp[tile_of(u.x, u.y)]: k *= 0.75
+	return k * CRATER_SLOW if not u.infantry and in_crater(u.x, u.y) else k
 
 func _arrive(u: Ent) -> bool:
 	u.path = PackedVector2Array()
@@ -903,6 +922,17 @@ func order_stop(u: Ent) -> void:
 	u.patrol = false
 	go_idle(u)
 	if u.kind == "harvester": u.hs = "idle"
+
+## Androidlar o'rnashadi, artilleriya o'tiradi; hammasi o'rnashgan bo'lsa, turadi. Nechta birlikka tegishli bo'lganini qaytaradi
+func dig_in(units: Array[Ent]) -> int:
+	var list := units.filter(func(u: Ent) -> bool: return u.def.has("dig") and not u.dead)
+	var on := list.any(func(u: Ent) -> bool: return not u.dug)
+	for u: Ent in list:
+		if u.dug == on: continue
+		order_stop(u)
+		u.dug = on
+		sound("brace", u.x, u.y)
+	return list.size()
 
 func go_idle(u: Ent) -> void:
 	u.order = "idle"
@@ -1281,6 +1311,7 @@ func _hold_forms() -> void:
 			u.pace = minf(u.speed, base * k)
 
 func _try_shift(u: Ent, dx: float, dy: float) -> void:
+	if u.dug: return   # qalqon ortida: itarib bo'lmaydi
 	var nx := u.x + dx
 	var ny := u.y + dy
 	if nx < 0 or ny < 0 or nx >= W * T or ny >= H * T: return
@@ -1415,6 +1446,7 @@ func trees_at(i: int) -> int:
 	return 1 + int(U.hash2(i % W, i / W, 70) * 2.2) if terrain[i] == U.Ter.TREE or felled.has(i) else 0
 
 func tree_up(i: int, k: int) -> bool:
+	if k == ROCK_K: return loose.has(i) and not fallen.has(i)
 	return k < trees_at(i) and not (int(felled.get(i, 0)) >> k) & 1
 
 func trees_left(i: int) -> int:
@@ -1440,32 +1472,36 @@ func _tree_ent(id: int) -> Ent:
 		e.id = id
 		e.kind = "tree"
 		e.owner = 2
-		e.def = TREE_DEF
+		e.def = TREE_DEF if k != ROCK_K else ROCK_DEF
 		e.armor = "wood"
-		var p := tree_pos(i, k)
+		var p := tree_pos(i, k) if k != ROCK_K else Vector2(i % W + 0.5, i / W + 0.5) * T
 		e.x = p.x; e.y = p.y
 		e.tx = i % W; e.ty = i / W
 		e.w = 1; e.h = 1
-		e.max_hp = TREE_HP
+		e.max_hp = TREE_HP if k != ROCK_K else ROCK_HP
 		_trees[id] = e
-	e.hp = wood_hp.get(id, TREE_HP)
+	e.hp = wood_hp.get(id, e.max_hp)
 	e.seen = explored[i] == 1
 	return e
 
-func hurt_tree(id: int, amt: float, from := Vector2.INF) -> void:
+func hurt_tree(id: int, amt: float, from := Vector2.INF, owner := -1) -> void:
 	var i := (-id - 1) / 4
 	var k := (-id - 1) % 4
 	if amt <= 0 or not tree_up(i, k): return
-	var left: float = wood_hp.get(id, TREE_HP) - amt
+	var left: float = wood_hp.get(id, TREE_HP if k != ROCK_K else ROCK_HP) - amt
 	if left > 0:
 		wood_hp[id] = left
 		return
 	wood_hp.erase(id)
-	felled[i] = int(felled.get(i, 0)) | 1 << k
+	if k == ROCK_K: fallen[i] = true
+	else: felled[i] = int(felled.get(i, 0)) | 1 << k
 	wood_ver += 1
 	var e: Ent = _trees.get(id)
 	if e: e.dead = true
 	_trees.erase(id)
+	if k == ROCK_K:
+		_rockfall(i, owner)
+		return
 	var p := tree_pos(i, k)
 	# o'q kelgan tomondan qarama-qarshi yoqqa qulaydi
 	var side := 1.0 if from == Vector2.INF or U.to_screen(p.x, p.y).x >= U.to_screen(from.x, from.y).x else -1.0
@@ -1475,8 +1511,63 @@ func hurt_tree(id: int, amt: float, from := Vector2.INF) -> void:
 		_clear_wood(i)
 		cleared.append(i)
 
-## Portlash atrofidagi daraxtlar
-func hurt_wood(x: float, y: float, r: float, dmg: float, fall := 0.6) -> void:
+# Omonat qoya: jar labidagi qoya buzilsa, pastga ag'dariladi. Raqami daraxtniki kabi manfiy (tree_id, 3-o'rin)
+const ROCK_K := 3
+const ROCK_HP := 150.0
+const ROCK_DMG := 110.0
+const ROCK_R := 1.7         # tushgan joyidagi zarar radiusi, katak
+const ROCK_FALL := 0.7      # tushish vaqti
+const ROCK_DEF := {name = "Omonat qoya", w = 1, h = 1, power = 0, cost = 0}
+var loose := {}             # labdagi qoya katagi -> pastda tushadigan joyi (xaritadan hisoblanadi, saqlanmaydi)
+var fallen := {}            # qulagan qoya kataklari
+
+func _find_loose() -> void:
+	if gen == 1 or not relief: return
+	for i in W * H:
+		if terrain[i] != U.Ter.ROCK: continue
+		var x := i % W
+		var y := i / W
+		var at := Vector2.ZERO
+		var n := 0
+		for yy in range(maxi(0, y - 2), mini(H, y + 3)):
+			for xx in range(maxi(0, x - 2), mini(W, x + 3)):
+				var j := yy * W + xx
+				if height[j] >= height[i] or terrain[j] >= 2 or ramp[j]: continue
+				at += Vector2(xx + 0.5, yy + 0.5)
+				n += 1
+		if n: loose[i] = at / n * T
+
+func _rockfall(i: int, owner: int) -> void:
+	var at: Vector2 = loose[i]
+	var p := Vector2(i % W + 0.5, i / W + 0.5) * T
+	sound("rockfall", p.x, p.y)
+	fx("rocks", p.x, p.y, 7.0).merge({tile = i, x2 = at.x, y2 = at.y})
+	strikes.append({kind = "rocks", x = at.x, y = at.y, t = 0.0, delay = ROCK_FALL, dmg = ROCK_DMG, radius = ROCK_R, owner = owner, done = false, low = height[i]})
+	_clear_wood(i)
+	cleared.append(i)
+
+## Qoyalar yerga urildi: o'sha balandlikdan pastdagi hamma (o'ziniki ham) zarar oladi
+func rocks_land(k: Dictionary) -> void:
+	var r: float = k.radius * T
+	for e: Ent in entities.duplicate():
+		if e.dead or e.is_air() or level(e) >= k.low: continue
+		var d := Combat._blast_dist(k.x, k.y, e)
+		if d < r: Combat.damage(self, e, k.dmg * (1 - d / r * 0.5), "super", null, k.owner, Vector2(k.x, k.y))
+	for q in 3: fx("dust", k.x + (q - 1) * 14, k.y - (q - 1) * 10, 1.1, 0, 0, -0.1 * q)
+	shake = maxf(shake, 4)
+
+func hurt_rocks(x: float, y: float, r: float, dmg: float, fall := 0.6, owner := -1) -> void:
+	if loose.is_empty(): return
+	for ty in range(maxi(0, floori((y - r) / T)), mini(H, floori((y + r) / T) + 1)):
+		for tx in range(maxi(0, floori((x - r) / T)), mini(W, floori((x + r) / T) + 1)):
+			var i := ty * W + tx
+			if not tree_up(i, ROCK_K): continue
+			var d := U.hyp((tx + 0.5) * T - x, (ty + 0.5) * T - y)
+			if d < r: hurt_tree(tree_id(i, ROCK_K), dmg * (1 - d / r * fall), Vector2(x, y), owner)
+
+## Portlash atrofidagi daraxtlar va omonat qoyalar
+func hurt_wood(x: float, y: float, r: float, dmg: float, fall := 0.6, owner := -1) -> void:
+	hurt_rocks(x, y, r, dmg, fall, owner)
 	for ty in range(maxi(0, floori((y - r) / T)), mini(H, floori((y + r) / T) + 1)):
 		for tx in range(maxi(0, floori((x - r) / T)), mini(W, floori((x + r) / T) + 1)):
 			var i := ty * W + tx
@@ -1527,6 +1618,37 @@ func above(a: Ent, b: Ent) -> bool:
 
 func in_cover(e: Ent) -> bool:
 	return e.infantry and not e.is_air() and cover[tile_of(e.x, e.y)] == 1
+
+const CRATER_LIFE := 120.0
+const CRATER_SLOW := 0.75   # yer texnikasi krater ichida
+const CRATER_MAX := 24
+
+## Superqurol va to'p zarbasi qoldirgan chuqur: piyodaga pana, texnikaga to'siq. Kampaniya va gen 1 da faqat ko'rinish
+func add_crater(x: float, y: float, r: float) -> void:
+	if gen == 1 or not mission.is_empty():
+		fx("scorch", x, y, 60, r * 1.1)
+		return
+	var i := tile_of(x, y)
+	if terrain[i] >= 2 and terrain[i] != U.Ter.TREE or ramp[i] or bld[i]: return
+	for c: Dictionary in craters:   # ustma-ust tushgani bitta chuqur bo'lib qoladi
+		if U.hyp(c.x - x, c.y - y) < maxf(c.r, r) * 0.6:
+			craters.erase(c)
+			if c.r > r: x = c.x; y = c.y; r = c.r
+			break
+	craters.append({x = x, y = y, r = r, t = time + CRATER_LIFE})
+	if craters.size() > CRATER_MAX: craters.pop_front()
+
+func in_crater(x: float, y: float) -> bool:
+	for c: Dictionary in craters: if U.hyp(c.x - x, c.y - y) < c.r: return true
+	return false
+
+## Bino qurilsa, ostidagi va yoniga tegib turgan chuqur tekislanadi
+func _fill_craters(q: Rect2) -> void:
+	craters = craters.filter(func(c: Dictionary) -> bool: return Vector2(c.x, c.y).distance_to(Vector2(c.x, c.y).clamp(q.position, q.end)) > c.r * 0.7)
+
+## Zarardan pana joy: o'rmon yoni yoki krater
+func sheltered(e: Ent) -> bool:
+	return in_cover(e) or e.infantry and not e.is_air() and in_crater(e.x, e.y)
 
 ## Nishonga olish mumkinmi: ko'rinib turgan (yoki tepadan otib o'zini fosh qilgan) dushman
 func spots(viewer: int, e: Ent) -> bool:
@@ -1692,6 +1814,7 @@ func _slice() -> void:
 				_hold_forms()
 			Economy.count_and_power(self)
 			for p in sides:
+				Economy.reserve(self, players[p], dt)
 				Economy.production(self, p, dt)
 			for p in sides:
 				Economy.research(self, p, dt)
@@ -1809,6 +1932,7 @@ func _building_fx(dt: float) -> void:
 
 func _cleanup(dt: float) -> void:
 	var fx_dead := false
+	while not craters.is_empty() and craters[0].t <= time: craters.pop_front()
 	for f in effects:
 		f.t += dt
 		fx_dead = fx_dead or f.t >= f.dur

@@ -7,6 +7,7 @@ var pages: Texture2DArray      # hamma atlas bitta teksturada: turli sahifadagi 
 var sheet: Texture2D           # chizishda beriladigan bo'sh oq tekstura (o'lchami sahifaniki); haqiqiy rasmni shader `pages` dan o'qiydi
 var models: Dictionary
 var fx_tex: Texture2D
+var pit_tex: Texture2D
 var icons: Texture2D
 var ui: Dictionary
 var suns: Dictionary           # mavzu -> soyaning 1 birlik balandlikka siljishi (ekranda)
@@ -33,6 +34,7 @@ func _ready() -> void:
 	for k: String in models: if k.ends_with("_l"): _skins[k.trim_suffix("_l")] = k
 	ui = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui.json"))
 	fx_tex = load("res://data/fx.png")
+	pit_tex = load("res://data/crater.png")
 	icons = load("res://data/icons.png")
 	var rects: Array = d.rects
 	for k: String in d.sprites:
@@ -177,7 +179,8 @@ func _unit_code(e: Ent, time: float, walk: float, dir: float, tilt: int, low: bo
 	var team := DB.team_id(e.owner) << 24
 	if e.infantry:
 		var pose := 6 + posmod(int(walk * 16), 16) if walk >= 0 else 0
-		if e.is_air(): pose = 6 + posmod(int(time * 44) + e.id, 16)   # uchar robotning parragi turganda ham aylanadi
+		if e.dig > 0: pose = 25 if e.dig >= 1 and e.target and e.cool > e.weapon.rate * 0.7 else 22 + int(minf(e.dig, 1.0) * 2)   # qalqon ortida
+		elif e.is_air(): pose = 6 + posmod(int(time * 44) + e.id, 16)   # uchar robotning parragi turganda ham aylanadi
 		elif walk < 0 and not e.weapon.is_empty() and e.target and e.cool > e.weapon.rate * 0.78: pose = 4
 		return team | qdir(dir, 16) << 16 | pose << 6
 	var m: Dictionary = models[look(e)]
@@ -193,14 +196,39 @@ func _unit_code(e: Ent, time: float, walk: float, dir: float, tilt: int, low: bo
 			tilt = mini(tilt, int(m.tip) - 1)
 			c = 0
 		f = n + tilt - 1
+	if e.dig > 0 and m.has("sit"): f = n + int(m.legs) + (1 if e.dig >= 1 else 0)   # o'tirgan artilleriya
 	return team | qdir(dir) << 16 | f << 6 | c << 1 | (0 if e.landed else 1)
 
 func icon_rect(kind: String, faction: int) -> Rect2:
 	return Rect2(ui.icons.find(kind) * 64, faction * 48, 64, 48)
 
-## Effekt sprite'i (fire, smoke, puff, flash)
-func fx_rect(group: String, v: int) -> Rect2:
-	var g: Array = ui.fx.groups[group]
-	var i := int(g[0]) + posmod(v, int(g[1]))
-	var c: float = ui.fx.cell
-	return Rect2(i % int(ui.fx.cols) * c, i / int(ui.fx.cols) * c, c, c)
+## Effekt rasmlari (tools/godot-fx.py): har o'lchami alohida chizilgan, cho'zilmaydi
+const FX_SIZES: Array[int] = [6, 7, 9, 11, 13, 16, 19, 23, 28, 34, 41, 49, 59, 71, 86]
+const FX_AT := {fire = 0, smoke = 12, puff = 24, flash = 36}
+## Krater radiuslari (chetigacha); PIT_BIG dan kattasi faqat 2 xil va tuynugi yo'q
+const PIT_SIZES: Array[int] = [5, 7, 10, 14, 19, 26, 35, 48, 66, 90, 128]
+const PIT_BIG := 35
+
+static func _close(list: Array[int], v: float) -> int:
+	var i := 0
+	while i < list.size() - 1 and (list[i] + list[i + 1]) * 0.5 < v: i += 1
+	return i
+
+## group: fire, smoke, puff, flash; v — shakli, level — so'nish bosqichi (0..2)
+func fx_rect(group: String, v: int, size: float, level: int) -> Rect2:
+	var n := _close(FX_SIZES, size)
+	var y := 0
+	for i in n: y += FX_SIZES[i] * 3
+	var s := FX_SIZES[n]
+	var k: int = FX_AT[group] + posmod(v, 4) * 3 + level
+	return Rect2(k % 16 * s, y + k / 16 * s, s, s)
+
+## Yerdagi chuqur; deep — yer osti yo'lining tuynugi. Yorug'lik tomoni mavzudagi quyoshdan
+func pit_rect(r: float, v: int, deep := false) -> Rect2:
+	var n := _close(PIT_SIZES, minf(r, PIT_BIG) if deep else r)
+	var y := 0
+	for i in n: y += PIT_SIZES[i] * 2 + PIT_SIZES[i] / 2 * 2
+	var q := PIT_SIZES[n]
+	var right := 1 if _set == "dusk" else 0
+	var k := (v & 3) + (4 if deep else 0) + right * 8 if q <= PIT_BIG else (v & 1) + right * 2
+	return Rect2(k * q * 4, y, q * 4, q * 2 + q / 2 * 2)

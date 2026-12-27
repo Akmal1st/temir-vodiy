@@ -21,6 +21,18 @@ static func price(p: Player, kind: String) -> int:
 static func due(S: Sim, p: Player, kind: String) -> float:
 	return price(p, kind) * (float(Support.info(p).price) if Support.active(S, p, "surge") else 1.0)
 
+const RESERVE := 8.0       # minoralar batareyasi (soniya); 20 soniyada qayta to'ladi
+
+## Energiya yetmasa minoralar avval batareyada ishlaydi, tugagach o'chadi (Combat.powered). Energiya qaytsa darhol yonadi
+static func reserve(S: Sim, p: Player, dt: float) -> void:
+	var was := p.batt
+	p.batt = maxf(0, was - dt) if p.low_power else minf(RESERVE, was + dt * RESERVE / 20)
+	if p.owner != 0 or not p.low_power or not S.mission.is_empty() or was <= 0: return
+	if was < RESERVE and p.batt > 0: return   # faqat boshlanishi va tugashi aytiladi
+	if not S.entities.any(func(e: Ent) -> bool: return e.owner == 0 and not e.dead and e.def.get("defense", false) and e.def.power < 0): return
+	if p.batt > 0: S.alert("Energiya yetmayapti: %d soniyadan keyin minoralar öçadi" % ceili(p.batt))
+	else: S.notify("lost", "Minoralar öçdi! Elektr stansiyasi quring yoki ta'mirlang", "blackout")
+
 static func count_and_power(S: Sim) -> void:
 	for p in S.players:
 		p.counts = {}
@@ -56,11 +68,17 @@ static func blocked(S: Sim, owner: int, kind: String, producing := false) -> Str
 	if d.has("superweapon") and p.counts.has(kind): return "Faqat bitta superqurol"
 	if d.has("colony") and d.colony != p.colony: return "Boşqa koloniyaniki"
 	if kind in p.perks.get("ban", []): return "Koloniyangiz buni qurmaydi"
-	var prod: String = DB.c.PRODUCER[cat]
-	if not p.counts.has(prod): return "Kerak: " + DB.buildings[prod].name
-	for r: String in d.req:
-		if not has(p, r): return "Kerak: " + DB.buildings[r].name
+	var need := missing(p, kind)
+	if need != "": return "Kerak: " + DB.buildings[need].name
 	if d.get("plane", false) and plane_room(S, owner, producing) <= 0: return "Aerodromda joy yöq"
+	return ""
+
+## Shu turga yo'l ochadigan, hali yo'q bino yoki "" (panelda bunday turlar ko'rinmaydi: Sidebar._sync_open)
+static func missing(p: Player, kind: String) -> String:
+	var prod: String = DB.c.PRODUCER[cat_of(kind)]
+	if not p.counts.has(prod): return prod
+	for r: String in DB.def_of(kind).req:
+		if not has(p, r): return r
 	return ""
 
 ## Talab bajarilganmi. Eski alohida Radar (saqlashlar va missiyalarda) Aerodrom o'rnini bosadi, faqat unda samolyot joyi yo'q
@@ -170,11 +188,15 @@ static func production(S: Sim, owner: int, dt: float) -> void:
 			q.progress += spend
 
 # ---------- Yaxshilashlar (Tadqiqot markazi) ----------
-static func has_tech(S: Sim, owner: int) -> bool:
-	return S.players[owner].counts.has("tech") and S.entities.any(func(e: Ent) -> bool: return e.kind == "tech" and e.owner == owner and e.built >= 1 and not e.dead)
+static func has_tech(S: Sim, owner: int) -> bool: return works(S, owner, "tech")
+
+## Shu bino qurib bitkazilganmi (eski alohida radar Aerodrom o'rnini bosadi)
+static func works(S: Sim, owner: int, kind: String) -> bool:
+	return has(S.players[owner], kind) and S.entities.any(func(e: Ent) -> bool: return (e.kind == kind or kind == "airfield" and e.kind == "radar") and e.owner == owner and e.built >= 1 and not e.dead)
 
 static func research_blocked(S: Sim, owner: int, id: String) -> String:
 	var p := S.players[owner]
+	if DB.upgrades[id].has("old"): return "-"   # faqat eski saqlashlarda
 	if p.upgrades.has(id): return "Ötkazib bölingan"
 	if p.research != "": return "Bir vaqtda faqat bitta yaxşilaş"
 	if not has_tech(S, owner): return "Kerak: " + DB.buildings.tech.name
@@ -205,6 +227,7 @@ static func research(S: Sim, owner: int, dt: float) -> void:
 	p.upgrades[p.research] = true
 	if p.research == "engine":
 		for e in S.entities: if e.is_unit and e.owner == owner and not e.infantry: e.speed = S.base_speed(e)
+	if p.research == "sat" and owner == 0: S.explored.fill(1)   # qora parda ko'tariladi, dushman esa faqat ko'rinib turgan joyda bilinadi
 	p.research = ""
 	p.research_p = 0.0
 	if owner == 0: S.notify("ready", d.name + ": yaxşilaş tayyor", "upgrade")
@@ -223,6 +246,9 @@ static func spawn(S: Sim, owner: int, kind: String) -> Ent:
 	if b == null: return null
 	var u: Ent
 	if d.get("air", false):
+		if d.get("plane", false) and not Combat.has_pad(S, b):   # asosiy Aerodrom to'la: bo'sh joylisida yasaladi
+			var o := Combat.free_airfield(S, owner, b.x, b.y)
+			if o: b = o
 		u = S.create_unit(owner, kind, b.x, b.y)
 		if u.plane: u.home = b.id
 	else:
@@ -549,7 +575,7 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 				u.cargo += take
 				if S.is_rich(i): u.bonus += take * Sim.RICH_BONUS
 				u.tries = 0
-				if randf() < 0.5: S.fx("dust", u.x + (randf() - 0.5) * 20, u.y + (randf() - 0.5) * 20, 0.5)
+				if randf() < 0.5: for k in 2: randf()   # ilgari shu yerda chang otilardi; tasodifiy sonlar tartibi o'zgarmasin
 			if u.cargo >= cap:
 				u.pref_tile = i
 				u.hs = "return"

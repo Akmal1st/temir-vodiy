@@ -83,6 +83,9 @@ var cloaked := false
 var rev: Array[bool] = [false, false, false, false, false, false, false, false, false]
 var still_t := 0.0
 var still_pos := Vector2.INF
+# android o'rnashishi (def.dig)
+var dug := false          # o'rnashgan yoki o'rnashyapti
+var dig := 0.0            # 0 — tik turibdi, 1 — qalqon ortida tayyor
 # yig'uvchi
 var cargo := 0.0
 var hs := ""
@@ -92,7 +95,9 @@ var ore_tile := -1
 var ref_id := 0
 # samolyot
 var home := 0
+var mend_t := -1.0       # Kvadrokopter shu paytda ta'mirladi (bir robotni bir vaqtda bittasi)
 var pad := -1            # aerodromdagi joyi (Combat.SLOTS)
+var lock := 0.0          # relsli to'p: nishonga aniq qarab zaryadlangan vaqti (Combat.CHARGE)
 var landed := false
 var going_home := false
 var rearm_t := 0.0

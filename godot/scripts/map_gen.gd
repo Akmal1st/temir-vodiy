@@ -26,6 +26,8 @@ var starts: Array[Vector2i] = []
 var wells := PackedInt32Array()
 var bridges: Array[PackedInt32Array] = []
 var rect: Rect2
+var rich := PackedInt32Array()     # tayyor xaritadagi boy konlar
+var marks: Array[Array] = []       # tayyor xaritadagi neytral binolar: [turi, chap yuqori katagi]
 
 func _init(seed_: int, size_: int, relief := true) -> void:
 	size = size_

@@ -1,5 +1,5 @@
 class_name Support
-## Koloniya yordami: tekin, lekin faqat tirik maxsus obyekt va Tadqiqot markazi bilan ishlaydi.
+## Koloniya yordami: tekin, lekin faqat tirik maxsus obyekt va Aerodrom bilan ishlaydi.
 ## Shkala (Player.sup) vaqt bilan to'ladi, dushman obyekti yo'q qilinsa — tezroq. Ma'lumoti balance.json PERKS da
 ## (jang boshida Player.perks ga olinadi; kampaniya va eski saqlashlarda bo'sh, ya'ni hech narsa o'zgarmaydi).
 
@@ -19,7 +19,7 @@ static func objects(S: Sim, owner: int) -> Array[Ent]:
 
 ## Bo'sh satr — shkala to'lyapti yoki tayyor
 static func why(S: Sim, owner: int) -> String:
-	if not Economy.has_tech(S, owner): return "Kerak: " + DB.buildings.tech.name
+	if not Economy.works(S, owner, "airfield"): return "Kerak: " + DB.buildings.airfield.name
 	return "" if not objects(S, owner).is_empty() else "Kerak: " + DB.def_of(info(S.players[owner]).from).name
 
 static func ready(p: Player) -> bool:
@@ -60,6 +60,7 @@ static func lacks(S: Sim, owner: int) -> String:
 	match str(info(p).id):
 		"heal": if wounded(S, owner).is_empty(): return "Kvadrokopter yonida yaralangan robot yöq"
 		"tunnel": if squad(S, owner).is_empty(): return "Bazada böş turgan robot yöq"
+		"barrage": if not Combat.powered(S, objects(S, owner)[0]): return "Energiya yetmayapti: bunkerlar öçiq"
 		"cargo": if dock(S, objects(S, owner)[-1]).x < 0: return "Qal'a yonida quruqlik yöq"
 		"surge": if p.power - p.power_used < info(p).need: return "Ortiqça %d energiya kerak" % info(p).need
 	return ""
@@ -181,6 +182,7 @@ static func land(S: Sim, k: Dictionary) -> void:
 			if e.is_unit or e.dead or e.owner == 2 or not S.is_enemy(e.owner, k.owner) or Combat._blast_dist(k.x, k.y, e) > r: continue
 			Combat.damage(S, e, k.dmg, "super", null, k.owner, Vector2(k.x, k.y))
 			S.fx("dust", e.x, e.y, 1.2)
+		S.hurt_rocks(k.x, k.y, r, 1000, 0.0, k.owner)   # yer silkinsa, labdagi qoyalar qulaydi
 		S.shake = 9
 		return
 	var tx := int(k.x / T)

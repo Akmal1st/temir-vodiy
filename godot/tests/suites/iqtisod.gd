@@ -3,6 +3,8 @@ extends "res://tests/suite.gd"
 
 const TESTS := {
 	kuzatuv = KERAK,
+	bino_daraxti = KERAK,
+	yoldosh = KERAK,
 	koloniya_erta = KERAK,
 	koloniya_afzallik = KERAK,
 	koloniya_yordam = KERAK,
@@ -90,23 +92,28 @@ func yaxshilash() -> void:
 	var speed := tank.speed
 	_run(S, 0.1)
 	var c0 := p.credits
-	ok(Economy.start_research(S, 0, "engine") and not Economy.start_research(S, 0, "ammo"), "bir vaqtda bittadan")
+	ok(Economy.start_research(S, 0, "nano") and not Economy.start_research(S, 0, "ammo"), "bir vaqtda bittadan")
 	_run(S, 10)
-	ok(absf(p.research_p - 280) < 2 and absf(c0 - p.credits - p.research_p) < 0.1, "tadqiqot puli %.1f" % p.research_p)
+	ok(absf(p.research_p - 240) < 2 and absf(c0 - p.credits - p.research_p) < 0.1, "tadqiqot puli %.1f" % p.research_p)
 	Economy.cancel_research(S, 0)
 	ok(absf(p.credits - c0) < 0.1, "bekor qilishda pul qaytmadi")
-	Economy.start_research(S, 0, "engine")
+	Economy.start_research(S, 0, "nano")
 	_run(S, 10)
 	tech.built = 0.5   # markaz ishlamasa to'xtab turadi
 	var was := p.research_p
 	Economy.research(S, 0, 1)
-	ok(p.research_p == was and p.research == "engine", "markazsiz davom etdi")
+	ok(p.research_p == was and p.research == "nano", "markazsiz davom etdi")
 	tech.built = 1.0
 	var S2 := _reload(S, "yaxshilash")
-	ok(S2.players[0].research == "engine" and absf(S2.players[0].research_p - was) < 0.01, "tadqiqot saqlanmadi")
+	ok(S2.players[0].research == "nano" and absf(S2.players[0].research_p - was) < 0.01, "tadqiqot saqlanmadi")
 	S2.close()
 	_run(S, 41)
-	ok(p.upgrades.has("engine") and p.research == "" and is_equal_approx(tank.speed, speed * 1.15), "motor")
+	ok(p.upgrades.has("nano") and p.research == "", "yaxshilash tugamadi")
+	p.upgrades.erase("nano")
+	p.research = "engine"   # eski saqlashda boshlangan yaxshilash tugaydi va ishlaydi
+	p.research_p = DB.upgrades.engine.cost - 1
+	_run(S, 1)
+	ok(p.upgrades.has("engine") and is_equal_approx(tank.speed, speed * 1.15), "motor")
 	ok(is_equal_approx(S.create_unit(0, "ltank", hq.x, hq.y + 150).speed, DB.units.ltank.speed * 1.15) and bot.speed == DB.units.rifle.speed, "yangi birlik tezligi")
 	# ta'sirlar
 	var hurt := func(u: Ent) -> float:
@@ -216,6 +223,37 @@ func nuqtalar() -> void:
 	S.close()
 
 ## Muhandis egallagan bino atrofida qurish mumkin, Kuzatuv minorasi atrofida esa yo'q; yo'qotilsa, ruxsat ham yo'qoladi
+## Bino daraxti: qurilgan bino keyingilariga yo'l ochadi, panelda yopiqlari ko'rinmaydi
+func bino_daraxti() -> void:
+	var S := Sim.new(5, 64, 0, "normal", "geyser")
+	S.bot_of(1).enabled = false
+	var p := S.players[0]
+	var side := Sidebar.new()
+	Engine.get_main_loop().root.add_child(side)
+	side.start(S)
+	var shown := func() -> Array: return side._btn.keys().filter(func(k: String) -> bool: return not side._btn[k].get_meta("wait"))
+	p.counts = {hq = 1}
+	side._sync_open()
+	ok(shown.call().has("power") and not shown.call().has("refinery") and not shown.call().has("rifle"), "boshida: %s" % [shown.call()])
+	var last := 0
+	for q: Array in [["power", ["refinery", "barracks"]], ["barracks", ["rifle", "turret"]], ["refinery", ["factory"]], ["factory", ["airfield", "depot", "ltank"]], ["airfield", ["jet", "arty", "tech", "sniper"]], ["depot", ["mcv"]], ["tech", ["laser"]]]:
+		for k: String in q[1]: ok(not shown.call().has(k), "%s dan oldin %s ochiq" % [q[0], k])
+		p.counts[q[0]] = 1
+		ok(side._sync_open(), q[0] + ": panel yangilanmadi")
+		for k: String in q[1]: ok(shown.call().has(k), "%s dan keyin %s yopiq" % [q[0], k])
+		ok(shown.call().size() > last, q[0] + " hech narsa ochmadi")
+		last = shown.call().size()
+	# buzilsa yopiladi, navbatdagisi esa qoladi
+	p.queues.vehicle.list.append("mcv")
+	p.counts.erase("depot")
+	side._sync_open()
+	ok(shown.call().has("mcv"), "navbatdagi yashirildi")
+	p.queues.vehicle.list.clear()
+	side._sync_open()
+	ok(not shown.call().has("mcv") and Economy.blocked(S, 0, "mcv") != "", "Ustaxonasiz Ko'chma shtab ochiq")
+	side.queue_free()
+	S.close()
+
 func egallangan_joy() -> void:
 	var S := Sim.new(11, 64)
 	S.ai.enabled = false
@@ -387,6 +425,31 @@ func qurib_bolmaydigan() -> void:
 		back.close()
 		S.close()
 
+## Yo'ldosh kuzatuvi: qora parda ko'tariladi, dushman esa ko'rinmaydi; raqibniki o'yinchiga ta'sir qilmaydi
+func yoldosh() -> void:
+	var S := Sim.new(12345, 64, 0)
+	S.bot_of(1).enabled = false
+	var c := S.starts[0]
+	S.create_building(0, "tech", c.x + 5, c.y)
+	S.create_building(1, "tech", S.starts[1].x + 5, S.starts[1].y)
+	_run(S, 0.5)
+	ok(S.explored.count(0) > 0, "xarita oldindan ochiq")
+	for o in [1, 0]:
+		var p := S.players[o]
+		p.research = ""
+		p.credits = 5000
+		ok(Economy.start_research(S, o, "sat"), "boshlanmadi")
+		p.research_p = DB.upgrades.sat.cost - 1
+		_run(S, 1)
+		ok(p.upgrades.has("sat"), "tugamadi")
+		ok((S.explored.count(0) == 0) == (o == 0), "parda, ega %d" % o)
+	var foe: Ent = S.entities.filter(func(e: Ent) -> bool: return e.kind == "hq" and e.owner == 1)[0]
+	ok(not S.map_revealed() and not foe.seen and S.vis[0].count(1) < S.W * S.H / 2, "dushman ham ochildi")
+	var S2 := _reload(S, "yoldosh")
+	ok(S2.explored.count(0) == 0, "saqlanmadi")
+	S2.close()
+	S.close()
+
 ## Superqurollar Mudofaa bo'limida; Super radar o'rnida Tadqiqot markazidagi yaxshilash (Aerodrom va energiya bilan ishlaydi)
 func kuzatuv() -> void:
 	for k: String in ["orbital", "missile"]:
@@ -397,9 +460,10 @@ func kuzatuv() -> void:
 	p.counts = {tech = 1, power = 9}
 	var c := S.starts[0]
 	S.create_building(0, "tech", c.x + 5, c.y)
-	ok(Economy.research_blocked(S, 0, "scan").contains(DB.buildings.airfield.name) and Economy.research_blocked(S, 0, "nano") == "", "Aerodrom talabi")
+	for id: String in ["scan", "body", "engine"]: ok(Economy.research_blocked(S, 0, id) == "-", id + ": eski yaxshilash hali o'tkaziladi")
+	for k: String in ["forcegen", "bazaar"]: ok(not DB.c.BUILD_ORDER.has(k) and not DB.buildings[k].get("buildable", true), k + " hali quriladi")
+	ok(Economy.research_blocked(S, 0, "sat") == "" and Economy.research_blocked(S, 0, "nano") == "", "markaz bilan ochilmadi")
 	p.counts.airfield = 1
-	ok(Economy.research_blocked(S, 0, "scan") == "", "Aerodrom bilan ochilmadi")
 	p.low_power = false
 	ok(not S.map_revealed(), "xarita oldindan ochiq")
 	p.upgrades.scan = true
@@ -517,13 +581,13 @@ func koloniya_zanjir() -> void:
 	O.entities.clear()
 	eq(Economy.price(O.players[0], "rifle"), roundi(DB.units.rifle.cost * 0.9), "arzon robot")
 	eq(Economy.price(O.players[0], "ltank"), roundi(DB.units.ltank.cost * 1.15), "qimmat tank")
-	O.create_building(0, "tech", 30, 30)
+	O.create_building(0, "airfield", 30, 30)
 	O.create_unit(0, "medic", 900, 900)
 	var hurt := O.create_unit(0, "guard", 940, 900)
 	var away := O.create_unit(0, "guard", 1300, 900)
 	var tank := O.create_unit(0, "ltank", 900, 940)
 	for e: Ent in [hurt, away, tank]: e.hp = e.max_hp * 0.3
-	O.players[0].counts = {tech = 1}
+	O.players[0].counts = {airfield = 1}
 	O.players[0].sup = 200
 	eq(Support.use(O, 0), "", "shifo")
 	ok(is_equal_approx(hurt.hp, hurt.max_hp * 0.7) and is_equal_approx(away.hp, away.max_hp * 0.3) and is_equal_approx(tank.hp, tank.max_hp * 0.3), "shifo kimga tegdi")
@@ -603,8 +667,8 @@ func koloniya_yordam() -> void:
 		var y := (c.y + 0.5) * 32.0
 		Support.update(S)
 		ok(not p.sup_on and Support.use(S, 0, x, y) != "", id + ": markazsiz ishladi")
-		S.create_building(0, "tech", hq.x, hq.y)
-		p.counts = {tech = 1}
+		S.create_building(0, "airfield", hq.x, hq.y)
+		p.counts = {airfield = 1}
 		Support.update(S)
 		ok(not p.sup_on and Support.why(S, 0).contains(DB.def_of(d.from).name), id + ": obyektsiz to'ldi")
 		var src := S.create_unit(0, d.from, hq.x * 32, hq.y * 32) if DB.units.has(d.from) else S.create_building(0, d.from, hq.x + 4, hq.y)

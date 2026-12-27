@@ -5,6 +5,8 @@ const TESTS := {
 	pistirma = KERAK,
 	ittifoq = KERAK,
 	devorni_yorish = KERAK,
+	otirish = KERAK,
+	energiya = KERAK,
 	flot_sharti = KERAK,
 	flot = CHUQUR,
 	imkoniyatlar = CHUQUR,
@@ -77,6 +79,51 @@ func devorni_yorish() -> void:
 		S.ai._lead(wave, Vector2(tanks[0].x, tanks[0].y), Vector2(tanks[0].x, tanks[0].y))
 		if base.hp < base.max_hp * 0.9 or base.dead: break
 	ok(base.hp < base.max_hp, "raqib devordan o'tolmadi")
+	S.close()
+
+## Raqib energiyasiz qolsa, boshqa binoni to'xtatib, avval Elektr stansiyasi quradi; bazani o'chirib qo'yadigan minora qurmaydi
+func energiya() -> void:
+	var S := Sim.new(5, 64)
+	S.ai.enabled = false
+	var p := S.players[1]
+	var hq: Ent = S.entities.filter(func(e: Ent) -> bool: return e.kind == "hq" and e.owner == 1)[0]
+	p.credits = 5000
+	p.counts = {hq = 1, power = 1, refinery = 1, barracks = 1, factory = 1}
+	p.power = 100; p.power_used = 130; p.low_power = true
+	var c0 := p.credits
+	p.queues.building.list.assign(["airfield"])
+	p.queues.building.progress = 300
+	var at := Vector2(hq.x, hq.y)
+	S.ai._build(p, "building", hq, at, Vector2(S.starts[0]) * 32)
+	ok(p.queues.building.list == ["power"] and p.credits == c0 + 300, "stansiya birinchi emas: %s" % [p.queues.building.list])
+	S.ai._build(p, "defense", hq, at, Vector2(S.starts[0]) * 32)
+	ok(p.queues.defense.list.is_empty(), "energiyasiz minora qurdi")
+	S.close()
+
+## Raqib artilleriyasi hujumda uzoqdagi nishonga o'tirib otadi
+func otirish() -> void:
+	seed(4)
+	var S := Sim.new(5, 64)
+	S.ai.enabled = false
+	var f := _open_field(S)
+	var side := 1
+	var c := (Vector2(f) + Vector2(0.5, 0.5)) * 32
+	var a := S.create_unit(1, "arty", c.x, c.y)
+	var t := S.create_unit(0, "htank", c.x + side * 32 * 11.5, c.y)
+	t.stance = Ent.CEASE
+	S.create_unit(1, "scout", t.x, t.y + 96).stance = Ent.CEASE
+	S.compute_visibility()
+	a.wave = true
+	S.order_move(a, t.x, t.y, true)
+	S.ai._dig([a] as Array[Ent])
+	ok(a.dug and S.ai.used.get("sit", 0) == 1, "raqib artilleriyasi o'tirmadi")
+	for i in 60: S.step(0.1)
+	ok(a.dig == 1 and t.hp < t.max_hp, "o'tirib otmadi")
+	t.dead = true
+	S.ai._lead([a] as Array[Ent], Vector2(a.x, a.y), Vector2(a.x, a.y))
+	for i in 20: S.step(0.1)
+	S.ai._lead([a] as Array[Ent], Vector2(a.x, a.y), Vector2(a.x, a.y))
+	ok(a.order == "amove", "nishon qolmagach yurishga qaytmadi: " + a.order)
 	S.close()
 
 ## Flot mantig'i faqat yarim orolda va Oson darajadan tashqari
@@ -194,7 +241,9 @@ func imkoniyatlar() -> void:
 	var car := S.create_unit(1, "scout", eng.x + 20, eng.y)
 	ai._engineers()
 	ok(eng.order == "enter", "muhandis mashinaga")
-	_run(S, 4)
+	# bazada boshqa bo'sh mashina bo'lsa, raqib o'shani ham tanlashi mumkin
+	car = S.get_ent(eng.otarget)
+	for i in 5: if car.kind == "scout": _run(S, 4)
 	ok(car.kind == "scout_engineer", "Ta'mirchi-mex (%s)" % car.kind)
 	_reload(S, "aiuse").close()
 	S.close()

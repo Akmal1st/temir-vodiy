@@ -266,8 +266,8 @@ function list(ctx) {
   const put = (key, make, ang, o) => J.push([key, make, ang, o]);
   const hue = hues;
   for (const [kind, d] of Object.entries(U)) {
-    if (d.infantry) { models[kind] = { stride: V.stride(kind) }; for (let q = 0; q < 16; q++) for (const f of [0, 4, 5, ...Array.from({ length: 16 }, (_, i) => 6 + i)]) put(`i|${kind}|0|${q}|${f}`, () => V.inf(kind, f), q / 16 * TAU, { ...botO(kind), scale: 0.475, lift: f === 5 ? 0 : TB.alt(d) }); continue; }
-    const land = !d.air && !d.naval, m0 = CARS3.get(kind), [stride, frames] = land ? CARS3.drive(kind) : [0, 1], legs = kind === 'arty' ? 1 : 0; models[kind] = { frames, stride, legs, turret: m0.turret ? m0.pivot : null }; if (m0.turret) models[kind].muzzle = tip(m0.turret); if (m0.rotors) models[kind].rotors = m0.rotors; if (CARS3.TIP[kind]) models[kind].tip = CARS3.TIPS;
+    if (d.infantry) { models[kind] = { stride: V.stride(kind) }; for (let q = 0; q < 16; q++) for (const f of [0, 4, 5, ...Array.from({ length: kind.startsWith('rifle') ? 20 : 16 }, (_, i) => 6 + i)]) put(`i|${kind}|0|${q}|${f}`, () => V.inf(kind, f), q / 16 * TAU, { ...botO(kind), scale: 0.475, lift: f === 5 ? 0 : TB.alt(d) }); continue; }
+    const land = !d.air && !d.naval, m0 = CARS3.get(kind), [stride, frames] = land ? CARS3.drive(kind) : [0, 1], legs = kind === 'arty' ? 1 : 0; models[kind] = { frames, stride, legs, turret: m0.turret ? m0.pivot : null }; if (m0.turret) models[kind].muzzle = tip(m0.turret); if (m0.rotors) models[kind].rotors = m0.rotors; if (CARS3.TIP[kind]) models[kind].tip = CARS3.TIPS; if (kind in CARS3.SINK) models[kind].sit = [CARS3.SINK[kind] / 2, CARS3.SINK[kind]];
     const tilts = CARS3.LEAN[kind], spin = kind === 'drone' ? 4 : 1; if (tilts) Object.assign(models[kind], { tilts, spin }); if (CARS3.JETS[kind]) models[kind].jets = CARS3.JETS[kind]; if (CARS3.WAKE[kind]) models[kind].wake = CARS3.WAKE[kind];
     for (const [fly, lift] of d.plane ? [[1, TB.alt(d)], [0, 3]] : [[1, TB.alt(d)]]) for (let q = 0; q < QN; q++) {
       const a = q / QN * TAU, o = { car: 1, leg: legion(kind), off: hue(kind), mud: land ? 1 : d.naval ? 0 : 0.35 };
@@ -275,6 +275,8 @@ function list(ctx) {
         const make = () => CARS3.lean(CARS3.get(kind, s).hull, tilts[i], d.naval), D = make()[1]; put(`u|${kind}|0|${q}|${i * spin + s}|0|${fly}`, () => make()[0], a, { ...o, lift: lift - D, z0: D });
       }
       else for (let f = 0; f < frames + legs; f++) for (let c = 0; c < (d.capacity ? 5 : 1); c++) put(`u|${kind}|0|${q}|${f}|${c}|${fly}`, () => CARS3.get(kind, f, c).hull, a, { ...o, lift });
+      // o'tirgan artilleriya: yurish kadrlaridan keyin ikki kadr
+      if (kind in CARS3.SINK) for (let i = 1; i <= CARS3.SITS; i++) put(`u|${kind}|0|${q}|${frames + legs + i - 1}|0|${fly}`, () => CARS3.sit(kind, i), a, { ...o, lift });
       // kuzovi ko'tarilgan yig'uvchi: to'rt tomonga qarab to'kadi, qolgan yo'nalishlarda faqat bo'sh kuzov tushayotgani
       if (CARS3.TIP[kind]) for (let i = 1; i <= (q % (QN / 4) ? CARS3.TIPS - 1 : CARS3.TIPS); i++) for (let c = 0; c < (q % (QN / 4) ? 1 : 5); c++) put(`u|${kind}|0|${q}|${frames + i - 1}|${c}|${fly}`, () => CARS3.tip(kind, i, c), a, { ...o, lift });
       if (m0.turret) put(`ut|${kind}|0|${q}|${fly}`, () => m0.turret, a, { ...o, lift: lift + m0.pivot[2] });

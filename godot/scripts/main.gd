@@ -172,7 +172,6 @@ func _notification(what: int) -> void:
 			for shape: int in TOOL_CURSOR.repair + TOOL_CURSOR.sell + ENTER_CURSOR.values(): Input.set_custom_mouse_cursor(null, shape)
 			Icons._cache.clear()
 			Icons._hi.clear()
-			WorldView._craters.clear()
 			WorldView._glow_tex = null
 
 func _place_fps() -> void:
@@ -406,6 +405,7 @@ func start_sim(sim: Sim) -> void:
 	talk.faction = S.faction
 	_share_map()
 	side.classic = settings.classic
+	Economy.count_and_power(S)   # panel birinchi qadamgacha ham ochiq binolarni bilsin
 	side.start(S)
 	_radar.start(S)
 	_radar.visible = false
@@ -883,7 +883,7 @@ func pick(m: Vector2) -> Ent:
 		var it := world._ground[i] if i < world._ground.size() else world._air[i - world._ground.size()]
 		if absf(it.pos.x - p.x) > 60 or absf(it.pos.y - p.y) > 90: continue
 		var e := it.e
-		if not e.is_unit or e.dead: continue
+		if e == null or not e.is_unit or e.dead: continue
 		var z := e.alt() + 4 if e.is_air() else 9.0 if e.infantry else 7.0
 		var d := ((p - U.to_screen(e.x, e.y, z)) * Vector2(0.8, 1)).length()
 		if d < bd and d < (11.0 if e.infantry else e.radius * 1.4 + 4) and S.visible_to_player(e):
@@ -899,7 +899,11 @@ func pick_tree(m: Vector2) -> Ent:
 	for y in range(maxi(0, int(c.y) - 1), mini(S.H, int(c.y) + 3)):
 		for x in range(maxi(0, int(c.x) - 1), mini(S.W, int(c.x) + 3)):
 			var i := y * S.W + x
-			if S.terrain[i] != U.Ter.TREE or not S.explored[i]: continue
+			if not S.explored[i]: continue
+			if S.tree_up(i, Sim.ROCK_K):
+				var c0 := U.to_screen((x + 0.5) * T, (y + 0.5) * T)
+				if Rect2(c0 - Vector2(18, 20), Vector2(36, 30)).has_point(p) and (best == null or (x + y + 1) * T > best.x + best.y): best = S.get_ent(S.tree_id(i, Sim.ROCK_K))
+			if S.terrain[i] != U.Ter.TREE: continue
 			for k in S.trees_at(i):
 				if not S.tree_up(i, k): continue
 				var q := S.tree_pos(i, k)
@@ -1092,6 +1096,7 @@ func do_action(a: String) -> void:
 		"deploy":
 			for u in _own_units():
 				if u.kind == "mcv" and not Economy.deploy(S, u): _warn("Joy yetarli emas")
+			S.dig_in(_own_units())
 		_:
 			if a == "sell" and not _sell_sure(): return
 			for b in selected():
@@ -1258,6 +1263,7 @@ func _mode_click(p: Vector2) -> bool:
 		super_mode = false
 		var b := side.own_super()
 		if b and Combat.fire_super(S, b, w.x, w.y): notify(b.def.superweapon.name + " uçirildi!", Color("ff8a6a"))
+		elif b and not Combat.powered(S, b): _warn("Energiya yetmayapti: superqurol öçiq")
 		else: _warn("Bu yerga ura olmaysiz (tuman yoki xarita taşqarisi)")
 		return true
 	if support_mode:

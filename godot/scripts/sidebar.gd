@@ -190,6 +190,7 @@ func start(sim: Sim) -> void:
 			b.cost = Economy.price(S.players[0], k)
 			b.set_meta("tab", t)
 			b.set_meta("off", not S.possible(k))
+			b.set_meta("wait", false)
 			b.pressed.connect(func(kind: String, btn: int, shift: bool) -> void:
 				_set_hover(kind)
 				build_clicked.emit(kind, btn, shift))
@@ -221,8 +222,29 @@ func set_tab(t: String) -> void:
 	tab = t
 	_hover = ""
 	for k: String in _tab_btn: _tab_btn[k].set_pressed_no_signal(k == t)
-	for k: String in _btn: _btn[k].visible = _btn[k].get_meta("tab") == t and not _btn[k].get_meta("off")
+	_sync_open()
+	_show()
+
+func _show() -> void:
+	for k: String in _btn: _btn[k].visible = _btn[k].get_meta("tab") == tab and not _btn[k].get_meta("off") and not _btn[k].get_meta("wait")
 	_grid.get_parent().queue_redraw()
+
+## Yo'l ochadigan binosi hali qurilmagan (yoki buzilgan) tur panelda ko'rinmaydi, navbatdagisi esa qoladi. true: ro'yxat o'zgardi
+func _sync_open() -> bool:
+	var p := S.players[0]
+	var new_ := false
+	var next := {}   # bo'lim -> birinchi ochadigan bino (bo'sh bo'lim izohi uchun)
+	for k: String in _btn:
+		var need := Economy.missing(p, k)
+		var hide_: bool = need != "" and not p.queues[Economy.cat_of(k)].list.has(k)
+		var t: String = _btn[k].get_meta("tab")
+		if _btn[k].get_meta("wait") != hide_:
+			_btn[k].set_meta("wait", hide_)
+			new_ = true
+		if not hide_: next[t] = ""
+		elif not next.has(t) and not _btn[k].get_meta("off"): next[t] = DB.buildings[need].name
+	for t: String in _tab_btn: _tab_btn[t].tooltip_text = "%s (%s)" % TABS[t] + ("\nBu bölim oçilişi uçun kerak: " + next[t] if next.get(t, "") != "" else "")
+	return new_
 
 ## Baza kengayib suvga yetsa (yangi yoki egallangan bino orqali), yashirilgan suv inshootlari va kemalar panelga qaytadi
 func _find_water() -> void:
@@ -282,7 +304,7 @@ func _unlocks(kind: String) -> String:
 			if kind in d.req and _btn.has(k) and not _btn[k].get_meta("off"): names.append(d.name)
 	return "" if names.is_empty() else "\nOçadi: " + ", ".join(names)
 
-## Yordam tugmasi Tadqiqot markazi yoki maxsus obyekt paydo bo'lgach ko'rinadi: ilgari paneldan joy olmaydi
+## Yordam tugmasi Aerodrom yoki maxsus obyekt paydo bo'lgach ko'rinadi: ilgari paneldan joy olmaydi
 func _sync_support(p: Player) -> void:
 	var h := Support.info(p)
 	_sup.visible = not h.is_empty() and (p.sup_on or p.sup > 0)
@@ -296,6 +318,9 @@ func _sync_support(p: Player) -> void:
 	_sup.tooltip_text = "%s: %s.\n%s" % [h.name, h.desc, why if why != "" else ("Tayyor, bosing" + (" va joyni tanlang" if h.aim else "")) if on else "Duşman obyektini yöq qilsangiz, tezroq töladi"]
 	_sup.sync()
 
+static func _ups() -> Array:
+	return DB.upgrades.keys().filter(func(id: String) -> bool: return not DB.upgrades[id].has("old"))
+
 func own_super() -> Ent:
 	for e in S.entities:
 		if e.owner == 0 and not e.is_unit and e.built >= 1 and e.def.has("superweapon"): return e
@@ -305,13 +330,14 @@ func refresh(selected: Array[Ent]) -> void:
 	var p := S.players[0]
 	_follow(selected)
 	_find_water()
+	if _sync_open(): _show()
 	_money = p.credits if absf(p.credits - _money) < 3 else lerpf(_money, p.credits, 0.4)
 	if _earned.is_empty() or S.time - _earned[-1].x >= 5: _earned.append(Vector2(S.time, p.stats.harvested))
 	while _earned.size() > 1 and S.time - _earned[1].x > 60: _earned.pop_front()
 	_top.tooltip_text = "Pul va öyin vaqti" + ("\nDaromad: daqiqada $%d" % _income() if _income() >= 0 else "")
 	_top.queue_redraw()
 	_bar.queue_redraw()
-	_bar.tooltip_text = "Energiya: %d işlab çiqariladi, %d sarflanadi%s" % [p.power, p.power_used, "\nYETMAYDI: işlab çiqariş sekinlaşadi, radar öçadi" if p.low_power else ""]
+	_bar.tooltip_text = "Energiya: %d işlab çiqariladi, %d sarflanadi%s" % [p.power, p.power_used, ("\nYETMAYDI: işlab çiqariş sekinlaşadi, radar öçadi, " + ("minoralar %d soniyadan keyin öçadi" % ceili(p.batt) if p.batt > 0 else "minoralar ÖÇIQ")) if p.low_power else ""]
 	mini.no_radar = not (Economy.has(p, "airfield") or p.counts.has("superradar"))
 	mini.no_power = p.low_power
 	mini.enabled = not p.low_power and not mini.no_radar
@@ -560,11 +586,11 @@ func _draw_info() -> void:
 	if e.kills: chips.append(["skull", str(e.kills), DIM])
 	if e.rank(): chips.append(["star", str(e.rank()), GOLD])
 	if e.kind == "harvester": chips.append(["ore", str(int(e.cargo)), Color("9fc8e8")])
-	if e.kind == "tech" and e.owner == 0: chips.append(["star", "%d/%d" % [S.players[0].upgrades.size(), DB.upgrades.size()], GOLD])
+	if e.kind == "tech" and e.owner == 0: chips.append(["star", "%d/%d" % [_ups().filter(func(id: String) -> bool: return S.players[0].upgrades.has(id)).size(), _ups().size()], GOLD])
 	if e.def.has("ammo"): chips.append(["ammo", "%d/%d" % [e.ammo, e.def.ammo], GOLD])
 	if e.def.has("garrison"): chips.append(["infantry", "%d/%d" % [e.garrison.size(), e.gar_cap()], TEXT])
 	if e.is_unit and S.relief and not e.is_air() and not e.naval and S.level(e) > 0: chips.append(["high", "+15%", Color("ffe09a")])
-	if S.in_cover(e): chips.append(["tree", "-25%", Color("5fbf4a")])
+	if S.sheltered(e): chips.append(["tree" if S.in_cover(e) else "armor", "-25%", Color("5fbf4a")])
 	if e.stance: chips.append(["hold" if e.stance == Ent.HOLD else "cease", "", Color("7db8ff") if e.stance == Ent.HOLD else Color("ff8a5a")])
 	if e.patrol: chips.append(["patrol", "", Color("7db8ff")])
 	elif not e.queue.is_empty(): chips.append(["queue", str(e.queue.size()), Color("b9cf4c")])
@@ -602,6 +628,8 @@ func _info_text(sel: Array[Ent]) -> String:
 	if e.def.has("ammo"): out += "\nÖq-dori: %d / %d" % [e.ammo, e.def.ammo]
 	if e.is_unit and S.relief and not e.is_air() and not e.naval and S.level(e) > 0: out += "\nTepalikda: pastdagilarga +1 katak, +15% zarar"
 	if S.in_cover(e): out += "\nÖrmon yonida: 25% kam zarar oladi"
+	elif S.sheltered(e): out += "\nKrater içida: 25% kam zarar oladi"
+	elif e.is_unit and e.mode == Pathfinder.LAND and S.in_crater(e.x, e.y): out += "\nKrater içida: 25% sekin yuradi"
 	if e.stance: out += "\nHolat: " + ["", "joyida turadi", "öt oçmaydi"][e.stance]
 	if e.patrol: out += "\nPatrulda"
 	elif not e.queue.is_empty(): out += "\nNavbatda: %d buyruq" % e.queue.size()
@@ -634,12 +662,13 @@ func _refresh_actions(sel: Array[Ent]) -> void:
 		if some.any(func(v: Ent) -> bool: return some.any(func(u: Ent) -> bool: return Combat.can_board(u, v))): a.append(["board", "board", "Robotlar maşinalarga çiqsin (B)", "B", GOLD])
 		elif own.any(func(v: Ent) -> bool: return not v.garrison.is_empty()): a.append(["board", "unboard", "Robotni maşinadan tuşiriş (B)", "B", GOLD])
 		if sel.any(func(e: Ent) -> bool: return e.kind == "mcv"): a.append(["deploy", "deploy", "Ştabni joylaştiriş (D)", "D", GOLD])
+		elif own.any(func(e: Ent) -> bool: return e.def.has("dig")): a.append(["deploy", "armor", ("Androidlar örnaşsin: qalqon ortida kuçli otadi, yurmaydi (D)" if own.any(func(e: Ent) -> bool: return e.kind == "rifle") else "Artilleriya ötirsin: uzoqroqqa otadi, yurmaydi (D)"), "D", GOLD, not own.any(func(e: Ent) -> bool: return e.def.has("dig") and not e.dug)])
 	elif b:
 		if b.kind == "house":
 			if not b.garrison.is_empty(): a = [["evac", "evac", "Robotlarni çiqariş", "", GOLD]]
 		else:
 			if b.kind == "tech" and b.built >= 1:
-				for id: String in DB.upgrades:
+				for id: String in _ups():
 					var d: Dictionary = DB.upgrades[id]
 					a.append(["up:" + id, d.icon, "%s — $%d\n%s" % [d.name, d.cost, d.desc], "", GOLD])
 			if b.def.has("produces"): a.append(["primary", "primary", "Asosiy bino: yangi birliklar şu yerdan çiqadi", "", GOLD])

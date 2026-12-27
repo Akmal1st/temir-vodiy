@@ -17,6 +17,7 @@ class Item:
 	var tile := -1          # daraxt/qoya katagi
 	var tree := -1          # katakdagi daraxt raqami (qoyada -1)
 	var key := ""           # daraxt/qoya sprite'i
+	var fx := {}            # obyektlar orasida turadigan effekt (LOOSE): korpus, qulayotgan bino, daraxt, qoya
 	var e: Ent
 	var mark := -1          # tinch bino holati (_calm_mark)
 	var parts: Array = []   # [[Spr, soya, pos, alpha], ...]
@@ -69,7 +70,6 @@ var _track_t := 0
 var _gaits := {}                 # yuradigan birlik id -> [ko'rsatilgan joyi, bosgan masofasi, tezligi, yo'nalishi, vaqti]
 var _still := false              # pauza: ko'rinish vaqti siljimadi
 var _now := Vector2.ZERO
-static var _craters := {}
 var alpha := 1.0            # qadamlar orasidagi silliqlash
 var _statics: Array[Item] = []       # daraxt va qoyalar, ekranda yuqoridan pastga saralangan
 var _static_y := PackedFloat32Array() # ularning ekrandagi y i: ko'rinadigan bo'lagi ikkilik qidiruv bilan topiladi
@@ -85,10 +85,11 @@ var terrain := TerrainView.new()
 var _bridges := Node2D.new()
 var _sh_group := CanvasGroup.new()
 var _shadows := Node2D.new()
-var _decals := Node2D.new()
+var _marks := Node2D.new()           # yer yuzidagi izlar: iz, krater, kuygan joy, to'lqin. Soyalar ustidan tushadi
+var _decals := Node2D.new()          # yerda yotadigan narsalar: ruda, vayrona, jasad, tanlov doirasi
 var _still_shadows := Node2D.new()   # daraxt va qoyalarniki: faqat ro'yxati o'zgarganda chiziladi
 var _objects := Node2D.new()
-var _upper := Node2D.new()           # havo birliklari, qulayotgan daraxt va binolar
+var _upper := Node2D.new()           # havodagilar
 var _glow := Node2D.new()
 var look := Look.of("")        # kun vaqti ranglari (Look)
 static var _glow_tex: GradientTexture2D
@@ -96,10 +97,13 @@ var _fx := Node2D.new()
 var _fog := Sprite2D.new()
 var _over := Node2D.new()
 
+## Qatlamlar pastdan yuqoriga. Balandligi bor va yerda turgan har narsa `_objects` da, chuqurlik (x + y) tartibida bo'lsin:
+## aks holda orqadagisi oldindagining ustiga chiqib qoladi
 func _init() -> void:
-	for n: Node2D in [terrain, _bridges, _sh_group, _decals, _objects, _upper, _glow, _fx, _fog, _over]: add_child(n)
+	for n: Node2D in [terrain, _bridges, _marks, _sh_group, _decals, _objects, _upper, _glow, _fx, _fog, _over]: add_child(n)
 	_sh_group.add_child(_still_shadows)
 	_sh_group.add_child(_shadows)
+	_marks.material = DB.team_mat
 	_decals.material = DB.team_mat
 	_objects.material = DB.team_mat
 	_upper.material = DB.team_mat
@@ -114,6 +118,7 @@ func _init() -> void:
 	_glow.draw.connect(_draw_glow)
 	_over.material = DB.team_mat
 	_shadows.draw.connect(_draw_shadows)
+	_marks.draw.connect(_draw_marks)
 	_decals.draw.connect(_draw_decals)
 	_upper.draw.connect(_draw_upper)
 	_over.draw.connect(_draw_over)
@@ -125,7 +130,7 @@ func _init() -> void:
 func start(sim: Sim) -> void:
 	_ore_got.clear()
 	_ore_anim.clear()
-	_pushes.clear()
+	_soil.clear()
 	_dock_at.clear()
 	_ore_ov = Rect2()
 	_built.clear()
@@ -186,14 +191,13 @@ static func prepare(q: Sim) -> Dictionary:
 	for y in q.H:
 		for x in q.W:
 			var i := y * q.W + x
+			if q.fallen.has(i): continue
 			for k in q.trees_at(i):   # yiqilganlari ham: to'nkasi chiziladi
 				var p := q.tree_pos(i, k)
 				list.append(_static(p.x, p.y, _tree_key(q, lk.pre, i, k), i, k))
 			match q.terrain[i]:
 				U.Ter.ROCK:
-					for k in 2:
-						var sc := U.jround((0.9 + U.hash2(x, y, 60 + k) * 0.5) * 4)
-						list.append(_static((x + 0.3 + U.hash2(x, y, 30 + k) * 0.5) * T, (y + 0.3 + U.hash2(x, y, 40 + k) * 0.5) * T, lk.rocks + "rock|%d|%d" % [int(U.hash2(x, y, 50 + k) * 6), sc], i))
+					for k in 2: list.append(_static(_rock_pos(x, y, k).x, _rock_pos(x, y, k).y, _rock_key(lk, x, y, k), i, Sim.ROCK_K if q.loose.has(i) else -1))
 				U.Ter.WATER: wet.append((x + y) * q.ore.size() + i)
 	list.sort_custom(func(a: Item, b: Item) -> bool: return a.d < b.d)
 	var sy := PackedFloat32Array()
@@ -206,6 +210,12 @@ static func prepare(q: Sim) -> Dictionary:
 		water.append(i)
 		wy.append(i % q.W + i / q.W)
 	return {of = q, fog = _dark(q), statics = list, static_y = sy, water = water, water_y = wy}
+
+static func _rock_pos(x: int, y: int, k: int) -> Vector2:
+	return Vector2(x + 0.3 + U.hash2(x, y, 30 + k) * 0.5, y + 0.3 + U.hash2(x, y, 40 + k) * 0.5) * T
+
+static func _rock_key(lk: Dictionary, x: int, y: int, k: int) -> String:
+	return lk.rocks + "rock|%d|%d" % [int(U.hash2(x, y, 50 + k) * 6), U.jround((0.9 + U.hash2(x, y, 60 + k) * 0.5) * 4)]
 
 static func _tree_key(q: Sim, pre: String, i: int, k: int) -> String:
 	var x := i % q.W
@@ -296,6 +306,8 @@ func refresh(p_view: Rect2, p_alpha: float) -> void:
 	if _calm_it.size() > 900: _calm_it.clear()
 	if _shown.size() > 900: _shown.clear()
 	var wide := big.grow(120)
+	for r in S.ruins:
+		if big.grow(r.tiles.size() * 8.0).has_point(U.to_screen(r.x, r.y)) and S.explored[S.tile_of(r.x, r.y)]: _yard_add(_wreck(r), 0)
 	for e in S.entities:
 		# avval joyi (qadamlar orasidagi siljishsiz, `wide` dan zaxira bor): ko'pchilik obyekt ekrandan tashqarida
 		var p := U.to_screen(e.x, e.y)
@@ -323,7 +335,7 @@ func refresh(p_view: Rect2, p_alpha: float) -> void:
 				continue
 		it = Item.new()
 		it.e = e
-		it.d = e.x + e.y
+		it.d = _depth(U.to_world(p)) if e.is_unit else e.x + e.y   # ko'rsatilgan joyidan: qabul joyiga kirgan samosval zavoddan oldinda
 		it.pos = p.round() if not e.is_unit or _shown[e.id][3] else p
 		if e.is_unit:
 			_unit_parts(it)
@@ -340,6 +352,7 @@ func refresh(p_view: Rect2, p_alpha: float) -> void:
 			var base := S.get_ent(e.home) if e.is_air() and e.home else null
 			if base and absf(base.x - e.x) < 60 and absf(base.y - e.y) < 45: it.d = base.x + base.y + 1 + (it.d - base.x - base.y) * 0.01
 			dyn.append(it)
+	_add_loose(dyn)
 	_join_tracks()
 	var by_d := func(a: Item, b: Item) -> bool: return a.d < b.d
 	dyn.sort_custom(by_d)
@@ -371,8 +384,68 @@ func refresh(p_view: Rect2, p_alpha: float) -> void:
 	for n: Node2D in [_shadows, _upper, _fx, _over]: n.queue_redraw()
 	# og'ir jangda yerdagi va nurli qatlam navbat bilan, kadr oralab yangilanadi (tanlov doirasi birlikdan qolmasin)
 	_turn = not _turn
-	if ease_ == 0 or _turn or not selected.is_empty(): _decals.queue_redraw()
+	if ease_ == 0 or _turn or not selected.is_empty(): for n: Node2D in [_marks, _decals]: n.queue_redraw()
 	if ease_ == 0 or not _turn: _glow.queue_redraw()
+
+## Birlikning chizish tartibi. Kvadrat bo'lmagan bino yonida (Aerodrom 3x2) x + y yetmaydi: qaysi yonida turgani hal qiladi
+func _depth(w: Vector2) -> float:
+	var d := w.x + w.y
+	for o: Vector2 in [Vector2(-22, 0), Vector2(22, 0), Vector2(0, -22), Vector2(0, 22)]:
+		var x := floori((w.x + o.x) / T)
+		var y := floori((w.y + o.y) / T)
+		if x < 0 or y < 0 or x >= S.W or y >= S.H: continue
+		var id := S.bld[y * S.W + x]
+		if not id: continue
+		var b := S.get_ent(id)
+		if b == null or b.w == b.h: continue
+		var c := b.x + b.y
+		if w.x >= (b.tx + b.w) * T or w.y >= (b.ty + b.h) * T: d = maxf(d, c + 0.5)
+		elif w.x <= b.tx * T or w.y <= b.ty * T: d = minf(d, c - 0.5)
+	return d
+
+const LOOSE: Array[String] = ["hulk", "ruin", "timber", "rocks"]
+## Obyekt emas, lekin yerda turadi: burg'i, yonayotgan korpus, qulayotgan bino, daraxt va qoya ham boshqalar bilan bir tartibda chiziladi
+func _add_loose(to: Array[Item]) -> void:
+	for w in S.wells:
+		var p := _visible_tile_pos(w)
+		if not S.explored[w] or not view.grow(80).has_point(p): continue
+		var it := Item.new()
+		it.d = (w % S.W + w / S.W + 1) * T
+		it.pos = p
+		_part(it, _well_key(w), p)
+		to.append(it)
+	var big := view.grow(200)
+	for f in S.effects:
+		if not f.type in LOOSE or f.t < 0 and f.type != "ruin" or f.type == "ruin" and f.t + _time_lag() >= RUIN: continue
+		if (f.type == "timber" or f.type == "rocks") and not S.explored[f.tile]: continue
+		var it := Item.new()
+		it.fx = f
+		it.d = f.x2 + f.y2 if f.type == "rocks" else f.x + f.y
+		it.pos = U.to_screen(f.x, f.y).round()
+		if big.has_point(it.pos): to.append(it)
+
+func _draw_loose(n: Node2D, it: Item) -> void:
+	var f := it.fx
+	if f.is_empty():
+		for q: Array in it.parts: _blit(n, q[0], q[2])
+		return
+	match f.type:
+		"ruin": _draw_ruin(n, f, maxf(0, f.t + _time_lag()))
+		"hulk":
+			var key := "u|%s|%d|%d|0|0|1" % [Sprites.skin(DB.units[f.kind].get("hull", f.kind), f.team), DB.team_id(f.team), Sprites.qdir(f.dir)]
+			if Sprites.has(key): _burnt(n, Sprites.pair(key)[0], it.pos, clampf((f.dur - f.t) / 3, 0, 1), f.team)
+		"timber":   # qulayotgan daraxt: tezlashib yotadi, keyin yo'qoladi
+			var k := minf(1, f.t / 0.7)
+			n.draw_set_transform(it.pos, k * k * 1.35 * f.side)
+			_blit(n, Sprites.pair(_tree_key(S, look.pre, f.tile, f.tree))[0], Vector2.ZERO, clampf((f.dur - f.t) / 0.6, 0, 1))
+		"rocks":   # ikki qoya labdan dumalab, pastda sakrab to'xtaydi va asta yo'qoladi
+			for q in 2:
+				var w := clampf((f.t - q * 0.12) / Sim.ROCK_FALL, 0, 1)
+				var b := clampf((f.t - q * 0.12 - Sim.ROCK_FALL) / 0.3, 0, 1)
+				var at := _rock_pos(f.tile % S.W, f.tile / S.W, q).lerp(Vector2(f.x2 + q * 22 - 11, f.y2 - q * 14 + 7), w * (0.4 + 0.6 * w))
+				n.draw_set_transform((U.to_screen(at.x, at.y) - Vector2(0, sin(w * PI) * 10 + sin(b * PI) * 5)).round())
+				_blit(n, Sprites.pair(_rock_key(look, f.tile % S.W, f.tile / S.W, q))[0], Vector2.ZERO, clampf((f.dur - f.t) / 1.5, 0, 1))
+	n.draw_set_transform(Vector2.ZERO)
 
 ## Obyektlar qatlami ekran bo'ylab yupqa bo'laklarga (BAND) bo'lingan: har biri alohida tugun, chuqurlik tartibida.
 ## Faqat jonli obyekt turgan (yoki hozirgina ketgan) bo'laklar qayta chiziladi, qolgan daraxt va qoyalar videokartada tayyor turadi.
@@ -495,7 +568,7 @@ func _near_step(all: bool) -> void:
 			_job_i += 1
 			if not _job_r.has_point(s.pos) or not _near_exp[s.tile]: continue
 			if s.tree < 0 or S.tree_up(s.tile, s.tree): _job_still.append(s)
-			elif not S.bld[s.tile]: _job_stumps.append(s.pos)
+			elif s.tree != Sim.ROCK_K and not S.bld[s.tile]: _job_stumps.append(s.pos)
 		if _job_i >= _job_n:
 			_job = 2
 			_job_i = _water_y.bsearch(int(_job_r.position.y * 2 / T) - 1)
@@ -754,7 +827,7 @@ func _unit_parts(it: Item) -> void:
 	var turn := Sprites.qdir(seen[3]) / 32.0 * TAU
 	if pv != null:
 		var o := Vector2(pv[0], pv[1]).rotated(turn) + _recoil(e, seen[8])
-		_put(it, Sprites.turret_pair(Sprites.look(e), DB.team_id(e.owner), Sprites.qdir(seen[8])), pos + U.to_screen(o.x, o.y, lean.dot(Vector2(pv[0], pv[1]))).round(), al)
+		_put(it, Sprites.turret_pair(Sprites.look(e), DB.team_id(e.owner), Sprites.qdir(seen[8])), pos + U.to_screen(o.x, o.y, lean.dot(Vector2(pv[0], pv[1])) - _sink(e, m)).round(), al)
 	var k := 0
 	for r: Array in m.get("rotors", []):
 		var o := Vector2(r[0], r[1]).rotated(turn)
@@ -859,6 +932,7 @@ const SPIN := {radar = 11.0, airfield = 11.0, superradar = 8.0, barracks = 20.0,
 
 ## O'zimizniki energiyasiz qolsa to'xtaydi; raqibniki bu bilan oshkor qilinmaydi (chiroqlar kabi)
 func _idle(e: Ent) -> bool:
+	if e.def.power < 0 and e.def.get("defense", false) and e.owner != 2: return not Combat.powered(S, e)   # o'chgan minora hammada bilinadi
 	return e.owner == 0 and e.def.power < 0 and S.players[0].low_power
 
 func _anim(e: Ent) -> Array:
@@ -877,6 +951,10 @@ func _anim(e: Ent) -> Array:
 	if (e.kind == "barracks" or not _idle(e)) and not (e.kind == "derrick" and e.owner == 2): a[1] = fposmod(a[1] + SPIN.get(e.kind, 10.0) * dt, 32)   # egasiz neft minorasi ishlamaydi
 	return a
 
+## O'tirgan artilleriyaning minorasi gavda bilan birga pastga tushadi
+static func _sink(e: Ent, m: Dictionary) -> float:
+	return float(m.sit[1 if e.dig >= 1 else 0]) if e.dig > 0 and m.has("sit") else 0.0
+
 ## Stvol uchi: [dunyodagi joyi, balandligi, yo'nalishi]; bo'sh — modelda minora yo'q
 func _muzzle(id: int) -> Array:
 	var e: Ent = S.by_id.get(id)
@@ -886,7 +964,7 @@ func _muzzle(id: int) -> Array:
 	var dir: float = _gaits[id][8] if e.is_unit and _gaits.has(id) else e.tdir if e.is_unit else _anims[id][0] if _anims.has(id) else e.tdir
 	var o := Vector2(m.turret[0], m.turret[1])
 	if e.is_unit: o = o.rotated(_gaits[id][3] if _gaits.has(id) else e.dir)
-	return [U.to_world(ent_pos(e)) + o + Vector2.from_angle(dir) * m.muzzle[0], m.turret[2] + m.muzzle[1], dir]
+	return [U.to_world(ent_pos(e)) + o + Vector2.from_angle(dir) * m.muzzle[0], m.turret[2] + m.muzzle[1] - _sink(e, m), dir]
 
 # Mo'rilar (tutun yoki bug'): [x, y, balandligi, kengligi]; nurlanadigan qismlar: [x, y, balandligi, radiusi, rangi]
 const VENTS := {refinery = [-30, -30, 47, 1.0], geotherm = [-13, -12, 36, 1.8], factory = [0, -18, 46, 1.2],
@@ -899,7 +977,7 @@ func _draw_works() -> void:
 		var e := it.e
 		if e == null or e.kind == "wall": continue
 		if e.is_unit:
-			if e.kind == "harvester" and (e.hs == "mine" or e.hs == "unload"): _draw_dig(e)
+			if e.kind == "harvester" and e.hs == "unload": _draw_dump(e)
 			continue
 		if e.built < 1:
 			for i in 5:
@@ -937,6 +1015,12 @@ func _draw_fans(n: Node2D, it: Item) -> void:
 
 func _draw_orbs() -> void:
 	for it in _ground:
+		if it.e and it.e.lock > 0 and not it.e.is_unit:   # relsli to'p zaryadlanmoqda: stvol uchi yorishadi
+			var tip := _muzzle(it.e.id)
+			if tip:
+				var up := minf(1, it.e.lock / Combat.CHARGE)
+				var far := 4 + 12 * up
+				_glow.draw_texture_rect(_glow_tex, Rect2(U.to_screen(tip[0].x, tip[0].y, tip[1]) - Vector2(far, far), Vector2(far, far) * 2), false, Color(0.5, 0.85, 1, 0.9 * up))
 		if it.e == null or it.e.is_unit or it.e.built < 1 or not ORBS.has(Sprites.look(it.e)) or _idle(it.e): continue
 		var o: Array = ORBS[Sprites.look(it.e)]
 		var k := 0.26 + 0.14 * sin(clk * 2.4 + it.e.id)
@@ -1017,8 +1101,6 @@ func _draw_shadows() -> void:
 	if S == null: return
 	for o in _ore:
 		if o[0][1]: _blit(_shadows, o[0][1], o[1], o[4] if o.size() > 4 else 1.0)
-	for w in S.wells:
-		if S.explored[w] and view.grow(80).has_point(_visible_tile_pos(w)): _blit(_shadows, Sprites.pair(_well_key(w))[1], _visible_tile_pos(w))
 	for list: Array[Item] in [_ground, _air]:
 		for it in list:
 			for q: Array in it.parts:
@@ -1034,30 +1116,30 @@ func _crash_key(f: Dictionary, k: float) -> String:
 	return "u|%s|%d|%d|%d|0|1" % [Sprites.skin(f.kind, f.team), DB.team_id(f.team), Sprites.qdir(f.dir + k * k * 5), (int(k * 9) % 3) * int(Sprites.models[Sprites.skin(f.kind, f.team)].spin)]
 
 # ---------- Ruda qazish (faqat ko'rinish) ----------
-const ORE_FLY := 0.75     # yer ostidagi turtki burg'idan katakkacha shuncha soniyada yetadi, ruda uyumi shundan keyin o'sadi
+const ORE_SOIL := 0.6     # avval katakning o'zida tuproq yoriladi, ruda uyumi shundan keyin joyida o'sadi
 const ORE_FADE := 0.45
 var _ore_anim := {}       # katak -> [eski rasm, yangi rasm, boshlanishi, o'syaptimi]
 var _ore_ov := Rect2()    # oldingi kadrda ko'ringan soha: yangi ochilgan joyda o'zgarish jonlantirilmaydi
-var _pushes: Array = []   # yer ostidan surilayotgan ruda: [qayerdan, qayerga (dunyo), boshlanishi, boy rudami]
+var _soil := {}           # katak -> tuproq yorila boshlagan vaqt (hech narsa uchmaydi)
 
 static func _digs(e: Ent) -> bool:
 	return e.kind == "harvester" and e.hs == "mine" and e.order == "idle"
 
-## Katakdagi ruda miqdori o'zgardi: burg'i uni yer ostidan suradi, uyum keskin almashmay o'sadi yoki kamayadi
+## Katakdagi ruda miqdori o'zgardi: o'sayotgan joyda tuproq yoriladi, uyum keskin almashmay o'sadi yoki kamayadi
 func _ore_change(i: int, was: Array, p: Vector2) -> Array:
 	var left := S.ore[i]
 	var lv := mini(5, 1 + left / 90) if left > 0 else 0
 	var o := [was[0] if was and was[2] == lv else Sprites.pair(_ore_key(i)) if lv else [null, null], p.round(), lv, left]
 	if was.is_empty() or not S.vis[0][i] or not _ore_ov.has_point(p): return o
 	var grow: bool = left > was[3]
-	if grow and lv != was[2]: _push(i)
-	if lv != was[2]: _ore_anim[i] = [was[0], o[0], clk + (ORE_FLY * 0.8 if grow else 0.0), grow]
+	if grow and lv != was[2]: _soil[i] = clk
+	if lv != was[2]: _ore_anim[i] = [was[0], o[0], clk + (ORE_SOIL if grow else 0.0), grow]
 	return o
 
 ## Ikki ko'rinish orasidagi silliq o'tish: kattasi asta ko'rinadi yoki yo'qoladi
 func _ore_blend(i: int, o: Array) -> void:
 	var a: Array = _ore_anim[i]
-	var k := clampf((clk - a[2]) / ORE_FADE, 0, 1)
+	var k := clampf((clk - a[2]) / (ORE_FADE * (3 if a[3] else 1)), 0, 1)
 	if k >= 1 or clk < a[2] - 2:
 		_ore_anim.erase(i)
 		if o[2]: _ore.append(o)
@@ -1067,42 +1149,23 @@ func _ore_blend(i: int, o: Array) -> void:
 	if low[0]: _ore.append([low, o[1], o[2], o[3]])
 	if high[0] and (k > 0 or not a[3]): _ore.append([high, o[1], o[2], o[3], k if a[3] else 1 - k])
 
-func _push(i: int) -> void:
-	var c := Vector2(i % S.W + 0.5, i / S.W + 0.5) * T
-	var from := Vector2.INF
-	for w in S.wells:
-		var q := Vector2(w % S.W + 0.5, w / S.W + 0.5) * T
-		if q.distance_squared_to(c) < minf(from.distance_squared_to(c), 25600.0): from = q
-	if from != Vector2.INF and _pushes.size() < 40: _pushes.append([from, c, clk, S.is_rich(i)])
+const SOIL: Array[Color] = [Color("7a5c3a"), Color("5c452c"), Color("2e2318")]
 
-const SOIL: Array[Color] = [Color("8a6a45"), Color("5c452c"), Color("2e2318")]
-## Burg'idan katakkacha yugurgan tuproq do'ngligi (ortida so'nayotgan yoriq), yetib borgach ruda yerni yorib chiqadi
-func _draw_pushes() -> void:
-	for j in range(_pushes.size() - 1, -1, -1):
-		var l: Array = _pushes[j]
-		var k: float = (clk - l[2]) / ORE_FLY
-		if k >= 1.8 or k < 0:
-			_pushes.remove_at(j)
+## O'sayotgan ruda ostidagi yorilgan tuproq: joyida qorayib chiqadi, ruda o'sib bo'lgach yo'qoladi (yerda, ruda ostida)
+func _draw_soil(n: Node2D) -> void:
+	for i: int in _soil.keys():
+		var t: float = clk - _soil[i]
+		var a := minf(clampf(t / ORE_SOIL, 0, 1), clampf(3.5 - t, 0, 1))
+		if a <= 0 and t > 0 or t < 0:
+			_soil.erase(i)
 			continue
-		var a: Vector2 = l[0]
-		var d: Vector2 = l[1] - a
-		var side := d.normalized().orthogonal()
-		var n := maxi(3, int(d.length() / 7))
-		for q in range(1, n + 1):
-			var m := float(q) / n
-			if m > k: break
-			var wob := side * (U.hash2(j + q, int(d.x + d.y), 71) - 0.5) * 7
-			var p := U.to_screen(a.x + d.x * m + wob.x, a.y + d.y * m + wob.y).round()
-			var old := k - m   # do'nglik o'tib ketgandan beri
-			var up := maxf(0, 1 - old * 4)
-			var fade := clampf(1.6 - old * 1.6, 0, 1)
-			_bit(p + Vector2(-3, 1), p + Vector2(3, 1), Color(SOIL[2], fade * 0.7))
-			if up > 0:
-				var h := roundf(up * 4)
-				for y in int(h) + 1: _bit(p + Vector2(-4 + y, -y), p + Vector2(4 - y, -y), SOIL[1] if y < h - 1 else SOIL[0])
-		if k > 0.9 and k < 1.8:
-			var t := (k - 0.9) / 0.9
-			for i in 3: _spr("puff", i, U.to_screen(l[1].x + (i - 1) * 9, l[1].y - (i - 1) * 9, 3 + t * 6), 14 + t * 14, 0.5 * (1 - t), i + t)
+		var p := _visible_tile_pos(i)
+		for q in 9:
+			var h := U.hash2(i, q, 71)
+			var at := (p + Vector2.from_angle(q * TAU / 9 + h) * Vector2(1, 0.5) * (6 + 15 * U.hash2(i, q, 72))).round()
+			var w := 3 + int(h * 4)
+			n.draw_rect(Rect2(at + Vector2(-w, 0), Vector2(w * 2, 2)), Color(SOIL[2], 0.55 * a))
+			n.draw_rect(Rect2(at + Vector2(1 - w, -1), Vector2(w * 2 - 2, 1)), Color(SOIL[q % 2], 0.8 * a))
 
 # Yig'uvchi barabani: [markazi (oldinga), balandligi, radiusi, yarim eni]
 const DRUM := {harvester = [17.0, 2.8, 2.9, 8.0], harvester_l = [20.0, 4.2, 4.2, 7.0]}
@@ -1171,60 +1234,70 @@ static func _tip(was: float, e: Ent, off: float, dt: float) -> float:
 	var up := e.hs == "unload" and e.order == "idle" and e.cargo > 0 and absf(off) < 0.02
 	return move_toward(was, 1.0 if up else 0.0, dt * (2.2 if up else 1.8))
 
-## Qazish: tishli baraban aylanib rudani maydalaydi; to'kish: ruda qiya kuzovdan sirpanadi (sprite'ning o'zida). Hech narsa uchmaydi, faqat chang
-func _draw_dig(e: Ent) -> void:
-	if not _gaits.has(e.id) or not _shown.has(e.id): return
+## To'kish: ruda qiya kuzovdan sirpanadi (sprite'ning o'zida), yerda ozgina chang
+func _draw_dump(e: Ent) -> void:
+	if not _gaits.has(e.id) or not _shown.has(e.id) or _gaits[e.id][11] < 1 or e.cargo <= 0: return
 	var at: Vector2 = _shown[e.id][1]
 	var f := Vector2.from_angle(_gaits[e.id][3])
-	if e.hs == "unload":
-		if _gaits[e.id][11] < 1 or e.cargo <= 0: return
-		for i in 3:
-			var k := fmod(clk * 0.9 + i / 3.0, 1)
-			var g := at - f * 23 + f.orthogonal() * (i - 1) * 7
-			_spr("puff", i * 2, U.to_screen(g.x, g.y, 2 + k * 8), 10 + k * 16, 0.4 * (1 - k), i + k)
-		return
-	var d: Array = DRUM[Sprites.look(e)]
-	var c: Vector2 = at + f * d[0]
-	var side: Vector2 = f.orthogonal() * d[3]
-	if f.x + f.y > -0.35:   # tepaga qaragan mashinada barabanni gavdasi to'sadi
-		for i in 7:
-			var a := fposmod(clk * 5.0 + i * TAU / 7, TAU)   # tepasi oldinga, oldi pastga aylanadi
-			var up := cos(a)
-			var out := sin(a)
-			if up + out * 0.6 < 0.05: continue   # orqa va ost tomoni ko'rinmaydi
-			var m: Vector2 = c + f * out * d[2]
-			var z: float = d[1] + up * d[2]
-			var col := Color("e2b24a") if i % 2 else Color("c3cad3")
-			_bit(U.to_screen(m.x - side.x, m.y - side.y, z), U.to_screen(m.x + side.x, m.y + side.y, z), col.darkened(0.45 * (1 - maxf(0, up))))
 	for i in 3:
-		var k := fmod(clk * 0.8 + i / 3.0, 1)
-		var g := c + f * 3 + side * (i - 1) * 0.8
-		_spr("puff", i * 2, U.to_screen(g.x, g.y, 1 + k * 6), 9 + k * 15, 0.38 * (1 - k), i + k)
+		var k := fmod(clk * 0.9 + i / 3.0, 1)
+		var g := at - f * 23 + f.orthogonal() * (i - 1) * 7
+		_spr("puff", i * 2, U.to_screen(g.x, g.y, 1), 8 + k * 8, 0.25 * (1 - k), i + k)   # chang yerda qoladi, yuqoriga otilmaydi
+
+## Qazish: tishli baraban aylanib rudani maydalaydi. Mashina bilan bir tartibda chiziladi: oldidagi bino uni to'sadi
+func _draw_drum(n: Node2D, e: Ent) -> void:
+	var f := Vector2.from_angle(_gaits[e.id][3])
+	if f.x + f.y <= -0.35: return   # tepaga qaragan mashinada barabanni gavdasi to'sadi
+	var d: Array = DRUM[Sprites.look(e)]
+	var c: Vector2 = (_shown[e.id][1] as Vector2) + f * d[0]
+	var side: Vector2 = f.orthogonal() * d[3]
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	for i in 7:
+		var a := fposmod(clk * 5.0 + i * TAU / 7, TAU)   # tepasi oldinga, oldi pastga aylanadi
+		var up := cos(a)
+		var out := sin(a)
+		if up + out * 0.6 < 0.05: continue   # orqa va ost tomoni ko'rinmaydi
+		var m: Vector2 = c + f * out * d[2]
+		var z: float = d[1] + up * d[2]
+		pts.append_array([U.to_screen(m.x - side.x, m.y - side.y, z), U.to_screen(m.x + side.x, m.y + side.y, z)])
+		cols.append((Color("e2b24a") if i % 2 else Color("c3cad3")).darkened(0.45 * (1 - maxf(0, up))))
+	if pts: n.draw_multiline_colors(pts, cols, 1.5)
+
+## Ruda maydalari yerda barabanga tomon sirpanib, ostiga kiradi: hech narsa otilmaydi
+func _draw_crumbs(n: Node2D, e: Ent) -> void:
+	var f := Vector2.from_angle(_gaits[e.id][3])
+	var d: Array = DRUM[Sprites.look(e)]
+	var c: Vector2 = (_shown[e.id][1] as Vector2) + f * d[0]
+	var side: Vector2 = f.orthogonal() * d[3]
+	var gold := e.ore_tile >= 0 and S.is_rich(e.ore_tile)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	for i in 7:
+		var k := fmod(clk * 0.7 + U.hash2(e.id, i, 5), 1)
+		var g := c + f * lerpf(15, 2, k) + side * ((U.hash2(e.id, i, 6) - 0.5) * 2.2 * (1 - k * 0.4))
+		var q := U.to_screen(g.x, g.y).round()
+		var a := minf(1, k * 5)
+		pts.append_array([q + Vector2(-1.5, 0.5), q + Vector2(1.5, 0.5), q + Vector2(-1, -0.5), q + Vector2(1, -0.5)])
+		cols.append_array([Color(Color("4a3010") if gold else Color("1d2a4a"), a), Color(Color("f0c050") if gold else Color("8fb0f0"), a)])
+	n.draw_multiline_colors(pts, cols, 1.5)
 
 func _well_key(w: int) -> String:
 	return "well|%d" % ((int(clk * 8) + w) % 16)
 
-func _draw_decals() -> void:
+## Yer yuzidagi izlar: bino va daraxt soyasi ularning ustiga tushadi
+func _draw_marks() -> void:
 	if S == null: return
-	var n := _decals
+	var n := _marks
 	var v := view.grow(40)
 	for i in 3: if not _track_lines[i].is_empty(): n.draw_multiline(_track_lines[i], Color(look.track, [0.24, 0.16, 0.08][i]), 2)
 	_draw_wakes(n)
-	for p in _stumps:
-		n.draw_rect(Rect2(p + Vector2(-3, -1), Vector2(6, 3)), Color(0, 0, 0, 0.3))
-		n.draw_rect(Rect2(p + Vector2(-2, -4), Vector2(4, 5)), Color("5d4330"))
-		n.draw_rect(Rect2(p + Vector2(-2, -4), Vector2(4, 2)), Color("c79a66"))
-	for f in S.effects:
-		if f.t < 0: continue
-		if f.type == "scorch": _crater(n, f)
-		elif f.type == "hulk":
-			var key := "u|%s|%d|%d|0|0|1" % [Sprites.skin(DB.units[f.kind].get("hull", f.kind), f.team), DB.team_id(f.team), Sprites.qdir(f.dir)]
-			if Sprites.has(key): _burnt(n, Sprites.pair(key)[0], U.to_screen(f.x, f.y).round(), clampf((f.dur - f.t) / 3, 0, 1), f.team)
-		elif f.type == "corpse":
-			var q := Sprites.qdir(f.dir, 16)
-			_blit(n, Sprites.pair("i|%s|%d|%d|5" % [Sprites.skin(f.kind, f.team), DB.team_id(f.team), q])[0], U.to_screen(f.x, f.y).round(), clampf((f.dur - f.t) / 1.5, 0, 1), DB.tint(f.team))
-	for f in S.effects: if f.type == "ruin" and f.t + _time_lag() >= RUIN: _draw_ruin(n, f, f.t)   # kuygan yer ustida
-	for o in _ore: _blit(n, o[0][0], o[1], o[4] if o.size() > 4 else 1.0)
+	for k in S.strikes: if k.kind == "tunnel" and k.t < k.delay: _pit(n, U.to_screen(k.x, k.y), 6 + 20 * minf(1, k.t / k.delay), int(k.x) & 3, 1.0, true)
+	for c: Dictionary in S.craters:
+		var at := U.to_screen(c.x, c.y)
+		if v.grow(c.r * 2).has_point(at): _pit(n, at, c.r * 1.45, int(c.x + c.y) & 3, clampf((c.t - S.time) / 10, 0, 1))
+	for f in S.effects: if f.type == "scorch" and f.t >= 0 and not _over_void(f.x, f.y): _crater(n, f)
+	_draw_soil(n)
 	# suv yuzasidagi yaltirashlar
 	for i: int in (_near_water if ease_ < 2 else PackedInt32Array()):
 		var h: PackedFloat32Array = _glints.get(i, PackedFloat32Array())
@@ -1242,8 +1315,20 @@ func _draw_decals() -> void:
 			var c := Color(look.water[1]) if life < 0.4 or life > 0.8 else Color(look.foam)
 			n.draw_rect(Rect2(p, Vector2(3, 1)), c)
 			n.draw_rect(Rect2(p + Vector2(1, -1), Vector2.ONE), c)
-	for w in S.wells:
-		if S.explored[w] and view.grow(80).has_point(_visible_tile_pos(w)): _blit(n, Sprites.pair(_well_key(w))[0], _visible_tile_pos(w))
+
+func _draw_decals() -> void:
+	if S == null: return
+	var n := _decals
+	for o in _ore: _blit(n, o[0][0], o[1], o[4] if o.size() > 4 else 1.0)
+	for p in _stumps:
+		n.draw_rect(Rect2(p + Vector2(-3, -1), Vector2(6, 3)), Color(0, 0, 0, 0.3))
+		n.draw_rect(Rect2(p + Vector2(-2, -4), Vector2(4, 5)), Color("5d4330"))
+		n.draw_rect(Rect2(p + Vector2(-2, -4), Vector2(4, 2)), Color("c79a66"))
+	for f in S.effects: if f.type == "ruin" and f.t + _time_lag() >= RUIN: _draw_ruin(n, f, f.t)
+	for f in S.effects:
+		if f.type != "corpse" or f.t < 0: continue
+		var q := Sprites.qdir(f.dir, 16)
+		_blit(n, Sprites.pair("i|%s|%d|%d|5" % [Sprites.skin(f.kind, f.team), DB.team_id(f.team), q])[0], U.to_screen(f.x, f.y).round(), clampf((f.dur - f.t) / 1.5, 0, 1), DB.tint(f.team))
 	for id: int in selected:
 		var e: Ent = S.by_id.get(id)
 		if e == null or not S.visible_to_player(e): continue
@@ -1264,25 +1349,23 @@ func _ellipse(n: Node2D, c: Vector2, rx: float, col: Color) -> void:
 
 func _draw_item(n: Node2D, it: Item) -> void:
 	var e := it.e
+	if e == null:
+		_draw_loose(n, it)
+		return
+	var mines := e.kind == "harvester" and e.hs == "mine" and _gaits.has(e.id) and _shown.has(e.id)
+	if mines: _draw_crumbs(n, e)
 	var m := Color.WHITE if not e.is_unit or e.hp > e.max_hp * 0.35 else Color(0.72, 0.68, 0.66)
 	if e.frozen_t > S.time: m = Color(0.7, 0.9, 1.3)
 	m.r += 4 * DB.tint(e.owner)
 	for q: Array in it.parts:
 		n.draw_texture_rect_region(Sprites.sheet, Rect2(q[2] + q[0].off, q[0].src.size), q[0].src, Color(m.r, m.g + 4 * q[0].page, m.b, q[3]))
 	if not e.is_unit: _draw_fans(n, it)
+	if mines: _draw_drum(n, e)
 
 func _draw_upper() -> void:
 	if S == null: return
 	for it in _air: _draw_item(_upper, it)
 	_draw_falling()
-	# qulayotgan daraxt: tezlashib yotadi, keyin yo'qoladi
-	for f in S.effects:
-		if f.type != "timber" or not S.explored[f.tile]: continue
-		var spr: Sprites.Spr = Sprites.pair(_tree_key(S, look.pre, f.tile, f.tree))[0]
-		var k := minf(1, f.t / 0.7)
-		_upper.draw_set_transform(U.to_screen(f.x, f.y).round(), k * k * 1.35 * f.side)
-		_blit(_upper, spr, Vector2.ZERO, clampf((f.dur - f.t) / 0.6, 0, 1))
-	_upper.draw_set_transform(Vector2.ZERO)
 
 ## Bino oynalari va texnika faralarining yerga tushgan iliq yorug'ligi: kunduzi xira, tunda kuchli
 ## Chiroqdan yerga tushgan nur
@@ -1310,48 +1393,26 @@ func _draw_glow() -> void:
 		if e == null: continue
 		if not e.is_unit:
 			# o'zimizda energiya yetmasa chiroqlar o'chadi (raqibniki bu bilan oshkor qilinmaydi)
-			if e.kind == "wall" or e.built < 1 or (e.owner == 0 and e.def.power < 0 and S.players[0].low_power): continue
+			if e.kind == "wall" or e.built < 1 or _idle(e): continue
 			var k := (e.w + e.h) * 9.0
 			for sx: float in [-1, 1]: _spill(it.pos + Vector2(sx * k * 0.75, k * 0.42), k * 1.25, look.glow * 0.8)
 		elif look.night > 0.5 and not e.infantry and not e.naval and not e.cloaked:
 			_spill(it.pos + U.to_screen(cos(e.dir) * 26, sin(e.dir) * 26), 24, 0.5)
 
 func _crater(n: Node2D, f: Dictionary) -> void:
-	var r := maxf(3, f.r * 1.4)
-	var a := minf(1, 2 * (1 - f.t / f.dur))
-	var big := ceilf(r / 40)   # katta portlash: rasm butun songa kattalashtiriladi
-	var t := _crater_tex(maxi(3, U.jround(r / big)), int(f.x * 3 + f.y * 5) & 3)
-	var size := t.get_size() * big
-	n.draw_texture_rect(t, Rect2((U.to_screen(f.x, f.y) - size / 2).round(), size), false, Color(1, 1, 1, a))
+	if _on_water(Vector2(f.x, f.y)): return
+	_pit(n, U.to_screen(f.x, f.y), maxf(5, f.r * 1.3), int(f.x * 3 + f.y * 5) & 3, minf(1, 2 * (1 - f.t / f.dur)))
 
-## Piksel-art krater: notekis chet, to'q chuqur, pastki tomonida yorug' tuproq uyumi, atrofida sochilgan kesaklar
-static func _crater_tex(r: int, v: int) -> Texture2D:
-	var key := r * 4 + v
-	if _craters.has(key): return _craters[key]
-	var w := r * 3
-	var im := Image.create_empty(w, maxi(2, w / 2), false, Image.FORMAT_RGBA8)
-	for y in im.get_height():
-		for x in w:
-			var q := Vector2(x + 0.5 - w / 2.0, (y + 0.5) * 2 - w / 2.0)
-			var an := q.angle()
-			var d := q.length() / r / (1 + 0.13 * sin(an * 3 + v * 1.7) + 0.08 * sin(an * 7 + v * 2.9))
-			var h := U.hash2(x + v * 91, y, 5)
-			var c := Color.TRANSPARENT
-			if d < 0.42: c = Color(0.07, 0.055, 0.04, 0.85)
-			elif d < 0.66: c = Color(0.13, 0.1, 0.07, 0.72 if h < 0.8 else 0.85)
-			elif d < 0.82: c = Color(0.46, 0.37, 0.25, 0.75) if q.y > 0 and h < 0.8 else Color(0.2, 0.16, 0.11, 0.6)
-			elif d < 1.05: c = Color(0.16, 0.13, 0.09, 0.4 if h < 0.6 else 0.15)
-			elif d < 1.45 and h < 0.09: c = Color(0.16, 0.13, 0.09, 0.6)
-			im.set_pixel(x, y, c)
-	_craters[key] = ImageTexture.create_from_image(im)
-	return _craters[key]
+func _pit(n: Node2D, p: Vector2, r: float, v: int, a := 1.0, deep := false) -> void:
+	var q := Sprites.pit_rect(r, v, deep)
+	n.draw_texture_rect_region(Sprites.pit_tex, Rect2((p - q.size / 2).round(), q.size), q, Color(1, 1, 1, a))
 
 # ---------- Snaryad va effektlar ----------
-func _spr(group: String, v: int, p: Vector2, size: float, a: float, rot := 0.0) -> void:
-	if a <= 0.01 or size <= 0 or ((quality < 2 or ease_ > 1) and v % 2 and group != "flash"): return   # yarim sifatda har ikkinchi bulut
-	_fx.draw_set_transform(p, rot)
-	_fx.draw_texture_rect_region(Sprites.fx_tex, Rect2(-size / 2, -size / 2, size, size), Sprites.fx_rect(group, v), Color(1, 1, 1, minf(1, a)))
-	_fx.draw_set_transform(Vector2.ZERO)
+## Piksel-art bulut: aylantirilmaydi va cho'zilmaydi, xiralashganda avval parchalanadi (level)
+func _spr(group: String, v: int, p: Vector2, size: float, a: float, _rot := 0.0) -> void:
+	if a <= 0.03 or size <= 2 or ((quality < 2 or ease_ > 1) and v % 2 and group != "flash"): return   # yarim sifatda har ikkinchi bulut
+	var q := Sprites.fx_rect(group, v, size * 0.78, 0 if a > 0.42 else 1 if a > 0.2 else 2)
+	_fx.draw_texture_rect_region(Sprites.fx_tex, Rect2((p - q.size / 2).round(), q.size), q, Color(1, 1, 1, minf(1, 0.3 + a * 1.1)))
 
 func _ring(p: Vector2, r: float, c: Color, w: float, ky := 0.5) -> void:
 	_fx.draw_set_transform(p, 0, Vector2(1, ky))
@@ -1390,7 +1451,6 @@ func _draw_fx() -> void:
 		if p.t + _lag < 0 or not S.vis[0][clampi(S.tile_of(p.x, p.y), 0, S.vis[0].size() - 1)]: continue
 		_draw_shot(p)
 	_draw_works()
-	_draw_pushes()
 	var big := view.grow(120)
 	for f in S.effects:
 		var t: float = f.t + _lag
@@ -1513,6 +1573,13 @@ func _draw_effect(f: Dictionary, k: float) -> void:
 		"fire":
 			_spr("fire", v, p - Vector2(0, k * 14), r * (1.6 + k), (k / 0.3 if k < 0.3 else (1 - k) / 0.7) * 0.95, v)
 			_sparks(p - Vector2(0, k * 20), 7, k, v, 2, Color(1, 0.7, 0.3))
+		"rocks":
+			var t := k * f.dur as float
+			if t < 0.5: for i in 3: _spr("puff", v + i, p + Vector2((i - 1) * 9, -4 - t * 10), 12 + t * 14, 0.7 - t * 1.3)
+			var u := (t - Sim.ROCK_FALL) / 0.9
+			if u > 0 and u < 1:
+				for i in 6: _spr("puff", v + i, U.to_screen(f.x2 + cos(i * 1.05) * (8 + u * 30), f.y2 + sin(i * 1.05) * (8 + u * 30), 2 + u * 8), 16 + u * 16, 0.8 * (1 - u))
+				_debris(f.x2, f.y2, 3, 16, u, v, 10)
 		"smoke": _spr("puff" if f.get("light", false) else "smoke", v, p - Vector2(0, k * 26), r * (1 + k * 2) * 2.6, (0.45 if f.get("light", false) else 0.7) * (1 - k) * minf(1, k * 6), v + k)
 		"dust": _spr("puff", v, p - Vector2(0, 2 + k * 6), (3 + k * 7) * 2.6, 0.5 * (1 - k), v)
 		"flash":
@@ -1573,7 +1640,7 @@ func _draw_effect(f: Dictionary, k: float) -> void:
 			for i in 3:
 				var s := fmod(t * 0.8 + i / 3.0, 1)
 				_spr("smoke", v + i, p - Vector2(sin(i + t) * 3 - s * 8, 6 + s * 30), r * (0.6 + s * 1.1), 0.6 * (1 - s) * minf(1, s * 6) * clampf((f.dur - t) / 4, 0, 1), v + s)
-				if hot > 0: _spr("fire", v + i + int(t * 9), p + Vector2((i - 1) * r * 0.45, -4 - fmod(t * 1.7 + i * 0.4, 1) * 7), r * (0.35 + 0.3 * hot), 0.85 * hot, i + t)
+				if hot > 0 and not _behind(p, f.x + f.y): _spr("fire", v + i + int(t * 9), p + Vector2((i - 1) * r * 0.45, -4 - fmod(t * 1.7 + i * 0.4, 1) * 7), r * (0.35 + 0.3 * hot), 0.85 * hot, i + t)
 		"crash":   # qulayotgan samolyot ortidagi alanga va tutun
 			for i in 7:
 				var s := maxf(0, k - i * 0.05)
@@ -1610,11 +1677,11 @@ func _draw_flares() -> void:
 	for p in S.projectiles:
 		if p.kind == "rocket" and p.t + lag >= 0 and S.vis[0][clampi(S.tile_of(p.x, p.y), 0, S.vis[0].size() - 1)]: lit.call(_shot_at(p, (p.t + lag) / p.dur)[0], 13, Color(1, 0.6, 0.25, 0.5))
 
-## Yo'q bo'layotgan obyektlar: qulayotgan samolyot va cho'kayotgan bino (jamoa rangi uchun obyektlar qatlamida)
+## Havodagi qoldiqlar: qulayotgan samolyot va uchib ketgan minora
 func _draw_falling() -> void:
 	var lag := _time_lag()
 	for f in S.effects:
-		if f.type != "crash" and f.type != "ruin" and f.type != "toss": continue
+		if f.type != "crash" and f.type != "toss": continue
 		var k := clampf((f.t + lag) / f.dur, 0, 1)
 		if f.type == "toss":   # portlashdan uchib ketgan minora
 			if f.t < 0: continue
@@ -1624,8 +1691,6 @@ func _draw_falling() -> void:
 		if f.type == "crash":
 			var at := U.to_screen(lerpf(f.x, f.x2, k), lerpf(f.y, f.y2, k), f.z * (1 - k * k)) + Vector2(0, DB.units[f.kind].get("hover", 40.0))
 			_blit(_upper, Sprites.pair(_crash_key(f, k))[0], at, 1.0, DB.tint(f.team))
-			continue
-		if f.t + lag < RUIN: _draw_ruin(_upper, f, maxf(0, f.t + lag))
 
 const RUIN := 1.6     # soniya: bino shuncha vaqtda parchalanib qulaydi, keyin vayronasi yerda qoladi
 var _ruins := {}      # qulagan bino -> parchalari (faqat ko'rinish)
@@ -1716,6 +1781,17 @@ func _draw_ruin(n: Node2D, f: Dictionary, t: float) -> void:
 		for i in c.size(): c[i].a = a
 	RenderingServer.canvas_item_add_triangle_array(n.get_canvas_item(), g.ids, g.pts, c, g.uvs, PackedInt32Array(), PackedFloat32Array(), Sprites.sheet.get_rid())
 
+## Ekrandagi nuqtani oldinroqda turgan bino to'sadimi: uzoq yonadigan olov uning tomida yonayotgandek ko'rinmasin
+func _behind(p: Vector2, d: float) -> bool:
+	for z: float in [6.0, 18.0, 32.0]:
+		var w := U.to_world(p + Vector2(0, z)) / T
+		var x := floori(w.x)
+		var y := floori(w.y)
+		if x < 0 or y < 0 or x >= S.W or y >= S.H or not S.bld[y * S.W + x]: continue
+		var b := S.get_ent(S.bld[y * S.W + x])
+		if b and b.x + b.y > d and b.kind != "wall" and S.visible_to_player(b): return true
+	return false
+
 ## Qulash changi, uchqunlari, keyin vayronadagi olov va tutun
 func _ruin_fx(f: Dictionary, t: float, v: int) -> void:
 	var size: float = maxf(DB.buildings[f.kind].w, DB.buildings[f.kind].h) * 16.0
@@ -1738,7 +1814,7 @@ func _ruin_fx(f: Dictionary, t: float, v: int) -> void:
 			var p := U.to_screen(f.x + (U.hash2(v, i, 34) - 0.5) * size * 1.1, f.y + (U.hash2(v, i, 35) - 0.5) * size * 1.1).round()
 			var s := fmod(t * 0.6 + i / 3.0, 1)
 			if thin > 0: _spr("smoke", v + i, p - Vector2(sin(i + t) * 3 - s * 10, 6 + s * 36), 9 + s * 17, 0.5 * (1 - s) * minf(1, s * 6) * thin, v + s)
-			if hot > 0: _spr("fire", v + i + int(t * 9), p - Vector2(0, 4 + fmod(t * 1.7 + i * 0.4, 1) * 6), 11 + 9 * hot, 0.9 * minf(1, hot * 2), i + t)
+			if hot > 0 and not _behind(p, f.x + f.y): _spr("fire", v + i + int(t * 9), p - Vector2(0, 4 + fmod(t * 1.7 + i * 0.4, 1) * 6), 11 + 9 * hot, 0.9 * minf(1, hot * 2), i + t)
 
 # ---------- Tuman ustidagi belgilar ----------
 func _bar(p: Vector2, w: float, f: float, c := Color.TRANSPARENT) -> void:
@@ -1762,7 +1838,7 @@ func _draw_over() -> void:
 			if not e.is_unit:
 				var icon := top - Vector2(30, 3)
 				if e.repairing and fmod(clk * 3, 1) < 0.6: Icons.put(_over, "repair", top + Vector2(-12, -28), 24, Color("f4f2ea"))
-				elif e.owner == 0 and e.def.power < 0 and S.players[0].low_power and e.built >= 1 and fmod(clk * 2.5, 1) < 0.6: Icons.put(_over, "bolt", top + Vector2(-12, -28), 24, Color("ffc04a"))
+				elif (e.owner == 0 and e.def.power < 0 and S.players[0].low_power or _idle(e)) and e.built >= 1 and fmod(clk * 2.5, 1) < 0.6: Icons.put(_over, "bolt", top + Vector2(-12, -28), 24, Color("ffc04a"))
 				if not e.garrison.is_empty(): _text(icon, "%d/%d" % [e.garrison.size(), e.gar_cap()], Color(DB.teams[e.owner].light))
 				if e.cap_t > 0: _bar(top + Vector2(-9, 5), 18, e.cap_t / e.def.hold, Color(DB.teams[e.cap_by].light))
 				if e.def.has("income") and e.owner < 2 and e.built >= 1: _bar(top + Vector2(-9, 5), 18, e.inc_t / e.def.income.every, Color("ffc04a"))
@@ -1779,7 +1855,7 @@ func _draw_over() -> void:
 			if marked and S.relief and not e.is_air() and not e.naval and S.level(e) > 0:
 				var q := top + Vector2(w / 2 + 7, 1)
 				_over.draw_colored_polygon(PackedVector2Array([q + Vector2(-4, 3), q + Vector2(4, 3), q + Vector2(0, -4)]), Color("ffe09a"))
-			if marked and S.in_cover(e): _over.draw_circle(top + Vector2(w / 2 + 15, 1), 3, Color("5fbf4a"))
+			if marked and S.sheltered(e): _over.draw_circle(top + Vector2(w / 2 + 15, 1), 3, Color("5fbf4a"))
 			for i in e.rank(): _over.draw_rect(Rect2((top + Vector2(-3 + i * 4, -6)).round(), Vector2(3, 3)), Color("ffc04a"))
 	var tr := S.get_ent(aim_tree)
 	if tr:
@@ -1964,6 +2040,7 @@ func _order_lines(lines: Dictionary) -> void:
 
 const DOME: Array[int] = [4, 7, 9, 11, 12, 13, 14, 15, 15, 16, 16, 16, 15]   # parashyut qatorlarining yarim eni
 func _draw_strike(st: Dictionary) -> void:
+	if st.kind == "rocks": return   # qoyalarning o'zi: _upper dagi "rocks" effekti
 	var p := U.to_screen(st.x, st.y)
 	var r: float = st.radius * T * 1.414
 	var k := minf(1, st.t / st.delay)
@@ -1995,10 +2072,7 @@ func _draw_strike(st: Dictionary) -> void:
 		return
 	if st.kind == "tunnel":
 		# tuproq ko'tarilib, o'rtasida tuynuk ochiladi
-		var w := 8 + 18 * k
-		_disc(p + Vector2(0, 2), w + 6, Color("6b4f33"))
-		_disc(p, w + 2, Color("8d6b45"))
-		_disc(p + Vector2(0, 1), w * 0.8, Color("17110b"))
+		var w := 8 + 18 * k   # tuynukning o'zi yerda, birliklar ostida: _draw_decals
 		for i in 14:
 			var a := i * 2.4
 			var h := absf(sin(clk * 5 + i * 1.3)) * 14 * k
@@ -2125,6 +2199,30 @@ func _pontoon(n: Node2D, at: Vector2i, size: Vector2i, al := 1.0) -> void:
 		n.draw_line(p[1].lerp(p[2], f) + Vector2(0, 1), p[1].lerp(p[2], f) + dn, Color(Color8(34, 33, 30), al), 2.0)
 	n.draw_polyline(PackedVector2Array([p[0], p[1], p[2], p[3], p[0]]), Color(Color(look.ink), al), 1.0)
 
+## Ostida yer yo'q (suv yoki jar, ko'priksiz): chuqur va kuyik iz chizilmaydi
+func _over_void(x: float, y: float) -> bool:
+	var i := S.tile_of(x, y)
+	return S.terrain[i] in [U.Ter.WATER, U.Ter.EDGE, U.Ter.CHASM] and not S.brg[i]
+
+## Buzilgan ko'prik qoldig'i: `_bridge` uchun ko'rinishdagi obyekt (raqami manfiy, `S.entities` da yo'q)
+var _wrecks := {}
+func _wreck(r: Dictionary) -> Ent:
+	var id := -1 - int(r.tiles[0])
+	if not _wrecks.has(id):
+		var a := Vector2i(S.W, S.H)
+		var b := Vector2i.ZERO
+		for t: int in r.tiles:
+			a = a.min(Vector2i(t % S.W, t / S.W))
+			b = b.max(Vector2i(t % S.W, t / S.W))
+		var e := Ent.new()
+		e.id = id
+		e.kind = "debris"
+		e.tx = a.x; e.ty = a.y
+		e.w = b.x - a.x + 1; e.h = b.y - a.y + 1
+		e.def = DB.buildings.bridge
+		_wrecks[id] = e
+	return _wrecks[id]
+
 ## Bino atrofidagi bosilgan yer: poydevor maysaga yopishtirilgandek ko'rinmasin
 var _ore_got := {}   # katak -> [rasm, joyi, kattaligi]
 func _yard_add(e: Ent, state: int) -> void:
@@ -2188,11 +2286,11 @@ func _lay_yard() -> void:
 		var n := Node2D.new()
 		var e := _yard_e[i]
 		n.draw.connect(func() -> void:
-			if e.kind == "bridge": _bridge(n, e)
+			if e.kind == "bridge" or e.kind == "debris": _bridge(n, e)
 			elif e.afloat: _pontoon(n, Vector2i(e.tx, e.ty), Vector2i(e.w, e.h))
 			elif not e.def.get("naval", false): _apron(n, e))
 		_bridges.add_child(n)
-		if e.kind != "bridge": _bridges.move_child(n, 0)   # ko'prik binolar yeridan keyin chiziladi
+		if e.kind != "bridge" and e.kind != "debris": _bridges.move_child(n, 0)   # ko'prik binolar yeridan keyin chiziladi
 		_yard_nodes[k] = n
 	for k: int in _yard_nodes.keys():
 		if on.has(k): continue
@@ -2202,6 +2300,7 @@ func _lay_yard() -> void:
 		else: _yard_nodes[k].visible = false
 
 func _clear_yard() -> void:
+	_wrecks.clear()
 	for n: Node2D in _yard_nodes.values(): n.queue_free()
 	_yard_nodes.clear()
 
@@ -2222,6 +2321,11 @@ func _bridge(n: Node2D, e: Ent) -> void:
 	var hurt: bool = e.hp / e.def.hp < 0.5
 	var wood: Array = look.wood.map(func(c: String) -> Color: return Color(c).darkened(0.22 if hurt else 0.0))
 	var stone := Color(look.left).lerp(Color(look.rock[2]), 0.5)
+	if e.kind == "debris":
+		_bridge_debris(n, e, L, B, at, wood, ink)
+		_abutments(n, e, L, B, at, quad, face, stone)
+		_posts(n, L, B, at, ink, stone)
+		return
 	# suv yoki jar ustidagi soya, ustunlar va ko'ndalang to'sinlar
 	quad.call(4.0, L - 4.0, 8.0, B + 2.0, -15.0, Color(ink, 0.35))
 	for k in range(1, maxi(2, int(L / 32))):
@@ -2234,17 +2338,7 @@ func _bridge(n: Node2D, e: Ent) -> void:
 		n.draw_line(at.call(u + 13, B - 3, -3), at.call(u, B - 3, -14), ink, 3.0)
 		n.draw_line(at.call(u - 13, B - 3, -3), at.call(u, B - 3, -14), wood[1], 1.0)
 		n.draw_line(at.call(u + 13, B - 3, -3), at.call(u, B - 3, -14), wood[1], 1.0)
-	# tosh tayanchlar: egilgan qirg'oqni yopib, quruqlikka kirib turadi
-	for u: float in [-15.0, L - 5.0]:
-		face.call(u, u + 20, B + 2, -10, 0, stone.darkened(0.42))
-		n.draw_colored_polygon(PackedVector2Array([at.call(u + 20, -2), at.call(u + 20, B + 2), at.call(u + 20, B + 2, -10), at.call(u + 20, -2, -10)]), stone.darkened(0.3))
-		quad.call(u, u + 20, -2, B + 2, 0, stone.darkened(0.55))
-		var rows := int(B / 12)
-		for r in rows:
-			for c in 2:
-				var v0 := -1.0 + (B + 2.0) * r / rows
-				var j := U.hash2(e.tx + r, e.ty + c, 301 + int(u))
-				quad.call(u + 1 + c * 10 - (r % 2) * c * 3, u + 10 + c * 9 - (r % 2) * (1 - c) * 3, v0 + 0.5, v0 + (B + 2.0) / rows - 1, 0, stone.lightened(0.16 * j).darkened(0.12 * (1 - j)))
+	_abutments(n, e, L, B, at, quad, face, stone)
 	# taxtalar: har birining tusi va uzunligi boshqa; shikastlangan ko'prikda ba'zilari yo'q
 	var cnt := int(L / 6)
 	var w := float(L) / cnt
@@ -2279,9 +2373,77 @@ func _bridge(n: Node2D, e: Ent) -> void:
 				n.draw_polyline(PackedVector2Array([at.call(u, v, 5), mid, at.call(u1, v, 5)]), wood[2], 1.0)
 				n.draw_line(at.call(u, v, 8), at.call(u1, v, 8), ink, 3.0)
 				n.draw_line(at.call(u, v, 8), at.call(u1, v, 8), wood[0].lightened(0.12), 1.0)
-		for u: float in [-6.0, L + 6.0]:   # burchakdagi tosh ustun
+	_posts(n, L, B, at, ink, stone)
+
+## Tosh tayanchlar: egilgan qirg'oqni yopib, quruqlikka kirib turadi (ko'prik buzilsa ham qoladi)
+func _abutments(n: Node2D, e: Ent, L: int, B: int, at: Callable, quad: Callable, face: Callable, stone: Color) -> void:
+	for u: float in [-15.0, L - 5.0]:
+		face.call(u, u + 20, B + 2, -10, 0, stone.darkened(0.42))
+		n.draw_colored_polygon(PackedVector2Array([at.call(u + 20, -2), at.call(u + 20, B + 2), at.call(u + 20, B + 2, -10), at.call(u + 20, -2, -10)]), stone.darkened(0.3))
+		quad.call(u, u + 20, -2, B + 2, 0, stone.darkened(0.55))
+		var rows := int(B / 12)
+		for r in rows:
+			for c in 2:
+				var v0 := -1.0 + (B + 2.0) * r / rows
+				var j := U.hash2(e.tx + r, e.ty + c, 301 + int(u))
+				quad.call(u + 1 + c * 10 - (r % 2) * c * 3, u + 10 + c * 9 - (r % 2) * (1 - c) * 3, v0 + 0.5, v0 + (B + 2.0) / rows - 1, 0, stone.lightened(0.16 * j).darkened(0.12 * (1 - j)))
+
+## Burchaklardagi tosh ustunlar
+func _posts(n: Node2D, L: int, B: int, at: Callable, ink: Color, stone: Color) -> void:
+	for v: float in [0.0, B]:
+		for u: float in [-6.0, L + 6.0]:
 			var c: Vector2 = (at.call(u, v) as Vector2).round()
 			n.draw_rect(Rect2(c + Vector2(-5, -12), Vector2(10, 15)), ink)
 			n.draw_rect(Rect2(c + Vector2(-4, -11), Vector2(4, 13)), stone)
 			n.draw_rect(Rect2(c + Vector2(0, -11), Vector2(4, 13)), stone.darkened(0.3))
 			n.draw_rect(Rect2(c + Vector2(-4, -11), Vector2(8, 3)), stone.lightened(0.25))
+
+## Buzilgan ko'prik: suvdan chiqib turgan singan ustunlar, pastda yotgan taxtalar, chetlarida osilib qolgan bo'laklar
+func _bridge_debris(n: Node2D, e: Ent, L: int, B: int, at: Callable, wood: Array, ink: Color) -> void:
+	var rnd := func(k: int, salt: int) -> float: return U.hash2(e.tx * 7 + k, e.ty * 3, salt)
+	const LOW := -17.0   # suv yoki jar tubi
+	# pastga tushgan taxta va to'sinlar: har xil burchakda, tagida soya
+	for k in int(L * B / 260.0):
+		var c := Vector2(10 + rnd.call(k, 321) * (L - 20), 6 + rnd.call(k, 322) * (B - 12))
+		var a: float = (rnd.call(k, 323) - 0.5) * 2.6 + PI / 2
+		var half: float = 5 + rnd.call(k, 324) * 9
+		var d := Vector2.from_angle(a)
+		var s: Vector2 = d.orthogonal() * (1.6 + rnd.call(k, 325) * 1.6)
+		var pts := PackedVector2Array()
+		for q: Vector2 in [c - d * half - s, c + d * half - s, c + d * (half - 3) + s, c - d * half + s]: pts.append(at.call(q.x, q.y, LOW))
+		var low := PackedVector2Array()
+		for q in pts: low.append(q + Vector2(1, 2))
+		var tone: Color = (wood[0] as Color).lerp(wood[2], 0.25 + rnd.call(k, 326) * 0.6)
+		n.draw_colored_polygon(low, Color(ink, 0.55))
+		n.draw_colored_polygon(pts, tone)
+		n.draw_line(pts[0], pts[1], tone.lightened(0.2), 1.0)
+	# singan ustunlar: balandligi va qiyaligi har xil, uchi o'tkir
+	var cnt := maxi(2, int(L / 32))
+	for k in range(1, cnt):
+		for v: float in [6.0, B - 5.0]:
+			var h: float = rnd.call(k * 2 + int(v > 10), 331)
+			if h > 0.85: continue
+			var foot: Vector2 = at.call(L * k / float(cnt), v, LOW - 2)
+			var top := foot + Vector2((rnd.call(k * 2 + int(v > 10), 332) - 0.5) * 9, -6 - h * 12)
+			n.draw_line(foot, top, ink, 5.0)
+			n.draw_line(foot, top, wood[2], 3.0)
+			n.draw_line(foot - Vector2(1, 0), top - Vector2(1, 0), wood[1], 1.0)
+			n.draw_line(top + Vector2(1, 0), top + Vector2(1, -3), ink, 1.0)
+			n.draw_line(top, top - Vector2(0, 3), wood[0], 1.0)
+	# ikki chetida qolgan taxtalar: uchiga qarab pastga egiladi, uzunligi notekis
+	for side in 2:
+		for k in 5:
+			var v0 := 1.0 + (B - 2.0) * k / 5
+			var v1 := v0 + (B - 2.0) / 5 - 1
+			var far: float = 9 + rnd.call(k + side * 10, 341) * 17
+			var sag: float = -2 - far * (0.25 + rnd.call(k + side * 10, 342) * 0.35)
+			var u0 := 3.0 if side == 0 else L - 3.0
+			var u1 := u0 + (far if side == 0 else -far)
+			var c: Color = (wood[0] as Color).lerp(wood[1], rnd.call(k + side * 10, 343))
+			var edge: float = (rnd.call(k + side * 10, 344) - 0.5) * 8
+			var pts := PackedVector2Array([at.call(u0, v0), at.call(u1, v0, sag), at.call(u1 + edge, v1, sag), at.call(u0, v1)])
+			var low := PackedVector2Array()
+			for q in pts: low.append(q + Vector2(0, 3))
+			n.draw_colored_polygon(low, wood[2].darkened(0.35))
+			n.draw_colored_polygon(pts, c)
+			n.draw_line(pts[1], pts[2], ink, 1.0)

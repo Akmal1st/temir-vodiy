@@ -1195,7 +1195,7 @@
   },
   "medic": {
    "name": "Kvadrokopter",
-   "desc": "Vohalar obyekti. Qurolsiz past uçadigan ta'mir droni; 3 katak içidagi öz piyoda robotlarini sekundiga 12 HP ta'mirlaydi. Yerdagi qurollar ura olmaydi, faqat havoga otadiganlar.",
+   "desc": "Vohalar obyekti. Qurolsiz past uçadigan ta'mir droni; yaralangan robotga özi uçib boradi va 3 katak atrofidagilarni sekundiga 12 HP ta'mirlaydi. Yerdagi qurollar ura olmaydi, faqat havoga otadiganlar.",
    "cat": "infantry",
    "cost": 400,
    "hp": 100,

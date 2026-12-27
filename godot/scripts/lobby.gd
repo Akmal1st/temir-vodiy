@@ -21,8 +21,11 @@ var size_i := 0
 var sel := 0              # koloniyasi tanlanayotgan qator
 var time_of := "kun"      # Look.NAMES kaliti yoki "" — tasodifiy
 var land := 0             # Look.LANDS raqami yoki -1 — tasodifiy
+var book := 0             # tayyor xarita raqami (MapBook.LIST) yoki 0 — tasodifiy
 var supers := true        # superqurol qurish mumkinmi (hamma uchun)
 var _time: OptionButton
+var _kinds: OptionButton
+var _book: OptionButton
 var moved := false        # joylar qo'lda almashtirilgan
 var _list := VBoxContainer.new()
 var _cards := GridContainer.new()
@@ -42,7 +45,7 @@ func _init(last: Dictionary) -> void:
 	main.add_theme_constant_override("separation", 14)
 	add_child(main)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(520, 372)
+	left.custom_minimum_size = Vector2(520, 416)   # hamma holatda bir xil balandlik
 	main.add_child(left)
 	_list.add_theme_constant_override("separation", 4)
 	left.add_child(_list)
@@ -59,7 +62,6 @@ func _init(last: Dictionary) -> void:
 	sup.tooltip_text = "Orbital zarba stansiyasi va Raketa şaxtasi. Öçirilsa, hamma öyinçi va raqiblar ularni qura olmaydi"
 	sup.button_pressed = supers
 	sup.toggled.connect(func(on: bool) -> void: Snd.play("click"); supers = on)
-	left.add_child(sup)
 	_perk.custom_minimum_size = Vector2(500, 0)
 	_perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UiTheme.type(_perk, 12)
@@ -76,6 +78,7 @@ func _init(last: Dictionary) -> void:
 	_desc.custom_minimum_size = Vector2(340, 50)
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UiTheme.type(_desc, 12)
+	_desc.add_theme_constant_override("line_spacing", -2)
 	_desc.add_theme_color_override("font_color", Color("c6bdcd"))
 	right.add_child(_desc)
 	var row := HBoxContainer.new()
@@ -85,16 +88,25 @@ func _init(last: Dictionary) -> void:
 	_map.tooltip_text = "Bazalar joylaşuvi: çapdagi qatorni tanlab, joyni bosing"
 	_map.draw.connect(_draw_map)
 	_map.gui_input.connect(_map_input)
-	row.add_child(_map)
+	var under := VBoxContainer.new()   # sxema ostida: superqurollar va o'yinchilar soni
+	under.add_child(_map)
+	under.add_child(sup)
+	under.add_child(_info)
+	row.add_child(under)
 	var opts := VBoxContainer.new()
 	opts.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(opts)
+	var ids: Array = [0] + MapBook.LIST.keys()
+	_book = _pick(ids.map(func(id: int) -> String: return MapBook.info(id).name if id else "Tasodifiy xarita"), ids.find(book), func(i: int) -> void: book = ids[i]; moved = false; _grow(), 0, "Tayyor xarita: qölda çizilgan, har safar bir xil", opts)
+	_book.name = "Xarita"
+	for i in range(1, ids.size()): _book.set_item_tooltip(i, MapBook.info(ids[i]).desc)
 	for i in SIZES.size(): _size.add_item("%s %d" % [SIZE_NAMES[i], SIZES[i]])
 	_size.tooltip_text = "Xarita ölçami"
 	_size.item_selected.connect(func(i: int) -> void: size_i = i; _refresh())
 	opts.add_child(_size)
 	var kinds := _pick(Look.LANDS.map(func(q: Array) -> String: return q[0]) + ["Tasodifiy tur"], land if land >= 0 else Look.LANDS.size(), func(i: int) -> void: land = i if i < Look.LANDS.size() else -1; _grow(), 0, "Xarita turi", opts)
 	kinds.name = "Tur"
+	_kinds = kinds
 	for i in Look.LANDS.size(): kinds.set_item_tooltip(i, Look.LANDS[i][1])
 	var times: Array = Look.times() + [""]
 	var pick := _pick(Look.times().map(func(k: String) -> String: return Look.NAMES[k]) + ["Tasodifiy vaqt"], times.find(time_of), func(i: int) -> void: time_of = times[i], 0, "Kun vaqti yoki fasl: faqat köriniş, qoidalar özgarmaydi", opts)
@@ -104,8 +116,8 @@ func _init(last: Dictionary) -> void:
 	_seed.tooltip_text = "Böş qoldirilsa, xarita tasodifiy böladi"
 	opts.add_child(_seed)
 	UiTheme.type(_info, 11)
+	_info.add_theme_constant_override("line_spacing", -4)
 	_info.add_theme_color_override("font_color", DIM)
-	opts.add_child(_info)
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_theme_constant_override("separation", 10)
@@ -117,6 +129,17 @@ func _init(last: Dictionary) -> void:
 		b.add_theme_constant_override("h_separation", 10)
 	foot.get_child(1).add_theme_color_override("font_color", GOLD)
 	_refresh()
+
+## Tavsiflarga eng uzuniga yetadigan joy oldindan ajratiladi: koloniya almashganda oyna balandligi o'zgarmaydi
+func _ready() -> void:
+	var texts: Array = DB.c.COLONIES.map(func(k: Dictionary) -> Array: return [_about(k), _perks(k)])
+	for q: Array in [[_desc, 0], [_perk, 1]]:
+		var c: Label = q[0]
+		var f := c.get_theme_font("font")
+		var px := c.get_theme_font_size("font_size")
+		var most_ := 1
+		for t: Array in texts: most_ = maxi(most_, roundi(f.get_multiline_string_size(t[q[1]], HORIZONTAL_ALIGNMENT_LEFT, c.custom_minimum_size.x, px).y / f.get_height(px)))
+		c.custom_minimum_size.y = maxf(c.custom_minimum_size.y, ceilf(most_ * (f.get_height(px) + c.get_theme_constant("line_spacing"))))
 
 ## Oxirgi tanlov; eski ko'rinishi ({faction, colony, difficulty, size}) ham o'qiladi
 func _load(last: Dictionary) -> void:
@@ -130,6 +153,8 @@ func _load(last: Dictionary) -> void:
 	land = clampi(int(last.get("land", 0)), -1, Look.LANDS.size() - 1)
 	if time_of != "" and not time_of in Look.times(): time_of = "kun"
 	supers = bool(last.get("supers", true))
+	book = int(last.get("book", 0))
+	if not MapBook.LIST.has(book): book = 0
 	moved = last.get("moved", false) and not rows.is_empty()
 	if rows.size() < 2:
 		var f := int(last.get("faction", 0))
@@ -161,8 +186,15 @@ static func min_size(n: int, kind := 0) -> int:
 	if n > 6: return 3
 	return 0 if n <= (2 if kind == 3 else 4) else 1   # yarim orol: yon quruqliklarga joy kerak
 
+## Shu xaritaga sig'adigan o'yinchilar
+func most() -> int:
+	return MapBook.info(book).slots if book else MAX
+
+func kind() -> int:
+	return MapBook.info(book).land if book else land
+
 func add() -> void:
-	if rows.size() >= MAX: return
+	if rows.size() >= most(): return
 	var used := rows.map(func(q: Dictionary) -> int: return q.color)
 	var teams := rows.map(func(q: Dictionary) -> int: return q.team)
 	var c := DB.HOME[rows.size() % 2]
@@ -182,12 +214,14 @@ func remove(i: int) -> void:
 	_grow()
 
 func _grow() -> void:
+	while rows.size() > most(): rows.pop_back()
+	sel = mini(sel, rows.size() - 1)
 	size_i = maxi(size_i, min_size(rows.size(), land))
 	for q in rows: if closed(q.colony) != "": q.colony = DB.colonies_of(q.faction)[0]
 
 ## Bu xarita turida koloniyani tanlab bo'lmasligining sababi: cho'lda baza yonida suv yo'q
 func closed(id: String) -> String:
-	return "%s xaritasida suv yetarli emas" % Look.LANDS[DRY][0] if land == DRY and id != "" and colony(id).get("water", false) else ""
+	return "%s xaritasida suv yetarli emas" % Look.LANDS[DRY][0] if kind() == DRY and id != "" and colony(id).get("water", false) else ""
 
 ## Joylar: ittifoqchilar yonma-yon, qolganlari doira bo'ylab teng oraliqda
 func _seat() -> void:
@@ -217,14 +251,17 @@ func _refresh() -> void:
 		c.get_parent().remove_child(c)
 		c.queue_free()
 	for i in rows.size(): _row(i)
-	for i in range(rows.size(), MAX): _free_slot(i)
-	_add.disabled = rows.size() >= MAX
+	for i in range(rows.size(), most()): _free_slot(i)
+	_add.disabled = rows.size() >= most()
+	# tayyor xaritaning o'lchami, turi va raqami o'zgarmaydi
+	for o: Control in [_size, _kinds, _seed]: o.visible = book == 0
 	_size.select(size_i)
 	for i in SIZES.size(): _size.set_item_disabled(i, i < min_size(rows.size(), land))
-	_info.text = ("Temirga boy yarim orol\n" if land == 3 else "") + "%d / %d öyinçi" % [rows.size(), MAX]
+	_info.text = ("Temirga boy yarim orol\n" if kind() == 3 else "") + ("Ölçami %d · " % MapBook.info(book).size if book else "") + "%d / %d öyinçi" % [rows.size(), most()]
+	_map.tooltip_text = MapBook.info(book).desc if book else "Bazalar joylaşuvi: çapdagi qatorni tanlab, joyni bosing"
 	# cho'l va qishning o'zi mavzu: kun vaqti faqat vodiyda tanlanadi
-	_time.disabled = land > 0 and Look.LANDS[land][2] != ""
-	_time.tooltip_text = "%s xaritasining öz körinişi bor" % Look.LANDS[land][0] if _time.disabled else "Kun vaqti yoki fasl: faqat köriniş, qoidalar özgarmaydi"
+	_time.disabled = kind() > 0 and Look.LANDS[kind()][2] != ""
+	_time.tooltip_text = "%s xaritasining öz körinişi bor" % Look.LANDS[kind()][0] if _time.disabled else "Kun vaqti yoki fasl: faqat köriniş, qoidalar özgarmaydi"
 	# koloniya kartalari
 	var q: Dictionary = rows[sel]
 	_who.text = "%s: koloniyani tanlang" % name_of(sel)
@@ -331,9 +368,15 @@ func _describe(id: String) -> void:
 		_desc.text = "Koloniya jang boşida tasodifiy tanlanadi."
 		return
 	var k := colony(id)
-	_desc.text = "%s · $%d\n%s" % [DB.def_of(k.element).name, Economy.cost_of(k.element), k.desc]
-	if closed(id) != "": _perk.text = closed(id)
-	elif not k.perks.is_empty(): _perk.text = "+ %s\n− %s\nYordam — %s: %s" % [k.perks.plus, k.perks.minus, k.perks.support.name, k.perks.support.desc]
+	_desc.text = _about(k)
+	_perk.text = closed(id) if closed(id) != "" else _perks(k)
+
+static func _about(k: Dictionary) -> String:
+	return "%s · $%d\n%s" % [DB.def_of(k.element).name, Economy.cost_of(k.element), k.desc]
+
+static func _perks(k: Dictionary) -> String:
+	if k.get("perks", {}).is_empty(): return ""
+	return "+ %s\n− %s\nYordam — %s: %s" % [k.perks.plus, k.perks.minus, k.perks.support.name, k.perks.support.desc]
 
 func _card(id: String) -> void:
 	var on: bool = rows[sel].colony == id
@@ -362,14 +405,15 @@ func _card(id: String) -> void:
 
 # ---------- Xarita sxemasi ----------
 func spot_at(k: int) -> Vector2:
-	var s := MapGen2.seats(slots(), maxi(land, 0))[k]
+	var s: Vector2 = MapBook.seats_of(book, slots())[k] if book else MapGen2.seats(slots(), maxi(land, 0))[k]
 	return _map.custom_minimum_size / 2 + s * (_map.custom_minimum_size / 2 - Vector2(14, 14))
 
 func _draw_map() -> void:
 	var box := Rect2(Vector2.ZERO, _map.custom_minimum_size)
 	_map.draw_rect(box, Color("121016"))
 	var o := box.size / 2
-	if land == 3: _draw_coast(box)
+	if book: _draw_book(box)
+	elif land == 3: _draw_coast(box)
 	else: _draw_grid(box, o)
 	_map.draw_rect(box, Color("6a6076"), false, 1)
 	var font := UiTheme.font(12)
@@ -398,6 +442,12 @@ func _draw_coast(box: Rect2) -> void:
 	for q: Array in [[0.44, 0.34], [0.44, 0.5], [0.36, 0.6], [0.36, 0.8], [0.44, 0.9], [0.56, 0.9], [0.64, 0.8], [0.64, 0.6], [0.56, 0.5], [0.56, 0.34]]: p.append(Vector2(q[0], q[1]) * c)
 	_map.draw_colored_polygon(p, ground)
 	for q: Array in [[0.5, 0.5], [0.43, 0.66], [0.57, 0.66], [0.5, 0.8]]: _map.draw_rect(Rect2((Vector2(q[0], q[1]) * c).round() - Vector2(3, 2), Vector2(6, 4)), GOLD)
+
+## Tayyor xaritaning kichik ko'rinishi
+var _pic := {}
+func _draw_book(box: Rect2) -> void:
+	if not _pic.has(book): _pic[book] = MapBook.picture(book, int(box.size.x), int(box.size.y))
+	_map.draw_texture(_pic[book], Vector2.ZERO)
 
 ## Xarita rombi va kataklari
 func _draw_grid(box: Rect2, o: Vector2) -> void:
@@ -432,15 +482,16 @@ func go() -> void:
 			_who.add_theme_color_override("font_color", GOLD)
 			_who.text = "%s: koloniyani tanlang" % name_of(sel))
 		return
+	var kind_ := kind()
 	var wet := rows.any(func(q: Dictionary) -> bool: return q.colony != "" and colony(q.colony).get("water", false))
-	var l := land if land >= 0 else int(range(Look.LANDS.size()).filter(func(k: int) -> bool: return size_i >= min_size(rows.size(), k) and not (wet and k == DRY)).pick_random())
+	var l := kind_ if kind_ >= 0 else int(range(Look.LANDS.size()).filter(func(k: int) -> bool: return size_i >= min_size(rows.size(), k) and not (wet and k == DRY)).pick_random())
 	var list := rows.map(func(q: Dictionary) -> Dictionary:
 		var o := q.duplicate()
 		if o.colony == "": o.colony = DB.colonies_of(o.faction).filter(func(id: String) -> bool: return l != DRY or not colony(id).get("water", false)).pick_random()
 		return o)
 	var time := time_of if time_of != "" else str(Look.times().pick_random())
 	if Look.LANDS[l][2] != "": time = Look.LANDS[l][2]
-	start.emit(int(_seed.text) if _seed.text.is_valid_int() else randi_range(1, 999999), SIZES[size_i], list, time, 3 + l, supers)
+	start.emit(int(_seed.text) if _seed.text.is_valid_int() else randi_range(1, 999999), MapBook.info(book).size if book else SIZES[size_i], list, time, book if book else 3 + l, supers)
 
 func memory() -> Dictionary:
-	return {size = SIZES[size_i], theme = time_of, land = land, players = rows.duplicate(true), moved = moved, supers = supers, hues = 2}
+	return {size = SIZES[size_i], theme = time_of, land = land, book = book, players = rows.duplicate(true), moved = moved, supers = supers, hues = 2}

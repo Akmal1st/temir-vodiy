@@ -6,6 +6,7 @@ const TESTS := {
 	izlar = KERAK,
 	qoidalar = KERAK,
 	muz = KERAK,
+	tayyor = KERAK,
 	nuqtalar_joyi = KERAK,
 	olchamlar = KERAK,
 	katta = KERAK,
@@ -223,3 +224,93 @@ func _big(last: int) -> void:
 				ok(false, n + "simmetriya")
 				break
 		print("xarita %s: eng sekin %d ms" % [q, slow])
+
+## Tayyor xaritalar: tomonlar tengligi, bog'langanlik, relyef qoidalari, chizilgan binolar va saqlash
+func tayyor() -> void:
+	for id: int in MapBook.LIST:
+		var d := MapBook.info(id)
+		var n: String = d.name + ": "
+		ok(d.name != "" and d.desc != "" and MapBook.seats_of(id, d.slots).size() == d.slots and d.seats.size() == d.slots, n + "sarlavha yoki bazalar")
+		var m := MapBook.new(id)
+		var seen: PackedByteArray = m._reach(m._at(m.starts[0]))[1]
+		for s in m.starts: ok(seen[m._at(s)] == 1, n + "baza ajralib qolgan")
+		for w in m.wells: ok(seen[w] == 1 and m.ore[w] > 0, n + "konga yo'l yo'q")
+		var bad := {}
+		var lost := 0
+		for i in m.N:
+			if m.terrain[i] == U.Ter.EDGE: continue
+			if i % m.W + 1 < m.W and i / m.W + 1 < m.H and m.terrain[i + 1] != U.Ter.EDGE and m.terrain[i + m.W] != U.Ter.EDGE and m.terrain[i + m.W + 1] != U.Ter.EDGE:
+				if m.height[i] == m.height[i + m.W + 1] and m.height[i + 1] == m.height[i + m.W] and m.height[i] != m.height[i + 1]: bad["burchak"] = [i % m.W, i / m.W]
+			if m.terrain[i] < 2 and not seen[i]: lost += 1
+			for k: int in [i + 1, i + m.W]:
+				if k >= m.N or m.terrain[k] == U.Ter.EDGE: continue
+				if absi(m.height[i] - m.height[k]) > 1: bad["balandlik farqi"] = i
+				if (m.terrain[i] == U.Ter.WATER) != (m.terrain[k] == U.Ter.WATER) and m.height[i] != m.height[k]: bad["suv chetida jarlik"] = i
+			if m.ramp[i] and not [1, -1, m.W, -m.W].any(func(q: int) -> bool: return m.ramp[i + q] == 1 and m.height[i + q] != m.height[i]): bad["qiyalik hech qayerga chiqmaydi"] = [i % m.W, i / m.W]
+		ok(bad.is_empty(), n + str(bad))
+		ok(lost < m.N * 0.01, n + "yetib bo'lmaydigan %d katak" % lost)
+		var S := Sim.new(5, 50, 0, "normal", "", "", true, true, id)
+		ok(S.size == d.size and S.relief, n + "o'lchami")
+		var want := {}
+		for q in m.marks: want[q[0]] = want.get(q[0], 0) + 1
+		for k: String in want: ok(S.entities.filter(func(e: Ent) -> bool: return e.kind == k and e.owner == 2).size() == want[k], n + k + " soni")
+		for e in S.entities:
+			if e.is_unit: continue
+			for y in e.h: for x in e.w:
+				var i := (e.ty + y) * S.W + e.tx + x
+				if e.kind != "bridge": ok(S.terrain[i] < 2 and not S.ramp[i] and S.height[i] == S.height[e.ty * S.W + e.tx], n + "%s yomon joyda" % e.kind)
+		for w in S.wells: ok(S.is_rich(w) == m.rich.has(w), n + "boy kon chizmadagidek emas")
+		_fair(S, n)
+		var S2 := _copy(S)
+		ok(S2.terrain == S.terrain and S2.height == S.height and S2.size == S.size, n + "saqlash")
+		S2.close()
+		S.close()
+		var other := Sim.new(99, 74, 1, "normal", "", "", true, true, id)
+		ok(other.terrain == m.terrain and other.height == m.height, n + "urug'ga qarab o'zgardi")
+		# ko'p o'yinchi: har bazaga yo'l bor, joyi ochiq, yonida kamida ikki kon
+		for k: int in [4, 6, 8]:
+			if k > d.slots: continue
+			var B := Sim.new(5, 50, 0, "normal", "", "", true, true, id, _lobby(k, range(k)))
+			ok(B.sides.size() == k and B.starts[0] == d.seats[0], n + "%d o'yinchi" % k)
+			for o in B.sides:
+				var s := B.starts[o]
+				var open := 0
+				for y in range(s.y - 10, s.y + 11): for x in range(s.x - 10, s.x + 11): open += int(x >= 0 and y >= 0 and x < B.W and y < B.H and B.terrain[y * B.W + x] < 2 and B.height[y * B.W + x] == B.height[s.y * B.W + s.x])
+				ok(open > 200, n + "%d o'yinchi, baza %s tor: %d" % [k, s, open])
+				ok(o == 0 or _way(B, B.starts[0] + Vector2i(3, 3), s + Vector2i(3, 3)) > 0, n + "%d o'yinchi, baza %s ajralib qolgan" % [k, s])
+				ok(Array(B.wells).filter(func(w: int) -> bool: return U.hyp(w % B.W - s.x, w / B.W - s.y) < 24).size() >= 2, n + "%d o'yinchi, baza %s yonida kon kam" % [k, s])
+			B.close()
+		print(n, "omonat qoya %d, konlar %d" % [other.loose.size(), m.wells.size()])
+		other.close()
+
+## Simmetriyasiz xaritada tomonlar tengligi: har bazaning eng yaqin 2, 4 va hamma konigacha yo'li, oddiy ruda miqdori, suvi
+func _fair(S: Sim, n: String) -> void:
+	var sums: Array[Array] = []
+	for s in S.starts:
+		var ways: Array[float] = []
+		for w in S.wells:
+			var l := _way(S, s + Vector2i(3, 3), Vector2i(w % S.W, w / S.W))
+			ok(l > 0, n + "konga yo'l topilmadi")
+			ways.append(l)
+		var by := ways.duplicate()
+		by.sort()
+		var near := 0
+		for i in S.W * S.H: if S.ore[i] > 0 and not S.is_rich(i) and U.hyp(i % S.W - s.x, i / S.W - s.y) < 26: near += S.ore[i]
+		var pts := 0.0
+		for e in S.entities: if e.def.has("point"): pts += _way(S, s + Vector2i(3, 3), Vector2i(e.tx - 1, e.ty - 1))
+		sums.append([by[0] + by[1], by[0] + by[1] + by[2] + by[3], by.reduce(func(a: float, b: float) -> float: return a + b), near, pts])
+		print(n, "baza %s: konlargacha %s, yaqin ruda %d, nuqtalargacha %.0f, suv %s" % [s, str(ways.map(func(v: float) -> int: return int(v))), near, pts, S.possible("shipyard", sums.size() - 1)])
+	for k in 5:
+		var q := sums.map(func(v: Array) -> float: return float(v[k]))
+		ok(q.max() <= q.min() * 1.15, n + "tomonlar teng emas: %s %s" % [["2 kon", "4 kon", "hamma kon", "yaqin ruda", "nuqtalar"][k], str(q)])
+
+## Yo'l uzunligi, katak (-1 — yo'q)
+func _way(S: Sim, a: Vector2i, b: Vector2i) -> float:
+	var q: Variant = S.path.find(a.x, a.y, b.x, b.y, Pathfinder.LAND, false)
+	if q == null: return -1.0
+	var s := 0.0
+	var w := Vector2(a)
+	for v: int in q:
+		s += w.distance_to(Vector2(v % S.W, v / S.W))
+		w = Vector2(v % S.W, v / S.W)
+	return s
