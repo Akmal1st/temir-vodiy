@@ -491,7 +491,6 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 						u.tries = 0
 		"mine":
 			var i := S.tile_of(u.x, u.y)
-			u.dir += dt * 0.6
 			if S.ore[i] <= 0:
 				u.pref_tile = i
 				u.hs = "return" if u.cargo >= cap * 0.8 else "seek"

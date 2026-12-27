@@ -16,6 +16,7 @@ const TESTS := {
 	yol_xaritasi = KERAK,
 	umumiy_yol = KERAK,
 	bolaklash = KERAK,
+	uzoq_yol = KERAK,
 }
 
 ## 40 birlik xarita bo'ylab yetib boradi va taqiqlangan katakka kirmaydi
@@ -427,3 +428,84 @@ func bolaklash() -> void:
 		out.append(S.entities.map(func(e: Ent) -> Array: return [e.kind, e.x, e.y, e.hp, e.order]) + [S.time, S.players[1].credits])
 		S.close()
 	ok(out[0] == out[1], "bo'laklab hisoblangan qadam natijasi farq qildi")
+
+## Uzoq qidiruv kadrlarga bo'linadi: natijasi birdan qidirilgani bilan bir xil, birliklar va saf tez yo'lga chiqadi
+func uzoq_yol() -> void:
+	var S := Sim.new(26, 140, 0, "normal", "", "", true, true, 3)
+	S.ai.mode = "off"
+	var P := S.path
+	var a := S.starts[0]
+	var b := S.starts[1]
+	var most := 0
+	for k in 6:
+		var f := P.nearest_free(a.x + k * 2 - 6, a.y + 5, a.x, a.y)
+		var g := P.nearest_free(b.x + 5, b.y + k * 2 - 6, b.x, b.y)
+		P._long.clear()
+		P.work = 0
+		var whole: PackedInt32Array = P.find(f.x, f.y, g.x, g.y, Pathfinder.LAND, k % 2 == 0)
+		most = maxi(most, P.work)
+		P._long.clear()
+		var q := P.start(f.x, f.y, g.x, g.y, Pathfinder.LAND, k % 2 == 0)
+		var n := 0
+		while true:
+			var w := P.work
+			var end := P.go(q, 170)
+			ok(P.work - w <= 170, "bo'lak me'yordan oshdi: %d" % (P.work - w))
+			if end: break
+			n += 1
+			if n % 3 == 0: P.find(a.x, a.y + 4, a.x + 6, a.y + 6)   # orada boshqa qidiruv
+		ok(q.path == whole and n > 0, "bo'laklab topilgan yo'l farq qildi (%d)" % k)
+	ok(most > Sim.PATH_WORK * 2, "sinov yo'li qisqa: %d katak" % most)
+	ok(P._sets.size() <= 2, "ishchi massivlar ko'paydi: %d" % P._sets.size())
+	# bitta birlik va saf: yarim soniyada qo'zg'aladi, bir bo'lakda ko'p ish qilinmaydi
+	var goal := Vector2(P.nearest_free(b.x + 5, b.y, b.x, b.y)) * 32.0 + Vector2(16, 16)
+	var units: Array[Ent] = []
+	for k in 9:
+		var c := P.nearest_free(a.x + k % 3 * 2 - 2, a.y + 5 + k / 3 * 2, a.x, a.y)
+		units.append(S.create_unit(0, "ltank", c.x * 32.0 + 16, c.y * 32.0 + 16))
+	S.step(U.TICK)
+	P._long.clear()
+	S.order_group(units, goal.x, goal.y)
+	ok(units.all(func(u: Ent) -> bool: return u.waiting and u.moving()), "saf uzoq yo'lni kutmadi")
+	var d := bytes_to_var(var_to_bytes(S.serialize())) as Dictionary
+	var steps := 0
+	while units.any(func(u: Ent) -> bool: return u.waiting) and steps < 60:
+		S.begin(U.TICK)
+		while S.pending():
+			var going: bool = S._stage == 0 and S._routed < 2 and not S._job.is_empty() and not S._job.q.done
+			var w := P.work if S._routed else 0   # birinchi bo'lakda hisob noldan boshlanadi
+			S._slice()
+			if going: ok(P.work - w <= Sim.PATH_BIT, "bitta bo'lakda %d katak" % (P.work - w))   # tekislash alohida bo'lak
+		S.finish()
+		steps += 1
+	ok(steps <= 15, "saf %d qadam kutdi" % steps)
+	ok(units.filter(func(u: Ent) -> bool: return u.path.size() > 2 and u.tight != 9999).size() >= 3, "saf umumiy yo'lga chiqmadi")
+	# kutib turgan saf saqlansa, yuklangach har kim yo'lini o'zi topadi
+	var S2 := Sim.restore(d)
+	_run(S2, 3)
+	ok(S2._path_q.is_empty() and S2.entities.all(func(e: Ent) -> bool: return not e.waiting), "yuklangach navbat bo'shamadi")
+	ok(units.all(func(u: Ent) -> bool: return Vector2(S2.get_ent(u.id).x, S2.get_ent(u.id).y).distance_to(Vector2(u.x, u.y)) > 30), "yuklangan saf qo'zg'almadi")
+	S2.close()
+	# to'xtatilgan va qayta buyruq olgan birlik eski qidiruv natijasini olmaydi
+	var u := units[0]
+	for v in units: S.order_stop(v)
+	P._long.clear()
+	S.step(U.TICK)
+	S.order_move(u, goal.x, goal.y)
+	ok(u.waiting and S._job.get("u") == u.id, "qidiruv boshlanmadi")
+	S.order_stop(u)
+	_run(S, 1)
+	ok(not u.moving() and not u.waiting and S._job.is_empty(), "to'xtatilgan birlik yurib ketdi")
+	S.order_move(u, goal.x, goal.y)
+	S.order_move(u, u.x + 96, u.y)
+	_run(S, 0.5)
+	ok(not u.waiting and u.ox < goal.x - 200 or absf(u.oy - goal.y) > 200, "yangi buyruq bajarilmadi")
+	# navbatga (Shift) berilgan uzoq buyruq kadrni to'xtatmaydi, yo'lagi keyin yoziladi
+	P._long.clear()
+	for v in units: S.order_stop(v)
+	S.step(U.TICK)
+	S.order_group(units, units[0].x + 64, units[0].y + 64)
+	S.order_group(units, goal.x, goal.y, false, true)
+	_run(S, 1)
+	ok(units.all(func(v: Ent) -> bool: return v.queue.all(func(q: Dictionary) -> bool: return not q.has("wait"))), "navbatdagi saf yo'lsiz qoldi")
+	S.close()

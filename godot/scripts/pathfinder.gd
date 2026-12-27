@@ -12,10 +12,6 @@ var _pass: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray(), Packe
 var _lab: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 var _pver := -1
 var _lver: Array[int] = [-1, -1, -1]
-var _g := PackedFloat32Array()
-var _from := PackedInt32Array()
-var _stamp := PackedInt32Array()
-var _closed := PackedInt32Array()
 var _gen := 0
 # katak -> 8 qo'shnisidan qaysilariga o'tsa bo'ladi (bitlar NX/NY tartibida) va yonida to'siq bormi: qidiruvda hamma tekshiruv shu ikki o'qishga tushadi
 var _nb: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray(), PackedByteArray()]
@@ -30,7 +26,6 @@ func _init(sim: Sim) -> void:
 	W = S.W
 	H = S.H
 	N = W * H
-	_g.resize(N); _from.resize(N); _stamp.resize(N); _closed.resize(N)
 
 func _refresh() -> void:
 	if _pver == S.bld_ver: return
@@ -296,57 +291,131 @@ func _near_wall(x: int, y: int, ps: PackedByteArray) -> bool:
 		if not ps[i - 1] or not ps[i] or not ps[i + 1]: return true
 	return false
 
+## Bitta qidiruv. Uzoq yo'l bir zumda tugamaydi: `go` uni bo'laklab davom ettiradi, natijasi qanday bo'linganiga bog'liq emas
+class Search:
+	var done := false
+	var path: Variant = null      # katak indekslari yoki null (yo'l yo'q)
+	var ver := 0                  # boshlangandagi bld_ver
+	var mode := 0
+	var wide := false
+	var avoid: PackedByteArray
+	var start := 0
+	var target := 0
+	var far := false
+	var pull := 1.05
+	var best := 0
+	var best_h := 0.0
+	var gen := 0
+	var size := 0
+	var hi: PackedInt32Array
+	var hf: PackedFloat64Array
+	# ishchi massivlar: to'xtab turgan qidiruvniki o'zida, boshqasi `_sets` dan boshqa to'plam oladi
+	var cost: PackedFloat32Array
+	var from: PackedInt32Array
+	var stamp: PackedInt32Array
+	var closed: PackedInt32Array
+
+var _sets: Array[Array] = []
+
 ## Katak indekslari ro'yxati yoki null (yo'l yo'q). avoid: band kataklar (+narx), wide: katta texnika.
 func find(sx: int, sy: int, gx: int, gy: int, mode := LAND, wide := false, avoid := PackedByteArray()) -> Variant:
+	var q := start(sx, sy, gx, gy, mode, wide, avoid)
+	go(q, N * 8)
+	return q.path
+
+func start(sx: int, sy: int, gx: int, gy: int, mode := LAND, wide := false, avoid := PackedByteArray()) -> Search:
+	var s := Search.new()
+	s.ver = S.bld_ver
+	s.mode = mode
+	s.wide = wide and mode != AIR
+	s.avoid = avoid
+	s.done = true
 	_refresh()
-	var ps := _pass[mode]
 	var goal := _nearest(gx, gy, sx, sy, 20 if mode == WATER else 8, mode)
-	var start := sy * W + sx
+	var from := sy * W + sx
 	if mode != AIR:
 		var lab := regions(mode)
-		var id := lab[start]
+		var id := lab[from]
 		if id and (goal.x < 0 or lab[goal.y * W + goal.x] != id):
 			goal = _nearest(gx, gy, sx, sy, maxi(W, H), mode, lab, id)
-	if goal.x < 0: return null
+	if goal.x < 0: return s
 	gx = goal.x
 	gy = goal.y
-	var target := gy * W + gx
-	if start == target: return PackedInt32Array()
-	var far := S.gen > 1 and mode != AIR and maxi(absi(sx - gx), absi(sy - gy)) > (40 if N >= 14000 else 28)
-	if far:
+	s.start = from
+	s.target = gy * W + gx
+	if from == s.target:
+		s.path = PackedInt32Array()
+		return s
+	s.far = S.gen > 1 and mode != AIR and maxi(absi(sx - gx), absi(sy - gy)) > (40 if N >= 14000 else 28)
+	if s.far:
 		var got := _share(sx, sy, gx, gy, mode, wide, avoid)
-		if not got.is_empty(): return got
+		if not got.is_empty():
+			s.path = got
+			return s
+	s.done = false
 	_gen += 1
-	var gen := _gen
+	s.gen = _gen
+	if _sets.is_empty():
+		s.cost.resize(N); s.from.resize(N); s.stamp.resize(N); s.closed.resize(N)
+	else:
+		var a: Array = _sets.pop_back()
+		s.cost = a[0]; s.from = a[1]; s.stamp = a[2]; s.closed = a[3]
+	var dx0 := absi(sx - gx)
+	var dy0 := absi(sy - gy)
+	# katta xaritada uzoq yo'l: maqsadga ko'proq intiladi (yo'l bir necha foiz uzunroq, qidiruv bir necha barobar tez)
+	s.pull = 1.05 if N < 14000 else 1.05 + clampf((maxi(dx0, dy0) - 25) / 100.0, 0, 0.35)
+	s.best = from
+	s.best_h = maxi(dx0, dy0) + 0.414 * mini(dx0, dy0)
+	s.stamp[from] = _gen
+	s.cost[from] = 0
+	s.from[from] = -1
+	s.hi.append(from)
+	s.hf.append(s.best_h)
+	s.size = 1
+	return s
+
+## Tashlab ketilgan qidiruv: massivlari keyingisiga qoladi
+func drop(s: Search) -> void:
+	if s.done: return
+	s.done = true
+	_sets.append([s.cost, s.from, s.stamp, s.closed])
+	s.cost = PackedFloat32Array(); s.from = PackedInt32Array(); s.stamp = PackedInt32Array(); s.closed = PackedInt32Array()
+
+## Qidiruvni ko'pi bilan `most` katakka davom ettiradi. true — tugadi (natijasi `path` da)
+func go(s: Search, most: int) -> bool:
+	if s.done: return true
+	_refresh()
+	var mode := s.mode
+	var gen := s.gen
+	var target := s.target
+	var start := s.start
+	var gx := target % W
+	var gy := target / W
+	var avoid := s.avoid
 	var use_avoid := not avoid.is_empty()
-	wide = wide and mode != AIR
+	var wide := s.wide
 	var ramp := S.ramp
 	var hilly := mode != AIR
 	var nb := _masks(mode)
 	var near := _wall[mode]
-	# ishchi massivlar mahalliy o'zgaruvchida: tez, nusxalanmasligi uchun a'zo o'zgaruvchi vaqtincha bo'shatiladi
-	var cost := _g
-	var from := _from
-	var stamp := _stamp
-	var closed := _closed
-	_g = PackedFloat32Array(); _from = PackedInt32Array(); _stamp = PackedInt32Array(); _closed = PackedInt32Array()
-	var hi := PackedInt32Array()
-	var hf := PackedFloat64Array()
+	var pull := s.pull
+	var best := s.best
+	var best_h := s.best_h
+	# ishchi massivlar mahalliy o'zgaruvchida: tez, nusxalanmasligi uchun obyektdagisi vaqtincha bo'shatiladi
+	var cost := s.cost
+	var from := s.from
+	var stamp := s.stamp
+	var closed := s.closed
+	var hi := s.hi
+	var hf := s.hf
+	s.cost = PackedFloat32Array(); s.from = PackedInt32Array(); s.stamp = PackedInt32Array(); s.closed = PackedInt32Array()
+	s.hi = PackedInt32Array(); s.hf = PackedFloat64Array()
 	var step := PackedInt32Array()
 	for k in 8: step.append(NY[k] * W + NX[k])
-	var dx0 := absi(sx - gx)
-	var dy0 := absi(sy - gy)
-	# katta xaritada uzoq yo'l: maqsadga ko'proq intiladi (yo'l bir necha foiz uzunroq, qidiruv bir necha barobar tez)
-	var pull := 1.05 if N < 14000 else 1.05 + clampf((maxi(dx0, dy0) - 25) / 100.0, 0, 0.35)
-	var best := start
-	var best_h := maxi(dx0, dy0) + 0.414 * mini(dx0, dy0)
-	stamp[start] = gen
-	cost[start] = 0
-	from[start] = -1
-	hi.append(start)
-	hf.append(best_h)
-	var size := 1
-	while size > 0:
+	var size := s.size
+	var stop := work + most
+	var found := false
+	while size > 0 and work < stop:
 		# uyumdan eng arzoni olinadi
 		var cur := hi[0]
 		size -= 1
@@ -368,6 +437,7 @@ func find(sx: int, sy: int, gx: int, gy: int, mode := LAND, wide := false, avoid
 		work += 1
 		if cur == target:
 			best = cur
+			found = true
 			break
 		var cx := cur % W
 		var cy := cur / W
@@ -407,17 +477,26 @@ func find(sx: int, sy: int, gx: int, gy: int, mode := LAND, wide := false, avoid
 					p = q
 				hi[p] = ni
 				hf[p] = f
-	_g = cost; _from = from; _stamp = stamp; _closed = closed
+	if size > 0 and not found:
+		s.cost = cost; s.from = from; s.stamp = stamp; s.closed = closed
+		s.hi = hi; s.hf = hf
+		s.size = size
+		s.best = best
+		s.best_h = best_h
+		return false
+	s.done = true
 	var path := PackedInt32Array()
 	var c := best
 	while c != start and c != -1:
 		path.append(c)
-		c = _from[c]
+		c = from[c]
 	path.reverse()
-	if far and best == target:
-		_long.append({at = S.time, ver = S.bld_ver, mode = mode, wide = wide, path = path})
+	s.path = path
+	_sets.append([cost, from, stamp, closed])
+	if s.far and best == target:
+		_long.append({at = S.time, ver = s.ver, mode = mode, wide = wide, path = path})
 		if _long.size() > 40: _long.pop_front()
-	return path
+	return true
 
 ## Orada qurilgan bino yo'lni to'smaganmi
 func _still_open(p: PackedInt32Array, mode: int) -> bool:

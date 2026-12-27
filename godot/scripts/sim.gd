@@ -600,27 +600,106 @@ func board(units: Array[Ent], cars: Array[Ent], append := false) -> int:
 func tile_of(x: float, y: float) -> int:
 	return floori(y / T) * W + floori(x / T)
 
-const PATH_WORK := 500          # bitta qadamda qidiriladigan kataklar me'yori
+const PATH_WORK := 500          # bir qadamda darhol qidiriladigan kataklar me'yori, ortig'i navbatga
+const PATH_STEP := 1000         # navbat va to'xtab turgan uzoq qidiruvga bir qadamda ajratiladigani
+const PATH_BIT := 300           # shundan bitta bo'lakda (kadrda) ko'pi bilan
 var _path_q: Array[int] = []    # yo'li keyingi qadamlarga qoldirilgan birliklar
 var ore_seen := {}              # ruda bo'lgan kataklar (chizish uchun: butun xaritani aylanmaslik)
 
 ## Buyruq yo'li. Katta xaritada butun guruh bir qadamda yo'l qidirsa, o'yin tutiladi: me'yordan oshgani navbatga qoladi
-func route(u: Ent, px: float, py: float) -> void:
-	if gen == 1 or u.mode == Pathfinder.AIR or (path.work < PATH_WORK and _path_q.is_empty()):
-		set_path(u, px, py)
+func route(u: Ent, px: float, py: float, how := FREE) -> void:
+	if gen == 1 or u.mode == Pathfinder.AIR:
+		set_path(u, px, py, _occupied(u) if how == DODGE else PackedByteArray())
 		return
+	if not _job.is_empty() and _job.u == u.id:
+		if u.waiting and Vector2(px, py).distance_to(Vector2(_job.x, _job.y)) < T * 4:
+			u.pi = 0
+			u.path = PackedVector2Array([Vector2(_job.x, _job.y)])   # nishon ozgina siljidi: qidiruv davom etaveradi
+			return
+		_drop_job()
+	_how.erase(u.id)
 	u.pi = 0
+	if path.work < PATH_WORK and _job.is_empty() and _path_q.is_empty() and _group_q.is_empty():
+		_seek(u, px, py, how)
+		if path.go(_job.q, PATH_WORK - path.work): _job_done()
+		else:
+			u.waiting = true
+			u.path = PackedVector2Array([Vector2(px, py)])
+		return
 	u.path = PackedVector2Array([Vector2(px, py)])
+	if how: _how[u.id] = how
 	if not u.waiting or not _path_q.has(u.id): _path_q.append(u.id)
 	u.waiting = true
 
-func _route_next() -> void:
-	path.work = 0
-	while not _path_q.is_empty() and path.work < PATH_WORK:
+# Uzoq qidiruv bitta kadrni to'xtatmasligi uchun bo'laklarga bo'linadi: `_job` — boshlangani (birlik yoki saf uchun)
+enum { FREE, DODGE, CENTER }    # DODGE: tiqilgan birlik yonidagilarni ham aylanib o'tadi, CENTER: avval katagining markaziga qaytadi
+var _job := {}
+var _how := {}                  # navbatdagi birlikning FREE dan boshqa usuli
+var _group_q: Array[Dictionary] = []   # umumiy yo'li hali qidirilmagan saflar
+
+func _seek(u: Ent, px: float, py: float, how: int, again := 0) -> void:
+	var avoid := _occupied(u) if how == DODGE else _parked(u)
+	var gx := clampi(floori(px / T), 0, W - 1)
+	var gy := clampi(floori(py / T), 0, H - 1)
+	_job = {u = u.id, x = px, y = py, how = how, again = again, avoid = avoid,
+		q = path.start(floori(u.x / T), floori(u.y / T), gx, gy, u.mode, not u.infantry and u.radius >= 11, avoid)}
+
+func _drop_job() -> void:
+	path.drop(_job.q)
+	_job = {}
+
+func _job_done() -> void:
+	var j := _job
+	_job = {}
+	# qidiruv davomida yo'l ustiga bino qurilgan bo'lsa, bir marta qaytadan
+	var torn: bool = j.q.ver != bld_ver and j.again == 0 and j.q.path != null and not path._still_open(j.q.path, j.q.mode)
+	if j.has("g"):
+		if torn: _seek_group(j.g, 1)
+		else: _group_done(j.g, j.q.path)
+		return
+	var u := get_ent(j.u)
+	if u == null or u.dead: return
+	if torn:
+		_seek(u, j.x, j.y, j.how, 1)
+		u.waiting = true
+		u.path = PackedVector2Array([Vector2(j.x, j.y)])
+		return
+	_take_path(u, j.q.path, j.x, j.y, j.avoid)
+	if j.how == CENTER:
+		var c := tile_of(u.x, u.y)
+		u.path.insert(0, Vector2((c % W) * T + T / 2.0, (c / W) * T + T / 2.0))
+
+## Navbatdagi keyingi qidiruvni boshlaydi (saflar oldin). false: navbat bo'sh
+func _next_job() -> bool:
+	while not _group_q.is_empty():
+		var g: Dictionary = _group_q.pop_front()
+		if _group_waits(g):
+			_seek_group(g)
+			return true
+	while not _path_q.is_empty():
 		var u := get_ent(_path_q.pop_front())
-		if u == null or u.dead or not u.waiting: continue
-		if u.path.is_empty(): u.waiting = false   # orada to'xtatilgan
-		else: set_path(u, u.path[-1].x, u.path[-1].y)
+		if u == null: continue
+		var how: int = _how.get(u.id, FREE)
+		_how.erase(u.id)
+		if u.dead or not u.waiting: continue
+		if u.path.is_empty():   # orada to'xtatilgan
+			u.waiting = false
+			continue
+		_seek(u, u.path[-1].x, u.path[-1].y, how)
+		return true
+	return false
+
+func _route_next() -> bool:
+	if _job.is_empty() and not _next_job(): return false
+	if not _job.has("g"):
+		var u := get_ent(_job.u)
+		if u == null or u.dead or not u.waiting or u.path.is_empty():
+			if u != null: u.waiting = false
+			_drop_job()
+			return true
+	if _job.q.done: _job_done()   # yo'lni tekislash ham ish: alohida bo'lakda
+	else: path.go(_job.q, mini(PATH_BIT, PATH_STEP - path.work))
+	return path.work < PATH_STEP
 
 func set_path(u: Ent, px: float, py: float, avoid := PackedByteArray()) -> bool:
 	u.waiting = false
@@ -638,9 +717,17 @@ func set_path(u: Ent, px: float, py: float, avoid := PackedByteArray()) -> bool:
 		return true
 	if avoid.is_empty(): avoid = _parked(u)
 	var p: Variant = path.find(floori(u.x / T), floori(u.y / T), gx, gy, u.mode, not u.infantry and u.radius >= 11, avoid)
+	return _take_path(u, p, px, py, avoid)
+
+func _take_path(u: Ent, p: Variant, px: float, py: float, avoid: PackedByteArray) -> bool:
+	u.waiting = false
+	u.tight = 9999
+	u.pi = 0
 	if p == null:
 		u.path = PackedVector2Array()
 		return false
+	var gx := clampi(floori(px / T), 0, W - 1)
+	var gy := clampi(floori(py / T), 0, H - 1)
 	var pts := PackedVector2Array()
 	for i: int in p: pts.append(Vector2((i % W) * T + T / 2.0, (i / W) * T + T / 2.0))
 	u.stuck_t = 0
@@ -727,7 +814,7 @@ func move_along(u: Ent, dt: float) -> bool:
 			u.stuck_t = 0
 			u.last = Vector2.INF
 			if U.hyp(goal.x - u.x, goal.y - u.y) < T * (1.2 + u.stuck_n * 0.4): return _arrive(u)
-			set_path(u, goal.x, goal.y, _occupied(u))
+			route(u, goal.x, goal.y, DODGE)
 			return false
 	# Olomon ichida nuqtaga aniq yetolmay tebranib turgan birlik yetib kelgan hisoblanadi
 	if u.pi == u.path.size() - 1 and dist < T * 1.5:
@@ -744,7 +831,7 @@ func move_along(u: Ent, dt: float) -> bool:
 	if u.mode != Pathfinder.AIR:
 		var la := minf(dist, T * 0.8) / maxf(dist, 0.001)
 		if bld[tile_of(wp.x, wp.y)] or bld[tile_of(u.x + dx * la, u.y + dy * la)]:
-			set_path(u, u.path[-1].x, u.path[-1].y)
+			route(u, u.path[-1].x, u.path[-1].y)
 			return false
 	# burchakni yumaloq oladi: oraliq nuqtaga yaqinlashganda keyingisi ochiq ko'rinsa, o'shanga buriladi
 	if dist < CORNER and dist > step and u.pi + 1 < u.path.size() and u.mode != Pathfinder.AIR and path.clear_line(Vector2(u.x, u.y), u.path[u.pi + 1], 3.0 if u.infantry else u.radius * 0.6, u.mode):
@@ -762,8 +849,10 @@ func move_along(u: Ent, dt: float) -> bool:
 		if u.mode != Pathfinder.AIR and next != here and path.passable(here, u.mode) and not (path.passable(next, u.mode) and path.step_ok(here, next, u.mode)):
 			# jarlikdan ham sakramasin (yopiq pastlikka tushib qolmaydi)
 			# itarilgan birlik burchakni kesib o'tmasin: katak markazidan qayta yo'l
-			set_path(u, u.path[-1].x, u.path[-1].y)
-			u.path.insert(0, Vector2((here % W) * T + T / 2.0, (here / W) * T + T / 2.0))
+			if gen == 1:
+				set_path(u, u.path[-1].x, u.path[-1].y)
+				u.path.insert(0, Vector2((here % W) * T + T / 2.0, (here / W) * T + T / 2.0))
+			else: route(u, u.path[-1].x, u.path[-1].y, CENTER)
 			return false
 		u.x = nx
 		u.y = ny
@@ -853,7 +942,11 @@ func _execute(u: Ent, q: Dictionary) -> bool:
 		# saf yo'li faqat hisoblangan joyidan boshlansa yaroqli
 		var lane: PackedVector2Array = q.get("via", PackedVector2Array())
 		if not lane.is_empty() and Vector2(u.x, u.y).distance_to(q.src) > T: lane = PackedVector2Array()
-		order_move(u, q.x, q.y, q.type == "amove", lane)
+		var hold := _group_alive(q.get("wait", 0))   # safning umumiy yo'li hali qidirilyapti
+		order_move(u, q.x, q.y, q.type == "amove", PackedVector2Array([Vector2(q.x, q.y)]) if hold else lane)
+		if hold:
+			u.waiting = true
+			_path_q.erase(u.id)
 		u.pace = q.get("pace", 0.0)
 		u.form = q.get("form", 0)
 		u.gap = q.get("gap", 0.0)
@@ -935,7 +1028,17 @@ func _order_formation(units: Array[Ent], goal: Vector2, attack: bool, append: bo
 	var id := (hash([time, units[0].id, goal]) & 0x3fffffff) + 1 if march and n > 1 else 0
 	var via := {}
 	var tight := {}
-	if id: via = _lanes(units, goal, center, from, off, slot, tight)
+	var group := {}
+	if id and units[0].mode != Pathfinder.AIR:
+		group = {id = id, units = units, goal = goal, from = from, off = off, slot = slot, orders = {}, homes = {}, append = append}
+		_lead(group, center)
+		if gen == 1 or (_job.is_empty() and _group_q.is_empty() and path.work < PATH_WORK):
+			_seek_group(group)
+			if path.go(_job.q, W * H * 8 if gen == 1 else PATH_WORK):
+				via = _lanes(group, _job.q.path, tight)
+				_job = {}
+				group = {}
+		else: _group_q.append(group)
 	var orders := {}
 	for u in units:
 		var q := {type = "amove" if attack or patrol else "move", x = slot[u].x, y = slot[u].y, pace = 0.0, form = id, gap = gap[u], tight = tight.get(u, -1)}
@@ -943,15 +1046,16 @@ func _order_formation(units: Array[Ent], goal: Vector2, attack: bool, append: bo
 			q.via = via[u]
 			q.src = from[u]
 		orders[u] = q
+		if not group.is_empty():
+			q.wait = id
+			group.orders[u] = q
 		if not patrol: give(u, q, append)
 		elif append and u.patrol: u.queue.append(q)
 		else:
 			var home := {type = "amove", x = u.x, y = u.y, pace = 0.0, form = id, gap = gap[u]}
 			if via.has(u):
-				var back: PackedVector2Array = via[u].slice(0, -1)
-				back.reverse()
-				back.append(from[u])
-				home.merge({via = back, src = slot[u], tight = 9999 if tight.has(u) else -1})
+				home.merge(_way_back({from = from, slot = slot}, u, via[u], tight.has(u)))
+			if not group.is_empty(): group.homes[u] = home
 			u.queue.assign([q, home])
 			u.patrol = true
 			next_order(u)
@@ -1026,21 +1130,71 @@ func _fit_slots(units: Array[Ent], goal: Vector2, fwd: Vector2, lat: Vector2, of
 			if keep.size() < was[0].size(): spots[q] = [keep, keep_r]
 	return out
 
+## Umumiy yo'l qaysi birlikdan qidiriladi
+func _lead(g: Dictionary, center: Vector2) -> void:
+	g.lead = g.units[0]
+	g.wide = false
+	for u: Ent in g.units:
+		if g.from[u].distance_squared_to(center) < g.from[g.lead].distance_squared_to(center): g.lead = u
+		g.wide = g.wide or (not u.infantry and u.radius >= 11)
+
+func _seek_group(g: Dictionary, again := 0) -> void:
+	var at: Vector2 = g.from[g.lead]
+	g.park = _park_map(g.from)
+	_job = {u = 0, g = g, again = again, q = path.start(floori(at.x / T), floori(at.y / T), floori(g.goal.x / T), floori(g.goal.y / T), g.lead.mode, g.wide, g.park)}
+
+func _group_alive(id: int) -> bool:
+	if id == 0: return false
+	return (_job.has("g") and _job.g.id == id) or _group_q.any(func(g: Dictionary) -> bool: return g.id == id)
+
+## Shu saf buyrug'ini hali kutayotgan yoki navbatida turgan birlik bormi
+func _group_waits(g: Dictionary) -> bool:
+	return g.units.any(func(u: Ent) -> bool: return not u.dead and ((u.waiting and u.form == g.id) or g.orders[u] in u.queue))
+
+## Saf yo'li topildi: kutib turganlar yo'lga chiqadi, navbatdagi buyruqlarga yo'lak yoziladi
+func _group_done(g: Dictionary, found: Variant) -> void:
+	var tight := {}
+	var via := _lanes(g, found, tight)
+	for u: Ent in g.units:
+		var q: Dictionary = g.orders[u]
+		q.erase("wait")
+		if via.has(u):
+			q.via = via[u]
+			q.src = g.from[u]
+			q.tight = tight.get(u, -1)
+			if g.homes.has(u): g.homes[u].merge(_way_back(g, u, via[u], tight.has(u)), true)
+		if u.dead or not u.waiting or u.form != g.id or u.path.is_empty() or u.path[-1] != Vector2(q.x, q.y): continue
+		u.waiting = false
+		if via.has(u) and Vector2(u.x, u.y).distance_to(q.src) <= T:
+			u.pi = 0
+			u.stuck_t = 0
+			u.path = via[u]
+			u.tight = q.tight
+		else:
+			route(u, q.x, q.y)
+			u.tight = 9999
+	_hold_forms()
+
+static func _way_back(g: Dictionary, u: Ent, lane: PackedVector2Array, narrow: bool) -> Dictionary:
+	var back := lane.slice(0, -1)
+	back.reverse()
+	back.append(g.from[u])
+	return {via = back, src = g.slot[u], tight = 9999 if narrow else -1}
+
 ## Umumiy yo'l bir marta qidiriladi, har birlik unga o'z yon oralig'ida parallel yuradi. Tor joyda oraliq yarmiga yoki nolga siqiladi (tight: shunday oxirgi nuqta).
 ## Yo'li to'siqqa tushgan birlik lug'atga kirmaydi: u yo'lni o'zi qidiradi
-func _lanes(units: Array[Ent], goal: Vector2, center: Vector2, from: Dictionary, off: Dictionary, slot: Dictionary, tight: Dictionary) -> Dictionary:
+func _lanes(g: Dictionary, found: Variant, tight: Dictionary) -> Dictionary:
 	var out := {}
-	var mode := units[0].mode
-	if mode == Pathfinder.AIR or not _path_q.is_empty(): return out
-	var lead := units[0]
-	var wide := false
-	for u in units:
-		if from[u].distance_squared_to(center) < from[lead].distance_squared_to(center): lead = u
-		wide = wide or (not u.infantry and u.radius >= 11)
-	var at: Vector2 = from[lead]
-	var park := _park_map(from)
-	var found: Variant = path.find(floori(at.x / T), floori(at.y / T), floori(goal.x / T), floori(goal.y / T), mode, wide, park)
 	if found == null or found.is_empty(): return out
+	var units: Array[Ent] = g.units
+	var goal: Vector2 = g.goal
+	var from: Dictionary = g.from
+	var off: Dictionary = g.off
+	var slot: Dictionary = g.slot
+	var lead: Ent = g.lead
+	var at: Vector2 = from[lead]
+	var park: PackedByteArray = g.park
+	var mode := lead.mode
 	var pts := PackedVector2Array()
 	for i: int in found: pts.append(Vector2(i % W, i / W) * T + Vector2(T, T) / 2)
 	if tile_of(goal.x, goal.y) != tile_of(pts[-1].x, pts[-1].y): return out
@@ -1506,17 +1660,19 @@ func finish() -> void:
 func advance(until: int) -> void:
 	while _stage < DONE and Time.get_ticks_usec() < until: _slice()
 
-var _routed := false
+var _routed := 0     # 0 — boshlanmagan, 1 — davom etyapti, 2 — tugadi
 func _slice() -> void:
 	var dt := _dt
 	match _stage:
 		0:
-			if not _routed:   # yo'l qidirish alohida bo'lak: uzun yo'l boshqa ishlar bilan bitta kadrga tushmasin
-				_routed = true
+			# yo'l qidirish alohida bo'laklar: uzun yo'l boshqa ishlar bilan bitta kadrga tushmasin
+			if _routed == 0:
 				time += dt
-				_route_next()
+				path.work = 0
+			if _routed < 2:
+				_routed = 1 if _route_next() else 2
 				return
-			_routed = false
+			_routed = 0
 			_form_t -= dt
 			if _form_t <= 0:
 				_form_t = 0.2
@@ -1658,6 +1814,8 @@ func score() -> int:
 
 ## Sim <-> Pathfinder/AI halqasini uzadi (RefCounted o'zi tozalanmaydi)
 func close() -> void:
+	_job = {}
+	_group_q.clear()
 	path.S = null
 	_mind = null
 	ai.S = null

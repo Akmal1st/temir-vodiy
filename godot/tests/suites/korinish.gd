@@ -14,6 +14,7 @@ const TESTS := {
 	tuman_ruda = KERAK,
 	yaqin_atrof = KERAK,
 	ravonlik = KERAK,
+	ruda_qazish = KERAK,
 }
 
 func spritelar() -> void:
@@ -392,4 +393,47 @@ func tuman_ruda() -> void:
 	S.ore[oc] = had
 	mm.free()
 	view.free()
+	S.close()
+
+## Ruda o'zidan o'zi paydo bo'lmaydi: burg'i bo'lak otadi, uyum keyin o'sadi; yig'uvchi qazish va to'kishda jonli
+func ruda_qazish() -> void:
+	var S := Sim.new(5, 48)
+	S.show_all = true
+	S.compute_visibility()
+	var v := WorldView.new()
+	v.S = S
+	var w := S.wells[0]
+	var i := w + 2
+	var p := v._visible_tile_pos(i)
+	S.ore[i] = 0
+	v._ore_ov = Rect2(p - Vector2(300, 300), Vector2(600, 600))
+	var none := v._ore_change(i, [], p)
+	ok(v._lumps.is_empty() and v._ore_anim.is_empty() and none[2] == 0, "birinchi ko'rinishda jonlantirildi")
+	S.ore[i] = 100
+	var o := v._ore_change(i, none, p)
+	ok(v._lumps.size() == 5 and v._ore_anim.has(i), "burg'i ruda otmadi")
+	v._ore_blend(i, o)
+	ok(v._ore.is_empty(), "ruda bo'laklar tushmasdan paydo bo'ldi")
+	v.clk += WorldView.ORE_FLY + 0.1
+	v._ore_blend(i, o)
+	ok(v._ore.size() == 1 and v._ore[0][4] > 0 and v._ore[0][4] < 1, "ruda asta o'smadi")
+	v.clk += 1
+	v._ore.clear()
+	v._ore_blend(i, o)
+	ok(v._ore.size() == 1 and v._ore[0].size() == 4 and v._ore_anim.is_empty(), "o'sish tugamadi")
+	v._lumps.clear()
+	S.ore[i] = 0
+	var gone := v._ore_change(i, o, p)
+	ok(v._lumps.is_empty() and v._ore_anim.has(i) and gone[2] == 0, "qazilgan ruda asta yo'qolmadi")
+	S.ore[i] = 100
+	v._ore_ov = Rect2()
+	v._ore_anim.clear()
+	v._ore_change(i, gone, p)
+	ok(v._ore_anim.is_empty(), "ekrandan tashqaridagi ruda jonlantirildi")
+	var h := S.create_unit(0, "harvester", (w % S.W) * 32.0 + 80, (w / S.W) * 32.0 + 16)
+	h.hs = "mine"
+	ok(WorldView._digs(h), "qazish ko'rinmaydi")
+	h.order = "move"
+	ok(not WorldView._digs(h), "yurayotgan yig'uvchi qazib ko'rindi")
+	v.free()
 	S.close()
