@@ -46,7 +46,7 @@ function n3(x, y, z) {
 // ---------- Modellar ----------
 function load(dir) {
   const c = { console, Math, Uint8Array, Float32Array, Map, Object, Array }; c.window = c; c.TB = {}; vm.createContext(c);
-  for (const f of ['js/util.js', 'js/config.js', 'js/voxel.js', 'js/vxmodels.js', 'js/vxbuild.js', 'tools/godot-models.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), c, { filename: f });
+  for (const f of ['js/util.js', 'js/config.js', 'js/voxel.js', 'js/vxmodels.js', 'js/vxbuild.js', 'tools/godot-models.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8').replace(/^ +emblem\(m, .*\);$/gm, ''), c, { filename: f });   // tomdagi jamoa emblemasi chizilmaydi (foydalanuvchi qarori)
   vm.runInContext('godotExtend()', c);
   // robot modellarida o'ng tomon chegaralari teskari berilgan (y0 > y1): tartibga solinmasa ikkinchi gusenitsa va truba chizilmaydi
   const VX = c.TB.VX, raw = VX.model; VX.model = (...a) => { const m = raw(...a), fill = m.fill; m.fill = function (x0, x1, y0, y1, ...r) { return fill.call(m, x0, x1, Math.min(y0, y1), Math.max(y0, y1), ...r); }; return m; };

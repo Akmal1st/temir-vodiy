@@ -473,6 +473,23 @@ static func _nearest_ref(S: Sim, u: Ent) -> Ent:
 			best = e
 	return best
 
+# Qabul joyiga aylanib borish vaqtini shu ikkisi qoplaydi (o'zgartirilsa, ruda daromadini solishtiring)
+const DIG := 70.0         # har 0.35 s da qaziladigan ruda
+const UNLOAD := 60.0      # har 0.15 s da to'kiladigan ruda
+const DOCK_WAIT := 1.5   # qabul joyi band yoki to'silgan bo'lsa, zavod yonida shuncha kutib, turgan joyidan to'kadi
+
+## Zavodning qabul joyi: o'ng (+x) yoni; to'silgan bo'lsa old yoni
+static func dock_of(S: Sim, r: Ent) -> Vector2:
+	for c: Vector2i in [Vector2i(r.tx + r.w, r.ty + 1), Vector2i(r.tx + r.w, r.ty + r.h - 1)]:
+		if c.x < S.W and c.y < S.H and S.path.passable(c.y * S.W + c.x, Pathfinder.LAND): return (Vector2(c) + Vector2(0.5, 0.5)) * T
+	return Vector2(r.tx + 1.5, r.ty + r.h + 0.5) * T
+
+static func _dock_busy(S: Sim, u: Ent, r: Ent) -> bool:
+	for cell in S.near(r.x, r.y, T * 4.0):
+		for e: Ent in cell:
+			if e != u and e.kind == "harvester" and e.hs == "unload" and e.ref_id == r.id and not e.dead: return true
+	return false
+
 static func harvester(S: Sim, u: Ent, dt: float) -> void:
 	var cap: float = u.def.capacity
 	if u.order != "idle":
@@ -525,7 +542,7 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 			u.htimer -= dt
 			if u.htimer <= 0:
 				u.htimer = 0.35
-				var take := minf(minf(45, S.ore[i]), cap - u.cargo)
+				var take := minf(minf(DIG, S.ore[i]), cap - u.cargo)
 				S.ore[i] -= int(take)
 				u.cargo += take
 				if S.is_rich(i): u.bonus += take * Sim.RICH_BONUS
@@ -543,7 +560,9 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 				u.htimer = 3
 				return
 			u.ref_id = r.id
-			S.route(u, (r.tx + 1) * T + T / 2.0, (r.ty + r.h) * T + T / 2.0)
+			var d := dock_of(S, r)
+			S.route(u, d.x, d.y)
+			u.htimer = DOCK_WAIT
 			u.hs = "toref"
 		"toref":
 			var r := S.get_ent(u.ref_id)
@@ -551,12 +570,16 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 				u.hs = "return"
 				u.ref_id = 0
 				return
-			var arrived := S.move_along(u, dt)
-			if Combat.dist_to(u, r) < T * 0.9:
+			var near := Combat.dist_to(u, r) < T * 0.9
+			var d := dock_of(S, r)
+			var here := near and U.hyp(u.x - d.x, u.y - d.y) < T
+			var arrived := false if here else S.move_along(u, dt)   # joyida turib navbatini kutadi
+			if near: u.htimer -= dt
+			if near and (u.htimer <= 0 or here and not _dock_busy(S, u, r)):
 				u.hs = "unload"
-				u.htimer = 0.3
+				u.htimer = 0.6   # orqasi bilan kirib, kuzovini ko'targuncha
 				u.clear_path()
-			elif arrived:
+			elif arrived and not near:
 				u.tries += 1
 				u.hs = "wait" if u.tries > 5 else "return"
 				u.htimer = 2
@@ -565,11 +588,11 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 			if r == null or r.dead or r.owner != u.owner:   # buzilgan yoki egallab olingan
 				u.hs = "return"
 				return
-			u.dir = U.turn(u.dir, -PI / 2, dt * 3)
+			u.dir = U.turn(u.dir, 0.0 if u.x > r.x + r.w * T / 2.0 else -PI / 2, dt * 3)   # qabul joyida oldi tashqariga
 			u.htimer -= dt
 			if u.htimer <= 0:
 				u.htimer = 0.15
-				var amt := minf(40, u.cargo)
+				var amt := minf(UNLOAD, u.cargo)
 				var extra := u.bonus * amt / u.cargo if u.cargo > 0 else 0.0
 				u.bonus -= extra
 				u.cargo -= amt

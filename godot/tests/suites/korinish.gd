@@ -449,6 +449,23 @@ func ruda_qazish() -> void:
 	h.cargo = 700
 	ok(is_equal_approx(WorldView._away(h, ref), PI / 2), "zavodga orqasi bilan turmadi")
 	ok(WorldView._tip(0, h, 1.0, 0.1) == 0 and WorldView._tip(0, h, 0, 0.1) > 0, "kuzov burilmasdan ko'tarildi")
+	# to'kish joyi: zavodning qabul joyiga orqasi bilan kiradi, keyin chiqadi
+	var d := Economy.dock_of(S, ref)
+	ok(d.x > ref.x + ref.w * 16, "qabul joyi o'ng yonda emas")
+	h.x = d.x; h.y = d.y
+	h.ref_id = ref.id
+	h.order = "idle"
+	ok(WorldView._docks(h, ref), "qabul joyi tanilmadi")
+	for k in 60:
+		v.clk += 0.05
+		v._dock_shift(h, d)
+	ok((d + v._dock_shift(h, d)).distance_to(Vector2(ref.x, ref.y) + WorldView.DOCK[Sprites.look(ref)]) < 1 and v._in_dock.has(h.id), "qabul joyiga kirmadi")
+	h.hs = "seek"
+	for k in 60:
+		v.clk += 0.05
+		v._dock_shift(h, d)
+	ok(v._dock_at.is_empty() and v._in_dock.is_empty(), "qabul joyidan chiqmadi")
+	h.hs = "unload"
 	h.cargo = 0
 	ok(WorldView._tip(1, h, 0, 0.1) < 1, "bo'sh kuzov tushmadi")
 	for who in 2:   # Shimol va Legion

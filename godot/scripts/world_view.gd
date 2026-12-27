@@ -126,6 +126,8 @@ func start(sim: Sim) -> void:
 	_ore_got.clear()
 	_ore_anim.clear()
 	_pushes.clear()
+	_dock_at.clear()
+	_in_dock.clear()
 	_ore_ov = Rect2()
 	_built.clear()
 	_ruins.clear()
@@ -229,6 +231,7 @@ const EASE := 0.035   # soniya: birlik ko'rinishda tezligini shu vaqt atrofida o
 ## Ekrandagi joy haqiqiysiga ikki bosqichda silliq ergashadi: yurish, to'xtash, burchak va turtilishlar keskin ko'rinmaydi
 func _glide(e: Ent) -> void:
 	var to := U.to_world(_raw_pos(e))
+	if e.kind == "harvester": to += _dock_shift(e, to)
 	if _digs(e): to += Vector2.from_angle(e.dir) * sin(clk * 1.8 + e.id) * 6   # barabanni rudaga botirib, orqaga tortadi
 	var h: Array = _shown.get(e.id, [])
 	var dt: float = clk - h[2] if h else 0.0
@@ -677,9 +680,9 @@ func _gait(e: Ent) -> Array:
 		g[3] = U.turn(was, e.dir, 14 * dt) if e.infantry else lerp_angle(was, e.dir + sin(clk * 0.8 + e.id) * 0.5, 1 - exp(-dt * 5)) if _digs(e) else lerp_angle(was, e.dir, 1 - exp(-dt * 20))
 		if e.kind == "harvester":
 			var ref: Ent = S.get_ent(e.ref_id) if e.hs == "unload" and e.order == "idle" else null
-			var back := _away(e, ref) if ref else 0.0
+			var back := (0.0 if _docks(e, ref) else _away(e, ref)) if ref else 0.0
 			if ref: g[3] = U.turn(was, back, 5 * dt)
-			g[11] = _tip(g[11], e, U.ang_diff(g[3], back) if ref else PI, dt)
+			g[11] = _tip(g[11], e, U.ang_diff(g[3], back) if ref and _in_dock.has(e.id) else PI, dt)
 		g[8] = lerp_angle(g[8], e.tdir, 1 - exp(-dt * 24))
 		var turn := U.ang_diff(was, g[3])
 		var go := d.dot(Vector2.from_angle(g[3]))   # orqaga surilsa, oyoq ham orqaga yuradi
@@ -1101,6 +1104,31 @@ func _draw_pushes() -> void:
 
 # Yig'uvchi barabani: [markazi (oldinga), balandligi, radiusi, yarim eni]
 const DRUM := {harvester = [17.0, 2.8, 2.9, 8.0], harvester_l = [20.0, 4.2, 4.2, 7.0]}
+
+# Qabul joyi: tökayotgan yig'uvchi markazi zavod markaziga nisbatan (oldi +x ga qaraydi). Shimolda ruda bunkeri yoni, Legionda kran osti
+const DOCK := {refinery = Vector2(62, -18), refinery_l = Vector2(42, 21)}
+var _dock_at := {}   # yig'uvchi id -> [ko'rinishdagi siljishi, vaqti]
+var _in_dock := {}   # to'kish joyiga yetgan yig'uvchilar
+
+## Zavodning qabul joyi yonida turibdimi (to'silgan yoki uzoq kutgani turgan joyidan to'kadi)
+static func _docks(e: Ent, r: Ent) -> bool:
+	return r.kind == "refinery" and e.x > r.x + r.w * T / 2.0 and U.hyp(e.x - r.x - DOCK.refinery.x, e.y - r.y) < T * 1.6
+
+## To'kish paytida qabul joyiga orqasi bilan kiradi, keyin chiqadi: faqat ko'rinish, simulyatsiyadagi joyi o'zgarmaydi
+func _dock_shift(e: Ent, at: Vector2) -> Vector2:
+	var r: Ent = S.get_ent(e.ref_id) if e.hs == "unload" and e.order == "idle" else null
+	if r == null and not _dock_at.has(e.id): return Vector2.ZERO
+	var s: Array = _dock_at.get(e.id, [Vector2.ZERO, clk])
+	var dt := clampf(clk - s[1], 0, 0.1)
+	var goal := Vector2.ZERO
+	if r: goal = Vector2(r.x, r.y) + (DOCK[Sprites.look(r)] as Vector2) - at if _docks(e, r) else -Vector2.from_angle(_away(e, r)) * 12
+	s[0] = (s[0] as Vector2).move_toward(goal, 60 * dt)
+	s[1] = clk
+	_dock_at[e.id] = s
+	if r and (s[0] as Vector2).distance_squared_to(goal) < 1: _in_dock[e.id] = true
+	else: _in_dock.erase(e.id)
+	if r == null and s[0] == Vector2.ZERO: _dock_at.erase(e.id)
+	return s[0]
 
 ## Zavodga orqasi bilan turadi: bino qaysi tomonda bo'lsa, teskarisiga qaraydi (faqat ko'rinish; to'rt tomondan biri)
 static func _away(e: Ent, r: Ent) -> float:
