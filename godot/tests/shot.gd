@@ -314,6 +314,7 @@ func _battle() -> void:
 	var empty := 0   # yerning hamma joyi chizilgan bo'lsin (chetlari ham)
 	for gx in 40: for gy in 40: if land.get_pixel((land.get_width() - 1) * gx / 39, (land.get_height() - 1) * gy / 39).to_rgba32() == 255: empty += 1
 	ok(empty == 0, "yer rasmida %d bo'sh nuqta" % empty)
+	await _ready_map()
 	_shot("baza")
 	var S: Sim = m.S
 	ok(m.world.terrain.done(), "yer to'liq chizildi")
@@ -323,6 +324,7 @@ func _battle() -> void:
 	for id: String in Look.NAMES:
 		S.theme = id
 		m.world.start(S)
+		await _ready_map()
 		for k in 2:
 			m.cam = home + Vector2(0, 0 if k == 0 else 620)
 			m._clamp_cam()
@@ -875,6 +877,12 @@ func _drag_mouse(a: Vector2, b: Vector2, shot: String) -> void:
 
 func _fast(sec: float) -> void:
 	for i in int(sec * 30): m.S.step(U.TICK)
+
+## Yer to'liq chizilib, qora parda ochilguncha kutadi: aks holda rasmda yuklash yozuvi qoladi
+func _ready_map() -> void:
+	var t := Time.get_ticks_msec()
+	while (m._loading or m._veil.color.a > 0 or not m.world.terrain.done()) and Time.get_ticks_msec() - t < 15000: await get_tree().process_frame
+	ok(not m._loading and m.world.terrain.done(), "xarita ko'rinadi")
 
 func _wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
