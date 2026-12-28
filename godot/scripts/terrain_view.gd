@@ -115,7 +115,38 @@ static func prepare(S: Sim) -> Dictionary:
 		na[i * 4] = big[i]
 		na[i * 4 + 1] = mid[i]
 		na[i * 4 + 2] = small[i]
-	return {of = S, data = data.to_byte_array(), noise = na.to_byte_array()}
+	return {of = S, data = data.to_byte_array(), cuts = _cuts(W, H, data).to_byte_array(), noise = na.to_byte_array(), roads = RoadNet.field(S)}
+
+## Shaderdagi `cut` uchun jadval: katakning har choragida burchagi kesilsa, u yerda qaysi yer turi va balandlik chiqishi.
+## Ikki maydon faqat burchagi bilan tegsa (diagonal qo'shni o'zimizniki) kesilmaydi; jarlik burchagi balandlik bilan birga kesiladi:
+## ikki yonidagi yer turi har xil bo'lsa ham qora uchburchak qolmasin
+static func _cuts(W: int, H: int, data: PackedFloat32Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(W * H * 16)
+	for y in H: for x in W:
+		var c := (y * W + x) * 4
+		var t := data[c]
+		var h := data[c + 1]
+		var plain := data[c + 2] > 2.5
+		for k in 4:
+			var ct := t
+			var ch := h
+			if not plain:
+				var xx := clampi(x - 1 + (k & 1) * 2, 0, W - 1)
+				var yy := clampi(y - 1 + (k >> 1) * 2, 0, H - 1)
+				var a := (y * W + xx) * 4
+				var b := (yy * W + x) * 4
+				var d := (yy * W + xx) * 4
+				if data[a + 1] == data[b + 1] and data[d + 1] != h: ch = data[a + 1]
+				if t == 6 and data[a] != 6 and data[b] != 6 and data[a] != 5 and data[b] != 5:
+					if data[a + 1] == data[b + 1] and data[d + 1] != h: ct = data[a]
+				elif data[a] == data[b] and data[d] != t and data[a] != 5: ct = data[a]
+			var o := ((y * 2 + (k >> 1)) * W * 2 + x * 2 + (k & 1)) * 4
+			out[o] = ct
+			out[o + 1] = ch
+			out[o + 2] = t
+			out[o + 3] = h
+	return out
 
 func build(S: Sim) -> void:
 	for c in get_children(): c.queue_free()
@@ -128,8 +159,10 @@ func build(S: Sim) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/terrain.gdshader")
 	m.set_shader_parameter("tiles", _tex(W, H, Image.FORMAT_RGBAF, got.data))
+	m.set_shader_parameter("cuts", _tex(W * 2, H * 2, Image.FORMAT_RGBAF, got.cuts))
 	var nt := _tex(256, 256, Image.FORMAT_RGBAF, got.noise)
 	m.set_shader_parameter("noise_a", nt)
+	m.set_shader_parameter("roads", _tex(W * RoadNet.K, H * RoadNet.K, Image.FORMAT_R8, got.roads))
 	m.set_shader_parameter("noise_l", nt)
 	var q := Look.of(S.theme)
 	var sun: Array = Sprites.suns.get(S.theme, Sprites.suns.kun)
@@ -139,6 +172,7 @@ func build(S: Sim) -> void:
 	for k: String in ["cliff_shade", "slab", "drip", "grid", "flowers", "tufts"]: m.set_shader_parameter(k, q[k])
 	m.set_shader_parameter("origin", S.rect.position)
 	m.set_shader_parameter("map_size", Vector2i(W, H))
+	m.set_shader_parameter("coral", 1.0 if S.coral() else 0.0)
 	_proto = m
 	_noise_tex = nt
 	_q = q

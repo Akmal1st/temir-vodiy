@@ -1,11 +1,13 @@
 shader_type canvas_item;
 render_mode unshaded, blend_disabled;
 // Yer rasmi: bir marta SubViewport ga chiziladi (terrain_view.gd). Ranglar Look (kun, tun, qish) dan keladi.
-// Chegaralar tabiiy: katak chegarasi (cut) yumshoq egiladi (warp), qo'shni yerlar chetda bir-biriga aralashadi, yo'lak toshlari butunligicha tugaydi.
+// Chegaralar tabiiy: katak chegarasi (cut) yumshoq egiladi (warp), qo'shni yerlar chetda bir-biriga aralashadi.
 // Chetdagi piksellar to'rt nuqta bo'yicha silliqlanadi.
 uniform sampler2D tiles : filter_nearest;   // R: yer turi, G: ko'rinadigan balandlik, B: atrofi (1: balandlik bir xil, +2: yer turi ham), A: qiyalik
+uniform sampler2D cuts : filter_nearest;    // har katakning to'rt choragi: RG — kesilgan burchagidagi yer turi va balandlik, BA — katakning o'ziniki
 uniform sampler2D noise_a : filter_nearest; // R big(64), G mid(16), B small(4)
 uniform sampler2D noise_l : filter_linear, repeat_enable;   // xuddi shu, silliq o'qish uchun
+uniform sampler2D roads : filter_linear, repeat_disable;   // yo'l o'qigacha masofa, 1 — 40 dunyo birligi va undan uzoq (road_net.gd)
 uniform vec2 origin;      // TOX, TOY
 uniform vec4 chunk;       // shu kadrda chiziladigan bo'lak: joyi va o'lchami
 uniform ivec2 map_size;
@@ -24,10 +26,11 @@ uniform vec3 rim;
 uniform vec3 foam;
 uniform vec3 cliff_shade;
 uniform vec2 fall;      // 1 piksel balandlikdan tushgan soyaning yerdagi siljishi (Sprites.suns)
-uniform float slab;       // tosh yotqizilgan maydon chegarasi (katta — kam)
+uniform float slab;       // tuproqli maydon chegarasi (katta — kam)
 uniform float drip;       // jar labidan osilgan maysa yoki qor
 uniform float grid;
 uniform float flowers;
+uniform float coral;      // marjon orollar: nilufar o'rniga suv ostida marjonlar
 uniform float tufts;      // yer belgilarining ulushi
 const float T = 32.0;
 const float FACE = 26.0;
@@ -65,27 +68,18 @@ const int STAMP[84] = {
 vec4 na(int k) { k &= 65535; return texelFetch(noise_a, ivec2(k & 255, k >> 8), 0); }
 int nk(ivec2 p) { return (p.y & 255) * 256 + (p.x & 255); }
 vec4 cell(ivec2 c) { return texelFetch(tiles, clamp(c, ivec2(0), map_size - 1), 0); }
-// Chegaralar to'g'ri chiziq: katak burchagi ikki qo'shnisi bir xil bo'lsa yarim katakdan 45 gradusda kesiladi.
-// Zinapoya shaklidagi chet shunda bitta tekis diagonalga aylanadi. ch: 0 yer turi, 1 balandlik
-float cut(vec2 w, int ch) {
-	vec2 g = w / T;
-	ivec2 c = ivec2(floor(g));
-	vec2 f = g - vec2(c);
-	ivec2 s = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);
-	float v = cell(c)[ch];
-	if (min(f.x, 1.0 - f.x) + min(f.y, 1.0 - f.y) < 0.5) {
-		float a = cell(c + ivec2(s.x, 0))[ch];
-		float b = cell(c + ivec2(0, s.y))[ch];
-		// ikki maydon faqat burchagi bilan tegsa (diagonal qo'shni o'zimizniki), kesilmaydi
-		// jarlik burchagi balandlik bilan birga kesiladi: ikki yonidagi yer turi har xil bo'lsa ham qora uchburchak qolmasin
-		if (ch == 0 && v == 6.0 && a != 6.0 && b != 6.0 && a != 5.0 && b != 5.0)
-			return cell(c + ivec2(s.x, 0)).g == cell(c + ivec2(0, s.y)).g && cell(c + s).g != cell(c).g ? a : v;
-		if (a == b && cell(c + s)[ch] != v && !(ch == 0 && a == 5.0)) return a;
-	}
-	return v;
+// Chegaralar to'g'ri chiziq: katak burchagi ikki qo'shnisi bir xil bo'lsa yarim katakdan 45 gradusda kesiladi, zinapoya chet tekis
+// diagonalga aylanadi. Qaysi burchak kesilishi oldindan hisoblangan (`cuts`, TerrainView._cuts): bu funksiya shaderning 60 dan ortiq
+// joyida ishlatiladi, hisobi shu yerda bo'lsa shader tayyorlanishi bir necha baravar cho'ziladi. Bitta o'qishdan og'irlashtirmang.
+// Natija: x — yer turi, y — balandlik
+vec2 cut(vec2 w) {
+	vec2 g = w / T * 2.0;
+	vec4 q = texelFetch(cuts, clamp(ivec2(floor(g)), ivec2(0), map_size * 2 - 1), 0);
+	vec2 e = abs(fract(g * 0.5) - 0.5);
+	return e.x + e.y > 0.5 ? q.rg : q.ba;
 }
-float he_at(vec2 w) { return cut(w, 1); }
-int type_at(vec2 w) { return int(cut(w, 0) + 0.5); }
+float he_at(vec2 w) { return cut(w).y; }
+int type_at(vec2 w) { return int(cut(w).x + 0.5); }
 // Yumshoq egilish: chegara, qirg'oq va jarlar to'g'ri chiziq bo'lib qolmasin. Qiyalik yonida so'nadi (u katakka aniq mos turadi)
 vec2 warp(vec2 w) {
 	vec4 a = texture(noise_l, w / 900.0), b = texture(noise_l, w.yx / 760.0 + 0.31);
@@ -144,38 +138,51 @@ int stamp(ivec2 p, int t, bool more, out float pick) {
 	}
 	return c;
 }
+// Atrofdagi yo'nalishlar: avval to'rt tomon, keyin burchaklar. Uzun ifoda emas, tsikl: shader tez tayyorlansin
+const vec2 RING[8] = { vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(0.707, 0.707), vec2(-0.707, -0.707), vec2(0.707, -0.707), vec2(-0.707, 0.707) };
 bool near_type(vec2 w, float d, int t) {
-	return type_at(w + vec2(d, 0)) == t || type_at(w - vec2(d, 0)) == t || type_at(w + vec2(0, d)) == t || type_at(w - vec2(0, d)) == t;
+	for (int i = 0; i < 4; i++) if (type_at(w + RING[i] * d) == t) return true;
+	return false;
 }
 bool near_sea(vec2 w, float d) {
-	float e = d * 0.707;
-	return near_type(w, d, 2) || type_at(w + vec2(e, e)) == 2 || type_at(w - vec2(e, e)) == 2 || type_at(w + vec2(e, -e)) == 2 || type_at(w - vec2(e, -e)) == 2;
+	for (int i = 0; i < 8; i++) if (type_at(w + RING[i] * d) == 2) return true;
+	return false;
 }
-// Tabiiy qoya devori: notekis ustunlar, qiya qirralar, ko'ndalang yoriqlar, tagida xarsanglar. face — labidan pastga masofa
-float col_x(int k) { return (float(k) + 0.6 * hash(k, 1, 81)) * 13.0; }
+// Qoya devori (foydalanuvchi namunalari uslubida): har xil kattalikdagi qirrali bloklar, ustki yuzasi va chap qirrasi yorug', o'ng yoni soyada,
+// orasida chuqur yoriq, tagida xarsanglar. face — labidan pastga masofa
 vec3 crag(vec2 s, float face, vec3 c, float n, ivec2 p) {
-	float x = s.x + (n - 0.5) * 5.0 + sin(face * 0.35) * 1.2;
-	int k = int(floor(x / 13.0));
-	if (x < col_x(k)) k--;
-	float b0 = col_x(k), wd = col_x(k + 1) - b0, u = (x - b0) / wd;
-	float rh = 9.0 + 8.0 * hash(k, 2, 82), fy = face + hash(k, 3, 83) * rh + (u - 0.5) * 9.0 * (hash(k, 4, 84) - 0.5);
-	int r = int(floor(fy / rh));
-	float v = fy - float(r) * rh, tone = hash(k, r, 85), f = u + (v / rh - 0.5) * (tone - 0.5) * 1.3, hp = hash(p.x, p.y, 45);
-	vec3 q = c * (0.88 + 0.24 * tone) * (f < 0.42 ? 1.16 : f > 0.74 ? 0.78 : 0.98);
-	if (v < 1.6) q *= 1.18;
-	if (x - b0 < 0.9 || rh - v < 1.0) q = mix(q, ink, 0.6);
-	q *= (hp > 0.9 ? 1.09 : hp < 0.1 ? 0.9 : 1.0) * (1.14 - 0.42 * face / FACE);
+	const vec2 G = vec2(15.0, 10.0);
+	vec2 q = vec2(s.x + (n - 0.5) * 4.0, face + 3.0);
+	ivec2 g = ivec2(floor(q / G));
+	float f1 = 9.0, f2 = 9.0, id = 0.0;
+	vec2 at = vec2(0.0);
+	for (int i = 0; i < 9; i++) {
+		ivec2 k = g + ivec2(i % 3 - 1, i / 3 - 1);
+		vec2 o = (vec2(k) + 0.5 + vec2(float(k.y & 1) * 0.45, 0.0) + (vec2(hash(k.x, k.y, 81), hash(k.x, k.y, 82)) - 0.5) * vec2(0.55, 0.42)) * G;
+		vec2 d = (q - o) / (vec2(8.0, 5.4) * (0.72 + 0.62 * hash(k.x, k.y, 83)));
+		d.y += d.x * (hash(k.x, k.y, 84) - 0.5) * 0.7;      // qiyshiq qirra
+		float m = max(abs(d.x), abs(d.y)) * 0.72 + length(d) * 0.28;
+		if (m < f1) { f2 = f1; f1 = m; at = d; id = hash(k.x, k.y, 85); } else if (m < f2) f2 = m;
+	}
+	float gap = f2 - f1, hp = hash(p.x, p.y, 45), top = -0.3 + 0.22 * (id - 0.5) + at.x * (id - 0.5) * 0.5;
+	vec3 st = c * (0.86 + 0.28 * fract(id * 7.3));
+	st *= at.y < top ? 1.3 : at.x > 0.38 + 0.3 * fract(id * 3.7) ? 0.72 : 0.96;      // ustki yuza, soya yon, old yon
+	if (abs(at.y - top) < 0.11) st *= 1.16;                                            // yorug' qirra
+	if (abs(at.x * 0.8 + at.y * 0.5 - (id - 0.5)) < 0.05 && at.y > top && id > 0.45) st *= 0.72;   // mayda yoriq
+	if (gap < 0.13) st = mix(st, ink, 0.72); else if (gap < 0.27) st *= at.x + at.y < 0.0 ? 1.14 : 0.8;
+	st *= (hp > 0.9 ? 1.08 : hp < 0.1 ? 0.9 : 1.0) * (1.13 - 0.4 * face / FACE);
 	// tagidagi xarsanglar
-	float bx = s.x / 9.0 + 0.3 * hash(int(floor(s.x / 9.0)), 7, 86);
-	float R = 3.0 + 3.6 * hash(int(floor(bx)), 8, 87), dx = (fract(bx) - 0.5) * 9.0, fb = FACE - face, top = sqrt(max(0.0, R * R - dx * dx)) * 1.15;
-	if (fb < top) q = c * (fb > top - 1.0 ? 0.42 : fb > top * 0.6 ? 1.2 : dx > R * 0.3 ? 0.74 : 0.96);
-	return q;
+	float bx = s.x / 11.0 + 0.3 * hash(int(floor(s.x / 11.0)), 7, 86);
+	float R = 2.6 + 4.6 * hash(int(floor(bx)), 8, 87), dx = (fract(bx) - 0.5) * 11.0, fb = FACE - face, h = sqrt(max(0.0, R * R - dx * dx)) * 1.1;
+	if (fb < h) st = c * (fb > h - 1.0 ? 0.36 : fb > h * 0.58 - dx * 0.15 ? 1.26 : dx > R * 0.25 ? 0.68 : 0.94);
+	return st;
 }
 // d masofada, sakkiz tomonda suvdan boshqa narsa bormi
+// orollar xaritasida xarita cheti ham dengiz: u yerda qirg'oq ko'pigi bo'lmasin
+bool dry_at(vec2 w) { int t = type_at(w); return t != 2 && !(coral > 0.5 && t == 5); }
 bool near_land(vec2 w, float d) {
-	float e = d * 0.707;
-	return type_at(w + vec2(d, 0)) != 2 || type_at(w - vec2(d, 0)) != 2 || type_at(w + vec2(0, d)) != 2 || type_at(w - vec2(0, d)) != 2
-		|| type_at(w + vec2(e, e)) != 2 || type_at(w - vec2(e, e)) != 2 || type_at(w + vec2(e, -e)) != 2 || type_at(w - vec2(e, -e)) != 2;
+	for (int i = 0; i < 8; i++) if (dry_at(w + RING[i] * d)) return true;
+	return false;
 }
 // Uch pog'onali yumshoq dog'lar
 vec3 blot(vec3 q[3], float v) { return mix(mix(q[0], q[1], smoothstep(0.4, 0.43, v)), q[2], smoothstep(0.585, 0.615, v)); }
@@ -235,6 +242,73 @@ int afloat(ivec2 p, float d) {
 	return 0;
 }
 
+// Suv ostidagi marjon: katakchalarda to'p-to'p shoxchalar. 0 — yo'q, 1..4 — rangi, +4 yorug' uchi, 9 — soyasi. near: 1 — qirg'oq yonida zich
+int reef(ivec2 p, float near) {
+	ivec2 g = p / ivec2(44, 26);
+	float h = hash(g.x, g.y, 131);
+	if (h > mix(0.13, 0.5, near) || hash(g.x / 4, g.y / 4, 132) > mix(0.42, 0.75, near)) return 0;
+	vec2 q = vec2(p - g * ivec2(44, 26)) - vec2(18.0 + 8.0 * hash(g.x, g.y, 133), 13.0);
+	int out_ = 0;
+	for (int i = 0; i < 8; i++) {
+		vec2 c = q - vec2((hash(g.x + i * 7, g.y, 134) - 0.5) * 25.0, (hash(g.x, g.y + i * 5, 135) - 0.5) * 12.0);
+		float r = 2.2 + 2.8 * hash(g.x + i, g.y - i, 136);
+		if (length((c - vec2(1.0, 2.0)) / vec2(r * 1.25, r * 0.9)) < 1.0 && out_ == 0) out_ = 9;
+		if (length(c / vec2(r * 1.2, r)) < 1.0 && hash(p.x, p.y, 138) > 0.16) out_ = 1 + int(hash(g.x + i / 3, g.y, 137) * 3.99) + (c.y < -r * 0.3 ? 4 : 0);
+	}
+	return out_;
+}
+
+// Uvalangan tuproq ulushi (0..1): shovqin bo'yicha dog'lar, jar yonida ko'proq
+float crumble(vec2 w, float h, vec4 a, vec4 b, bool plain) {
+	float k = smoothstep(0.59, 0.73, b.r * 0.7 + a.g * 0.3);
+	if (!plain) for (float q = 8.0; q <= 26.0; q += 9.0)
+		if (abs(he_at(w + vec2(q, 0.0)) - h) > 0.6 || abs(he_at(w - vec2(q, 0.0)) - h) > 0.6 || abs(he_at(w + vec2(0.0, q)) - h) > 0.6 || abs(he_at(w - vec2(0.0, q)) - h) > 0.6) { k = max(k, 1.15 - q / 30.0); break; }
+	return k;
+}
+// Tuproqli yer (foydalanuvchi namunasi uslubida): mayda donador och qum, yumshoq shamol relyefi va qizg'ish uvalangan tuproq kesaklari
+vec3 soil(vec2 s, ivec2 p, vec4 a, vec4 b, vec3 q[3], float rough) {
+	float warm = smoothstep(-0.05, 0.12, grass[1].r - grass[1].b);          // qishda va tunda sovuq tusda qoladi
+	float hp = hash(p.x, p.y, 45), hq = hash(p.x / 2, p.y, 46);
+	vec3 fine = mix(q[1], q[2], smoothstep(0.35, 0.65, a.r)) * mix(vec3(1.0), vec3(1.07, 0.95, 0.76), warm);
+	vec3 clay = mix(q[0], q[1], 0.25) * mix(vec3(0.86), vec3(0.89, 0.72, 0.54), warm);
+	// shamol to'lqinlari: qiya, juda yumshoq
+	float wave = sin((s.y * 1.6 + s.x * 0.5) / 13.0 + a.g * 9.0 + b.r * 6.0);
+	fine *= 1.0 + 0.035 * floor(wave * 1.5 + 0.5) / 1.5;
+	fine *= hp > 0.9 ? 1.1 : hp > 0.8 ? 1.04 : hp < 0.08 ? 0.84 : hp < 0.2 ? 0.94 : 1.0;
+	clay *= hq > 0.82 ? 1.16 : hq < 0.2 ? 0.8 : 1.0;
+	clay *= 0.9 + 0.2 * b.b;
+	float edge = rough + (hash(p.x / 3, p.y / 2, 151) - 0.5) * 0.55 + (hp - 0.5) * 0.25;
+	vec3 col = edge > 0.62 ? clay : edge > 0.45 ? mix(fine, clay, 0.5) : fine;
+	// kesaklar: ikki o'lcham, usti yorug', o'ng pasti soyada; uvalangan joyda zich, qumda onda-sonda
+	for (int k = 0; k < 2; k++) {
+		ivec2 G = k == 0 ? ivec2(17, 11) : ivec2(7, 5);
+		ivec2 g = p / G;
+		if (hash(g.x, g.y, 152 + k) > (k == 0 ? 0.015 + 0.5 * rough : 0.035 + 0.55 * rough)) continue;
+		float r = k == 0 ? 2.6 + 2.2 * hash(g.x, g.y, 154) : 1.1 + 1.0 * hash(g.x, g.y, 155);
+		vec2 c = vec2(p - g * G) - vec2(G) * 0.5 - (vec2(hash(g.x, g.y, 156 + k), hash(g.x, g.y, 158 + k)) - 0.5) * vec2(5.0, 2.0) * (k == 0 ? 1.0 : 0.5);
+		float z = length(c / vec2(r * 1.25, r * 0.8)) + (hash(p.x / 2, p.y / 2, 160) - 0.5) * 0.35;
+		if (z < 1.0) col = clay * (c.x * 0.6 + c.y * 1.3 < -r * 0.25 ? 1.38 : c.x * 0.4 + c.y > r * 0.35 ? 0.66 : 1.05);
+		else if (length((c - vec2(1.4, 1.2)) / vec2(r * 1.3, r * 0.85)) < 1.0) col *= 0.74;
+	}
+	return min(col, vec3(1.0));
+}
+
+// Qiyalik uchidan boshlangan so'qmoq: musbat — ichida (chetgacha piksel), yonida qiyalik uchi bo'lmasa manfiy
+float trail(vec2 w, vec4 a, vec4 b) {
+	ivec2 c = ivec2(floor(w / T));
+	vec2 f = w - vec2(c) * T;
+	for (int i = 0; i < 4; i++) {
+		ivec2 d = i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(-1, 0) : i == 2 ? ivec2(0, 1) : ivec2(0, -1), e = abs(d.yx);
+		int sl = int(cell(c + d).a + 0.5);
+		if (sl == 0 || ((sl - 1) % 4 < 2) != (i < 2)) continue;
+		float lo = i < 2 ? f.y : f.x, hi = T - lo, along = i == 0 ? T - f.x : i == 1 ? f.x : i == 2 ? T - f.y : f.y;
+		for (int k = 1; k < 5; k++) { if (cell(c + d - e * k).a < 0.5) break; lo += T; }
+		for (int k = 1; k < 5; k++) { if (cell(c + d + e * k).a < 0.5) break; hi += T; }
+		return min(min(lo, hi) - 9.0 - along * 0.35, 25.0 - along) + (a.g - 0.5) * 16.0 + (b.b - 0.5) * 8.0;
+	}
+	return -99.0;
+}
+
 // sea — suv bo'lsa qirg'oqqacha masofa (terrain_show.gdshader uchun), quruqlikda 1
 vec3 ground(vec2 s, ivec2 p, int m, float pick, inout float sea) {
 	vec2 w = vec2(s.y + s.x / 2.0, s.y - s.x / 2.0);
@@ -255,47 +329,50 @@ vec3 ground(vec2 s, ivec2 p, int m, float pick, inout float sea) {
 	float paved = 0.0, h0 = plain ? ti.g : he_at(w), sand_d = 99.0;
 	int clump = int(hash(p.x / 3, p.y / 2, 71) * 1000.0);
 	float ch = float(clump) / 1000.0;
-	// yo'lak toshining o'rni; naqsh egilmagan, lekin chetini toshning markazi hal qiladi
-	vec2 j = w0 + vec2(n2 - 0.5, a.g - 0.5) * 3.0;
-	float row = floor(j.y / 11.0), bx = (j.x + mod(row, 2.0) * 8.0) / 16.0;
-	float hb = hash(int(floor(bx)), int(row), 5);
 	if (!plain && t != 2 && t != 6) {
 		// qo'shni yer bilan aralashish: chetga yaqin to'dalar narigi yerdan bo'ladi
 		float an = hash(p.x / 3, p.y / 2, 72) * 6.283;
 		vec2 o = w + vec2(cos(an), sin(an)) * ch * ch * 16.0;
 		int e = type_at(o);
-		if ((e == 0 || e == 3 || e == 4) && t != 1 && t != 7 && abs(he_at(o) - h0) < 0.1) t = e;
-		vec2 cw = w + vec2((floor(bx) + 0.5) * 16.0 - mod(row, 2.0) * 8.0, (row + 0.5) * 11.0) - j;
-		int st = type_at(cw);
-		if (st == 1 && hash(int(floor(bx)), int(row), 73) < 0.45 && (type_at(cw + vec2(17.0, 0.0)) != 1 || type_at(cw - vec2(17.0, 0.0)) != 1 || type_at(cw + vec2(0.0, 13.0)) != 1 || type_at(cw - vec2(0.0, 13.0)) != 1)) st = 0;   // chetda ayrim toshlar yo'q
-		if (st == 1) t = 1;
-		else if (t == 1) t = st == 3 || st == 4 ? st : 0;
+		if ((e == 0 || e == 1 || e == 3 || e == 4) && t != 7 && abs(he_at(o) - h0) < 0.1) t = e;
 		bool wet = false;
 		ivec2 cs = ivec2(floor(w / T));
 		for (int i = 0; i < 9; i++) if (int(cell(cs + ivec2(i % 3 - 1, i / 3 - 1)).r + 0.5) == 2) { wet = true; break; }
 		if (wet) for (float q = 1.0; q <= 21.0; q += 1.0) if (near_sea(w, q)) { sand_d = q; break; }
 	}
-	if (t == 0) col = blot(grass, v);
+	// tuproq bir marta hisoblanadi (har chaqiruv shader tayyorlanishini cho'zadi): tuproqli yer, cho'l, qiyalik va undan chiqqan so'qmoq
+	int sl = int(ti.a + 0.5);
+	bool desert = drip == 0.0;
+	float path = sl == 0 && !plain && (t == 0 || t == 1) ? trail(w0, a, b) + (ch - 0.5) * 9.0 : -1.0;   // qiyalikdan chiqqan so'qmoq
+	float axis = 99.0;                             // yo'l o'qigacha masofa: eni va cheti notekis
+	if (sl == 0 && (t == 0 || t == 1)) {
+		axis = texture(roads, w0 / (vec2(map_size) * T)).r * 40.0 + (a.b - 0.5) * 5.0;
+		path = max(path, 13.0 + (a.g - 0.5) * 11.0 - axis + (ch - 0.5) * 7.0);
+	}
+	vec3 earth = vec3(0.0);
+	if (sl > 0 || path > 0.0 || (t == 1 && coral < 0.5) || (t == 0 && desert)) {
+		vec3 q3[3] = sand;
+		if (desert && sl == 0) q3 = grass;
+		earth = soil(s, p, a, b, q3, sl > 0 ? 0.26 : path > 0.0 ? 0.16 : crumble(w, h0, a, b, plain) * (t == 0 ? 0.8 : 1.0));
+	}
+	if (t == 0) col = desert ? earth : blot(grass, v);   // cho'lda hamma yer qum
 	else if (t == 3) col = blot(rock, v);
 	else if (t == 4) col = blot(forest, v);
 	else if (t == 1) {
-		// tosh yotqizilgan maydon, orasidan maysa (qishda qor) ko'rinadi
-		paved = smoothstep(0.0, 0.02, n1 + hb * 0.12 - slab);
-		float hu = hash(int(floor(bx)), int(row), 131);
-		vec3 st = sand[1] * (0.84 + 0.32 * hb) * mix(vec3(1.05, 0.98, 0.9), vec3(0.92, 0.99, 1.07), hu);   // har tosh o'z tusida
-		if (hu > 0.93) st *= 0.8;                                                             // cho'kkan tosh
-		vec2 f = vec2(fract(bx) * 16.0, fract(j.y / 11.0) * 11.0);
-		float gap = min(min(f.x, 16.0 - f.x), min(f.y, 11.0 - f.y));
-		// toshning dog'i, yorig'i, uchgan burchagi va pastki soyasi
-		float hc = hash(int(floor(bx)), int(row), 9), hp = hash(p.x, p.y, 45);
-		st *= (hp > 0.93 ? 1.1 : hp < 0.08 ? 0.88 : 1.0) * (0.95 + 0.1 * b.b) * (f.y > 9.0 || f.x > 14.2 ? 0.88 : 1.0);
-		if (hc < 0.24 && abs(f.x - 4.0 - hc * 30.0 - (f.y - 5.0) * (hc < 0.12 ? 0.7 : -0.6) - (a.b - 0.5) * 5.0) < 0.5) st = mix(st, ink, 0.5);
-		if (hc > 0.8 && min(f.x, 16.0 - f.x) + min(f.y, 11.0 - f.y) < 3.6) gap = 0.0;
-		vec3 seam = n2 > 0.52 ? mix(grass[0], ink, 0.25) : mix(st, ink, 0.72);                // choklarda mox
-		if (n1 < slab + 0.05 && hash(p.x / 2, p.y / 2, 132) > 0.55 && gap < 4.5) st = mix(st, grass[1] * 0.92, 0.75);   // cheti maysaga singgan
-		if (n2 > 0.6 && gap < 1.9 && hp > 0.45) st = mix(st, grass[1], 0.7);
-		st = mix(seam, mix(st, sand[2], f.y < 2.2 || f.x < 2.2 ? 0.7 : 0.0), smoothstep(0.25, 0.95, gap));
-		col = mix(blot(grass, v - 0.06), st, paved);
+		// tuproqli yer (foydalanuvchi qarori: g'ishtga o'xshash tosh yo'lak o'rniga); orollarda oqish qum
+		float hp = hash(p.x, p.y, 45), hc = hash(p.x / 3, p.y / 2, 9);
+		if (coral > 0.5) {
+			paved = 1.0;
+			col = blot(sand, v) * (hp > 0.93 ? 1.06 : hp < 0.07 ? 0.93 : 1.0) * (fract((s.y + b.g * 16.0) / 6.0 + a.g * 3.0) < 0.2 ? 0.965 : 1.0);   // shamol izlari
+			if (n2 > 0.63 && hp > 0.35) col = mix(col, grass[2], 0.55);
+		} else {
+			// maysa to'da-to'da kirib kelgan: chegarasi piksel bilan aralashadi
+			// cho'lda qum bilan tuproq bir xil: keskin chegara bo'lmasin
+			paved = drip == 0.0 || n1 + (ch - 0.5) * 0.16 + (hp - 0.5) * 0.07 > slab - 0.07 ? 1.0 : 0.0;
+			vec3 d = earth;
+			if (n2 > 0.68 && hp > 0.45) d = mix(d, grass[1], 0.6);                                // siyrak o't
+			col = paved > 0.5 ? d : blot(grass, v - 0.06);
+		}
 	} else if (t == 2) {
 		// chuqurlik pog'onalari chetga parallel tekis chiziqlar; ichida to'q va och dog'lar
 		float d = 32.0;
@@ -312,10 +389,20 @@ vec3 ground(vec2 s, ivec2 p, int m, float pick, inout float sea) {
 			if (near_land(w, 10.0)) col = mix(water[2], sand[2], hash(p.x / 2, p.y, 58) > 0.8 ? 0.4 : d < 4.0 ? 0.5 : d < 7.0 ? 0.3 : 0.14);
 			else if (near_land(w, 13.0) && b.g > 0.42) col = foam;
 			if (near_land(w, 4.5) && !near_land(w, 2.4) && a.g > 0.35) col = foam;
-			int o = afloat(p, d);
+			int o = coral > 0.5 ? 0 : afloat(p, d);
 			vec3 leaf = mix(forest[1], lip, 0.45);
 			if (o == 1) col = leaf; else if (o == 2) col = mix(col, ink, 0.4); else if (o == 3) col = vec3(1.0, 0.86, 0.94); else if (o == 4) col = rock[2] * 1.1; else if (o == 5) col = rock[0] * 0.8; else if (o == 6) col = mix(col, foam, 0.7);
 			if (o > 0) sea = 1.0;
+		}
+		if (coral > 0.5 && (plain || !near_land(w, 9.0))) {
+			float shoal = !plain && near_land(w, 31.0) ? 1.0 : 0.0;
+			int o = reef(p, shoal);
+			if (o == 9) col = mix(col, ink, 0.28);
+			else if (o > 0) {
+				int k = (o - 1) % 4;
+				vec3 c = k == 0 ? vec3(0.93, 0.42, 0.52) : k == 1 ? vec3(0.96, 0.62, 0.3) : k == 2 ? vec3(0.66, 0.42, 0.8) : vec3(0.95, 0.83, 0.5);
+				col = mix(c * (o > 4 ? 1.12 : 0.82), col, shoal > 0.5 ? 0.22 : 0.5);
+			}
 		}
 		if (hash(p.x / 9, p.y / 5, 31) < 0.01 && p.y % 5 == 2) col = mix(col, foam, 0.75);
 	} else if (t == 7) {
@@ -348,9 +435,9 @@ vec3 ground(vec2 s, ivec2 p, int m, float pick, inout float sea) {
 			float live = clamp((grass[1].g - grass[1].b) * 4.0, 0.0, 1.0);
 			if (t == 0 || t == 4) col = mix(col, col * vec3(1.13, 1.02, 0.78), smoothstep(0.56, 0.72, b.r) * 0.55 * live);
 			if (t == 0 || t == 4) col = mix(col, col * vec3(0.86, 0.98, 1.04), smoothstep(0.56, 0.72, 1.0 - b.r) * 0.6 * live);
-			col = grain(col, p, t == 1 && paved < 0.5 ? 0 : t, a, b);
+			if (!(t == 0 && drip == 0.0) && !(t == 1 && paved > 0.5)) col = grain(col, p, t == 1 ? 0 : t, a, b);
 		}
-		if (t != t0 || sand_d < 20.0) m = 0;
+		if (t != t0 || sand_d < 20.0 || t == 1 && paved > 0.5) m = 0;
 		if (m == 1) col = min(vec3(1.0), col * (t == 0 || t == 4 ? 1.2 : 1.12));
 		else if (m == 2) col = mix(col, ink, 0.34);
 		else if (m == 3) col = pick < 0.965 ? vec3(0.98, 0.95, 0.85) : pick < 0.985 ? vec3(1.0, 0.8, 0.3) : vec3(0.85, 0.65, 0.9);
@@ -375,7 +462,13 @@ vec3 ground(vec2 s, ivec2 p, int m, float pick, inout float sea) {
 		vec2 g = abs(fract(w / T + 0.5) - 0.5) * T;
 		if (min(g.x, g.y) < 0.7) col = mix(col, ink, grid);
 	}
-	int sl = int(ti.a + 0.5);
+	if (path > 0.0) {
+		// so'qmoq va yo'l: cheti maysaga to'da-to'da singib ketadi, o'rtasida ikkita g'ildirak izi
+		float hk = hash(p.x / 3, p.y / 2, 96), rut = abs(axis - 5.5 - (b.b - 0.5) * 2.0);
+		col = earth * (path < 2.5 ? 0.86 : desert ? 1.1 : 0.97);
+		if (axis < 20.0 && rut < 1.7 && hk > 0.22) col *= rut < 0.9 ? 0.82 : 0.91;
+		else if (!desert && axis < 2.5 && hk > 0.68) col = mix(col, grass[1], 0.6);
+	}
 	if (t != 2) col *= h0 >= 1.0 ? 1.0 + 0.05 * min(h0, 2.0) : h0 < 0.0 && t != 6 ? 0.9 : 1.0;
 	if (mod(ti.b, 2.0) < 0.5) {
 		// jar devori: ekranda yuqoridagi baland yer shu nuqtani yopadimi
@@ -443,16 +536,17 @@ vec3 ground(vec2 s, ivec2 p, int m, float pick, inout float sea) {
 		float fade = min(len, 64.0 - len) + (hk - 0.5) * 10.0 - mid * mid / 190.0 + 3.0, curb = 8.0 + 3.0 * (a.b - 0.5);
 		vec3 dirt = mix(ramp, sand[0], 0.55) * vec3(0.98, 0.9, 0.78) * (0.7 + 0.46 * q);
 		if (side > curb) {
-			vec3 road = dirt * (hr > 0.92 ? 1.12 : hr < 0.1 ? 0.86 : 1.0) * (0.95 + 0.1 * b.g);
+			// foydalanuvchi qarori: g'ishtga o'xshash pog'onalarsiz, atrofdagi tuproqning o'zi, balandga qarab yorishadi
+			vec3 road = earth * (0.74 + 0.34 * q);
 			float rut = abs(mid - 13.0 - (a.g - 0.5) * 9.0 - (b.b - 0.5) * 4.0);
-			if (rut < 3.0) road *= hk < 0.25 ? 1.0 : rut < 1.8 ? 0.86 : 0.93;
-			else if (rut < 4.2 && hk > 0.4) road *= 1.07;
-			else if (mid < 8.0 && hk > 0.55) road = mix(road, grass[1], 0.6);                      // iz orasidagi o't
-			else if (side < curb + 6.0 && hk > 0.6) road = mix(road, grass[1], 0.55);
-			if (hk < 0.05) road = mix(ramp, rock[2], 0.4) * (p.y % 2 == 0 ? 1.1 : 0.75);
-			// yuvilgan pog'onalar: yo'l ko'tarilayotgani bilinsin
-			float u = fract((len + (a.b - 0.5) * 5.0 + mid * 0.06) / 11.0) * 11.0;
-			if (u < 1.2 && hk > 0.18) road = mix(road, ink, 0.32); else if (u < 2.6) road *= 1.12;
+			if (rut < 3.0) road *= hk < 0.25 ? 1.0 : rut < 1.8 ? 0.84 : 0.92;
+			else if (rut < 4.2 && hk > 0.4) road *= 1.06;
+			// yo'lga ko'milgan yog'och zinalar: uzunligi har xil, usti yorug', ostida soya
+			float su = (len + (a.b - 0.5) * 3.0) / 12.0, sv = fract(su) * 12.0, sh = hash(int(floor(su)), c.x * 13 + c.y * 7 + int(lo < hi), 98);
+			if (mid < 12.0 + 12.0 * sh && fade > 7.0) {
+				vec3 log_c = mix(road, vec3(0.45, 0.29, 0.18), 0.62);
+				if (sv < 1.2) road = log_c * 1.45; else if (sv < 2.8) road = log_c * (hr > 0.7 ? 0.85 : 1.0); else if (sv < 4.0) road *= 0.66;
+			}
 			if (fade > 5.0) col = road;
 			else if (fade > 1.0) col = mix(col, road, 0.55);
 		} else {
@@ -482,15 +576,16 @@ void fragment() {
 		float pick = 0.0;
 		int m = t == 2 || t == 6 || t == 1 || t == 7 ? 0 : stamp(p, t, false, pick);
 		if (m == 0 && (t == 0 || t == 3 || t == 4)) m = stamp(p, t, true, pick);
-		vec3 col;
-		float sea = 1.0;
-		if (ti.b > 2.5 && t != 1) col = ground(c, p, m, pick, sea);
-		else {
-			// chetda bitta nuqtasi ham quruqlik bo'lsa, piksel jonlantirilmaydi
-			vec4 e = vec4(1.0);
-			col = (ground(s + vec2(0.25, 0.25), p, m, pick, e.x) + ground(s + vec2(0.75, 0.25), p, m, pick, e.y) + ground(s + vec2(0.25, 0.75), p, m, pick, e.z) + ground(s + vec2(0.75, 0.75), p, m, pick, e.w)) / 4.0;
-			sea = max(max(e.x, e.y), max(e.z, e.w));
+		// chetda 4 nuqta o'rtachasi, ichkarida bitta. Bitta tsiklda: ground() har chaqirilgan joyda qayta ko'chiriladi va shader tayyorlanishi 5 baravar cho'ziladi
+		vec3 col = vec3(0.0);
+		float sea = 0.0;
+		int n = ti.b > 2.5 && t != 1 ? 1 : 4;
+		for (int i = 0; i < n; i++) {
+			float e = 1.0;   // chetda bitta nuqtasi ham quruqlik bo'lsa, piksel jonlantirilmaydi
+			col += ground(n == 1 ? c : s + vec2(0.25 + 0.5 * float(i & 1), 0.25 + 0.5 * float(i >> 1)), p, m, pick, e);
+			sea = max(sea, e);
 		}
+		col /= float(n);
 		COLOR = vec4(col, sea);
 	}
 }

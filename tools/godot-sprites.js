@@ -286,7 +286,7 @@ function list(ctx) {
   for (const [key, src, big] of [['rotor', 'heli_l', 0], ['rotorb', 'heli', 1]]) for (let f = 0; f < 4; f++) put(`${key}|${f}`, () => CARS3.rotor(f, big), 0, { car: 1, lift: TB.alt(U.heli) + CARS3.get(src).rotors[0][2], noShadow: true });
   const kinds = Object.keys(TB.BUILDINGS).filter((k) => k !== 'bridge' && k !== 'wall').concat(ctx.GODOT_KINDS, ['house2', 'house3'], Array.from({ length: 16 }, (_, i) => 'wall' + i), ['wall5p', 'wall10p'], LEG.WALLS);
   for (const kind of kinds) {
-    const d = TB.BUILDINGS[kind] || {}, info = B.get(kind, 5, 0, 0, 0); models[kind] = { turret: info.turretM ? info.pivot : null, part: info.part ? info.part.pivot : null }; if (info.turretM) models[kind].muzzle = tip(info.turretM); if (NEWB.FANS[kind]) models[kind].fans = NEWB.FANS[kind];
+    const d = TB.BUILDINGS[kind] || {}, info = B.get(kind, 5, 0, 0, 0); models[kind] = { turret: info.turretM ? info.pivot : null, part: info.part ? info.part.pivot : null }; if (info.turretM) models[kind].muzzle = tip(info.turretM); if (NEWB.FANS[kind]) models[kind].fans = NEWB.FANS[kind]; const hurt = kind.startsWith('wall') ? [] : B.get(kind, 5, 2, 0, 0).body.hurt; if (hurt && hurt.length) models[kind].hurt = hurt.filter((q) => q[2] < 90 /* machta uchi emas */).map((q) => q.map((v) => Math.round(v * 10) / 10));
     for (const team of /^(house|workshop|derrick|watchtower)/.test(kind) ? [0, 2] : [0]) {
       for (let on = 0; on < 2; on++) {
         for (let st = 0; st < 5; st++) put(`b|${kind}|${team}|${st}|0|${on}|0`, () => base(kind, st, 0, on, 0, team), 0, bldO(kind, team));
@@ -297,8 +297,10 @@ function list(ctx) {
     }
   }
   for (const pre of NAT.PRE) for (let v = 0; v < NAT.KINDS; v++) for (let q = 6; q <= 10; q++) put(`${pre}tree|${v}|${q}`, null, 0, () => NAT.tree(v, q / 8 * 0.95, pre));
-  for (const pre of ['', 'w', 'd']) for (let v = 0; v < 6; v++) for (let q = 3; q <= 6; q++) put(`${pre}rock|${v}|${q}`, null, 0, () => NAT.rock(v, q / 4 * 1.12, pre === 'w', pre === 'd'));
+  for (const pre of NAT.PRE) for (let v = 0; v < NAT.LITTER; v++) put(`${pre}log|${v}`, null, 0, () => NAT.litter(v, v === 6 || v === 7 ? 1.1 : 1.35, pre));
+  for (const pre of ['', 'w', 'd']) for (let v = 0; v < NAT.ROCKS; v++) for (let q = 3; q <= 6; q++) put(`${pre}rock|${v}|${q}`, null, 0, () => NAT.rock(v, q / 4 * 1.12, pre === 'w', pre === 'd'));
   for (const k of ['ore', 'rich']) for (let n = 1; n <= 5; n++) for (let v = 0; v < 6; v++) put(`${k}|${n}|${v}`, null, 0, () => NAT.ore(n, v, k));
+  for (let v = 0; v < 6; v++) put(`bed|${v}`, null, 0, () => NAT.bed(v));
   for (let f = 0; f < 16; f++) put('well|' + f, () => B.part('minerig', f), 0, { car: 2, team: 2, mud: 0.8, swap: { 8: 7 } });
   return { J, models };
 }

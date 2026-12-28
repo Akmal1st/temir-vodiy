@@ -1,11 +1,17 @@
-# Temir Vodiy: 2.9.0 dan keyingi yangiliklar
+# Temir Vodiy 2.10.0: yangiliklar
 
-Holati: 2026-12-28, `android-ornashish` branchi. 2.9.0 relizida bular hali yöq, `main` ham yangilanmagan. Hammasi GitHub'dagi şu branchda bor.
+2.9.0 dan keyingi hamma özgarişlar.
 
 ## Qisqaça
 
 - **Binolarni kuçaytiriş:** Tadqiqot markazidan keyin har binoni narxining 2 baravariga kuçaytirsa böladi (**U**).
 - **Örnaşiş (D):** Android qalqon ortiga çökkalaydi, artilleriya ötirib uzoqroqqa otadi.
+- **Fraksiya tanklari:** Şimol va Legionning asosiy tanklari endi boşqa-boşqa.
+- **Sayoz va çuqur suv:** robotlar qirğoq böylab suvda yuradi, yirik kemalar sayozga kirmaydi.
+- **Marjon orollar** va yangi tabiat körinişi: tuproq yöllar, qoyalar, örmon, köpriklar.
+- **Yangi köpriklar:** vodiyda toş arka va harbiy pölat köprik, çölda Qarşi köprigidek ğişt arka, qişda qor bosgan ğöla köprik. Har ğişt, toş, taxta va parçin alohida körinadi.
+- **Birinçi işga tuşiş tezlaşdi:** yer rasmini tayyorlaş taxminan 10 baravar qisqardi.
+- **Xaritalar endi simmetrik emas:** har tomonning yeri, suvi va konlari boşqaça, lekin imkoniyati teng.
 - **"Qöş dara":** özimiz tuzgan birinçi tayyor xarita, 2–8 öyinçi uçun.
 - **Energiya muhim böldi:** u yetmasa, minoralar 8 soniyadan keyin öçadi.
 - **Panel sodda:** faqat yöli oçilgan narsalar körinadi.
@@ -35,7 +41,22 @@ Pulemyot, Töp, Temir qalqon va Zenitdan taşqari hamma binoda HP 50% oşadi. Ş
 - **Artilleriya:** ötirganda 10 örniga 13 katakka otadi, lekin 5 katakdan yaqinga ota olmaydi.
 - Ikkalasi ham örnaşganda yurmaydi.
 
+### Fraksiya tanklari
+| Tank | Tomon | Xususiyati |
+|---|---|---|
+| Tezkor tank | Şimol | yurib ketayotganda kam zarar oladi |
+| Nişonçi tank | Şimol | joyida tursa, öqi kuçliroq |
+| Zirhli tank | Legion | old tomondan kam zarar oladi |
+| Hujum tanki | Legion | snaryadi robotlarni sekinlaştiradi |
+
+Missiyalar va eski saqlaşlarda umumiy tanklar qoladi.
+
+### Suv
+- **Sayoz suv** (qirğoqqa tegib turgan joy): robotlar yonida çuqur suv bor joyda 2 baravar sekin keçadi. Esminets va Radar kreyseri u yerga kirmaydi.
+- **Suvosti kemasi** butun köprik ostidan ham ötadi, sayozda esa körinib qoladi.
+
 ### Xarita va joydan foydalaniş
+- **Nosimmetrik xaritalar:** tasodifiy xaritaning bir yarmi ikkinçisining nusxasi emas. Bazalar yonidagi ruda miqdori teng, qolgan konlargaça yöl ham yaqin: öyin buni jang oldidan tekşiradi, notengini boşqasiga almaştiradi. Eski saqlaşlardagi xaritalar özgarmaydi.
 - **Qöş dara:** daryo, köpriklar, qişloq, qal'a xarobasi va karyer bor xarita. Simmetriyasiz.
 - **Krater:** superqurol va Töp zarbasidan keyin 2 daqiqa qoladi. Içidagi piyoda 25% kam zarar oladi, texnika 25% sekin yuradi.
 - **Omonat qoyalar:** jar labidagi qoyani otib, pastdagilar ustiga ağdarsa böladi. Öz birliklaringiz ham zarar oladi.
@@ -43,7 +64,9 @@ Pulemyot, Töp, Temir qalqon va Zenitdan taşqari hamma binoda HP 50% oşadi. Ş
 ## Özgargan qoidalar
 
 - **Energiya:** yetmasa, minoralar 8 soniya batareyada işlab, keyin öçadi. Superqurollar ham uçmaydi. Missiyalarda eski qoida.
-- **Bino daraxti:** Burgut qiruvçisi, Gorilla-mex, Radar kreyseri, Suvosti kemasi va koloniya yordamlari Aerodromning özi bilan oçiladi. Köçma ştab Ta'mirlaş ustaxonasini talab qiladi.
+- **Pulemyot minorasi:** energiya talab qilmaydi: sarflamaydi va stansiyalar buzilsa ham otadi.
+- **Devor:** Robot zavodi qurilgandan keyin oçiladi.
+- **Oçiliş qoidalari:** har yönalişni öz binosi oçadi: robotlarni Robot zavodi, tanklarni Texnika zavodi, samolyotlar va zenitni Aerodrom, kemalarni Kema zavodi. Gorilla-mex, koloniya obyektlari va Köçma ştab uçun Ta'mirlaş ustaxonasi ham kerak, eng kuçlilari Tadqiqot markazidan keyin.
 - **Yöldoş kuzatuvi:** Tadqiqot markazida $1000 ga ötkaziladi, xaritadagi qora pardani butunlay olib taşlaydi. Duşman esa faqat körinib turgan joyda bilinadi.
 - **Olib taşlangan:** Kuç maydoni generatori, Qum-ruda bozori, Tezkor motor. Mustahkam korpus Zirh qoplama bilan birlaşdi. Eski saqlaşlarda işlayveradi.
 - **Buyruq tugmalari:** 5x2 katakda, har birining joyi doimiy. Yangi tugma: ştabga qaytiş (**J**).
@@ -74,13 +97,13 @@ Pulemyot, Töp, Temir qalqon va Zenitdan taşqari hamma binoda HP 50% oşadi. Ş
 
 ## Muvozanat
 
-Raqib özi bilan 200 öyin öynagan turnir (15 daqiqadan, "Koloniyalar va maşinaga çiqiş" bölimidagi özgarişlardan oldin):
+Raqib özi bilan 200 öyin öynagan turnir (15 daqiqadan, hamma özgarişlardan keyin, nosimmetrik xaritalarda):
 
 | | Şimol yutdi | Legion yutdi | Hal bölmadi |
 |---|---|---|---|
-| Fraksiyalar | 24 | 18 | 158 |
+| Fraksiyalar | 20 | 28 | 152 |
 
-Fraksiyalar orasidagi farq tasodif darajasida.
+Tirik qolgan bino va birliklar qiymati böyiça ikkala tomon deyarli teng. Koloniyalar orasida Vohalar biroz kuçsizroq, qolganlarining farqi tasodif darajasida.
 
 ## Koloniyalar va maşinaga çiqiş
 
@@ -88,11 +111,27 @@ Fraksiyalar orasidagi farq tasodif darajasida.
 - **Port bandargohi:** jangovar texnikasi 10% örniga 15% qimmat, Yuk kemasi 240 örniga 300 soniyada töladi.
 - **Maşinaga çiqiş:** atrofi band maşinaga robot yetolmay aylanib qolardi, endi yonidan çiqaveradi.
 
-Şu holatda töliq sinovlarning 121 tasi va oynali sinovlar ötdi.
+## Harakat, şikast va tabiat
+
+- **Yöl beriş:** böş turgan birlik ötayotganga özi çetlanadi. "Joyida turiş" olgani qimirlamaydi.
+- **Uçraşuv:** qarşi kelganlar bir-birini öng tomondan aylanib ötadi, tor yölakda tiqilib qolmaydi.
+- **Yangi tösiq:** yöl ustiga bino yoki devor qurilsa, birlik darhol yangi yöl topadi.
+- **Bino şikasti:** 75% HP dan pastda tutaydi, 50% dan pastda teşiladi va yonadi, 25% dan pastda köp binoning burçagi qulaydi.
+- **Yer silkinişi yoriği:** bitta katta yoriq, şoxlari va tuproq qatlamlari bilan.
+- **Buyurtma navbati:** har bölimda 30 tagaça birlik.
+- **Ruda:** yirik kristallar yorilgan tuproqdan ösib çiqadi, kamaygani sari siyraklaşadi. Yangi janglarda kon doira emas, egilgan tomir şaklida: markazi zic, çeti siyrak. Jami miqdori özgarmagan.
+- **Marjon orollar:** yarim orol örniga yangi xarita turi. Har baza öz orolida, boy konlar boşqa orollarda. Orollarni qum yölaklar va köpriklar boğlaydi. Köprik buzilsa, u yerdan kemalar ötadi.
+- **Tuproq yöllar:** tasodifiy xaritalarda bazalar, konlar, köpriklar va neytral binolarni yöllar boğlaydi. Faqat köriniş: yuriş tezligi özgarmaydi.
+- **Jar labi:** bino labdan bir katak içkarida quriladi, endi uçi havoda osilib qolmaydi. Devorni labning özigaça qursa böladi.
+- **Şaharçalar:** uylar yakka turmaydi. Maydon atrofida 3–7 ta uy, tördagisi eng baland, yonidan köça ötadi, çetida tomorqalar.
+- **Yer körinişi:** ğiştga öxşaş toş yölaklar örniga tuproqli yer. Çölda mayda donador qum, jar yonida uvalangan tuproq.
+- **Tabiat körinişi:** qoyalar 10 xil şaklda (taxlangan plita, çöqqi, qalpoqli qoya), jar devorlari yirik bloklardan. Daraxtlar yorqinroq, örmonda ğölalar, tönkalar, butalar va qöziqorinlar bor.
+- **Qiyalik:** qiyalikda yoğoç zinali tuproq yöl.
+- **Raqib tiklanişi:** yagona yiğuvçisi ruda yetkazmay yöq bölsa ham, ştab bir marta zaxirasini yuboradi. Qoida ikkala tomonga bir xil.
 
 ## Ma'lum kamçiliklar
 
-- **Osmon porti** hali ham kuçsiz, **Port** esa biroz kuçli.
+- **Vohalar** koloniyasi turnirda biroz kuçsizroq çiqdi.
 - **Qöş dara:** 4–8 öyinçida bazalar yaqinidagi ruda teng emas.
 - **Kuçaytirilgan minoralarning** jangdagi kuçi alohida ölçanmagan.
 - **Windows** va boşqa videokartalarda bu versiya sinalmagan.

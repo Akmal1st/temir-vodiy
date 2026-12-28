@@ -12,8 +12,8 @@ const PLAN: Array[Array] = [
 
 ## Kuchli raqib rejasi: avval iqtisod, keyin qo'shin bilan birga o'sadi (_short: qo'shin yetmasa bino kutadi)
 const SMART_PLAN: Array[Array] = [
-	["power", 1], ["refinery", 1], ["barracks", 1], ["factory", 1], ["power", 2], ["refinery", 2], ["turret", 1], ["airfield", 1], ["geotherm", 1], ["power", 3], ["refinery", 3],
-	["depot", 1], ["cannon", 1], ["howitzer", 1], ["AA", 1], ["tech", 1], ["power", 4], ["LAB", 1], ["SUPP", 1], ["factory", 2], ["cannon", 2], ["shipyard", 1], ["seafort", 1],
+	["power", 1], ["refinery", 1], ["barracks", 1], ["factory", 1], ["power", 2], ["refinery", 2], ["turret", 1], ["airfield", 1], ["depot", 1], ["geotherm", 1], ["power", 3], ["refinery", 3],
+	["cannon", 1], ["howitzer", 1], ["AA", 1], ["tech", 1], ["power", 4], ["LAB", 1], ["SUPP", 1], ["factory", 2], ["cannon", 2], ["shipyard", 1], ["seafort", 1],
 	["power", 5], ["AA", 2], ["SUPER", 1], ["power", 6], ["barracks", 2], ["turret", 3], ["cannon", 3], ["power", 7], ["power", 8],
 ]
 const CORE: Array[String] = ["power", "refinery", "barracks", "factory"]
@@ -589,14 +589,15 @@ func _train(p: Player, harvesters: int) -> void:
 	if _short: reserve = -200
 	var tech := c.has("tech")
 	var f := p.faction
-	var own := tech or S.mission.is_empty() and Economy.has(p, "airfield")   # koloniya obyektlari: kampaniyada eski tartibda
+	var free := S.mission.is_empty()   # har tur o'z sharti bilan (`_can`); kampaniyada raqib eski tartibda ochadi
+	var own := tech or free
 	if own:
 		for k: String in DB.units:
 			if DB.units[k].get("colony", "") == p.colony and _find(k) == null and _can(k) and not p.queues[DB.units[k].cat].list.has(k): Economy.enqueue(S, me, k)
 	if c.has("barracks") and iq.list.size() < 2 and p.credits > 300 + reserve:
 		var inf: Array[String] = ["rifle", "rifle", "rocket"]
 		if f == 1: inf.append_array(["grenad", "grenad"])
-		elif Economy.has(p, "airfield") and _wants_sniper(): inf.append("sniper")
+		elif (Economy.has(p, "airfield") or free and S.time > 240) and _wants_sniper(): inf.append("sniper")
 		var sig := "sniper" if f == 0 else "guard"
 		if sig == "sniper" and not _wants_sniper(): inf.append("rifle")
 		elif tech or f == 1 and _can(sig): inf.append_array([sig, "rifle" if f == 0 else "guard"])
@@ -604,7 +605,7 @@ func _train(p: Player, harvesters: int) -> void:
 		for e in S.entities: medics += 1 if e.kind == "medic" and e.owner == me and not e.dead else 0
 		if own and medics < 2 and _can("medic"): inf.append("medic")
 		if own and _can("scorpion"): inf.append_array(["scorpion", "scorpion"])
-		if not made.has(sig) and _can(sig):
+		if not made.has(sig) and _can(sig) and (f == 1 or tech or c.has("airfield")):   # snayper qimmat: jang boshida qo'shin puli unga ketmasin
 			Economy.enqueue(S, me, sig)
 			made[sig] = true
 		elif S.time > 120 and _find("engineer") == null and p.credits > (700 if _free_point() else 1200) and randf() < (0.8 if smart() and _free_point() else 0.25): Economy.enqueue(S, me, "engineer")
@@ -612,8 +613,9 @@ func _train(p: Player, harvesters: int) -> void:
 	if c.has("factory") and vq.list.size() < 2 and p.credits > 800 + reserve:
 		var opts: Array[String] = ["ltank", "ltank", "scout"]
 		var sig := "laser" if f == 0 else "flame"
-		if tech: opts.append_array(["htank", "htank", sig, sig] if _can("htank") else [sig, sig])
-		if Economy.has(p, "airfield") and _can("arty"): opts.append("arty")
+		if (tech or free) and _can("htank"): opts.append_array(["htank", "htank"])
+		if tech: opts.append_array([sig, sig])
+		if (free or Economy.has(p, "airfield")) and _can("arty"): opts.append("arty")
 		for k: String in ["cryo", "rtruck", "seismic"]:
 			if own and _can(k): opts.append_array([k, k])
 		if own and _can("aegis") and S.entities.filter(func(e: Ent) -> bool: return e.kind == "aegis" and e.owner == me and not e.dead).size() < 2: opts.append_array(["aegis", "aegis"])
@@ -634,20 +636,20 @@ func _train(p: Player, harvesters: int) -> void:
 	elif c.has("shipyard") and p.queues.naval.list.is_empty() and p.credits > 1200 and randf() < 0.4:
 		var ships: Array[String] = ["gunboat"]
 		var deep := not S.tide or S._deep_near(me)
-		if deep and Economy.has(p, "airfield"): ships.append("destroyer")
+		if deep and (free or Economy.has(p, "airfield")): ships.append("destroyer")
 		if (deep or f == 1) and _can("cruiser" if f == 0 else "sub"): ships.append("cruiser" if f == 0 else "sub")
 		var ship: String = ships.pick_random()
 		if smart() and ships[-1] in ["cruiser", "sub"] and not made.has(ships[-1]): ship = ships[-1]
 		if Economy.enqueue(S, me, ship): made[ship] = true
 
-# ---------- Dengiz xaritasi (yarim orol): flot ----------
+# ---------- Dengiz xaritasi (marjon orollar; eski saqlashda yarim orol): flot ----------
 const FLEET_MAX := 7
 var _raid_t := 0.0        # flot keyingi yurishi
 var _coast := {}          # dushman raqami -> uning bazasi yaqinidagi suv
 
 ## Dengizli xarita: raqib ertaroq Kema zavodi quradi va flotni alohida boshqaradi. Boshqa xaritalarda eski mantiq
 func _sea() -> bool:
-	return S.gen == 6 and _water == 1 and _can_use("sea")
+	return S.gen in [6, 7, 17] and _water == 1 and _can_use("sea")
 
 func _fleet() -> Array[Ent]:
 	return S.entities.filter(func(e: Ent) -> bool: return e.owner == me and e.naval and e.is_unit and not e.dead)

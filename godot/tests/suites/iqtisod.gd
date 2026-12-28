@@ -10,6 +10,7 @@ const TESTS := {
 	koloniya_yordam = KERAK,
 	koloniya_zanjir = KERAK,
 	qurilish = KERAK,
+	navbat = KERAK,
 	zavod_egasi = KERAK,
 	yaxshilash = KERAK,
 	kuchaytirish = KERAK,
@@ -22,6 +23,21 @@ const TESTS := {
 	ponton = KERAK,
 	devor = KERAK,
 }
+
+## Bitta bo'limda 30 tagacha birlik navbatda turadi, ortig'i qo'shilmaydi, hammasi bekor bo'ladi
+func navbat() -> void:
+	var S := Sim.new(12345, 64)
+	var hq := S.starts[0]
+	S.create_building(0, "power", hq.x + 4, hq.y - 4)
+	S.create_building(0, "barracks", hq.x + 4, hq.y)
+	S.step(0.1)
+	var q: Player.Queue = S.players[0].queues.infantry
+	for i in 5: ok(Economy.enqueue(S, 0, "rifle", 5), "%d-beshlik qo'shilmadi" % (i + 1))
+	ok(Economy.enqueue(S, 0, "rifle", 7) and q.list.size() == 30, "navbat %d ta" % q.list.size())
+	ok(not Economy.enqueue(S, 0, "rifle"), "31-si qo'shildi")
+	for i in 30: Economy.cancel(S, 0, "rifle")
+	ok(q.list.is_empty(), "bekor bo'lmadi")
+	S.close()
 
 ## Ruda yig'iladi, bino quriladi, birlik chiqadi, talablar va bekor qilish ishlaydi
 func qurilish() -> void:
@@ -237,7 +253,7 @@ func bino_daraxti() -> void:
 	side._sync_open()
 	ok(shown.call().has("power") and not shown.call().has("refinery") and not shown.call().has("rifle"), "boshida: %s" % [shown.call()])
 	var last := 0
-	for q: Array in [["power", ["refinery", "barracks"]], ["barracks", ["rifle", "turret"]], ["refinery", ["factory"]], ["factory", ["airfield", "depot", "ltank"]], ["airfield", ["jet", "arty", "tech", "sniper"]], ["depot", ["mcv"]], ["tech", ["laser"]]]:
+	for q: Array in [["power", ["refinery", "barracks"]], ["barracks", ["rifle", "turret", "wall", "sniper"]], ["refinery", ["factory"]], ["factory", ["airfield", "depot", "ltank", "htank", "arty"]], ["airfield", ["jet", "heli", "ironshield", "tech"]], ["depot", ["mcv"]], ["tech", ["laser"]]]:
 		for k: String in q[1]: ok(not shown.call().has(k), "%s dan oldin %s ochiq" % [q[0], k])
 		p.counts[q[0]] = 1
 		ok(side._sync_open(), q[0] + ": panel yangilanmadi")
@@ -340,6 +356,9 @@ func devor() -> void:
 	var hq := S.starts[0]
 	var p := S.players[0]
 	var cost := Economy.cost_of("wall")
+	ok(Economy.blocked(S, 0, "wall") != "" and Economy.place_walls(S, 0, S.starts[0] + Vector2i(-5, 0), S.starts[0] + Vector2i(-5, 0)) == 0, "Robot zavodisiz devor qurildi")
+	S.create_building(0, "barracks", hq.x + 5, hq.y)
+	Economy.count_and_power(S)
 	ok(cost == 25, "devor narxi")
 	Economy.count_and_power(S)
 	var box := Economy.wall_line(Vector2i(2, 2), Vector2i(7, 6), true)
@@ -374,7 +393,7 @@ func aerodrom() -> void:
 		for q: Array in [["power", -5, 0], ["power", -5, 4], ["refinery", 0, 6], ["barracks", 5, 0], ["factory", 5, 4]]: S.create_building(0, q[0], at.x + q[1], at.y + q[2])
 		Economy.count_and_power(S)
 		ok(Economy.blocked(S, 0, "airfield") == "" and Economy.blocked(S, 0, "radar") != "", "Zavoddan keyin Aerodrom ochiladi, Radar yo'q")
-		ok(Economy.blocked(S, 0, "tech") != "" and Economy.blocked(S, 0, "htank") != "", "Aerodromsiz texnologiya yopiq")
+		ok(Economy.blocked(S, 0, "tech") != "" and Economy.blocked(S, 0, "jet") != "" and Economy.blocked(S, 0, "htank") == "", "Aerodromsiz texnologiya yopiq")
 		S.create_building(0, "radar" if old else "airfield", at.x - 1, at.y - 6)
 		Economy.count_and_power(S)
 		for k: String in ["tech", "htank", "arty"]: ok(Economy.blocked(S, 0, k) == "", "%s ochilmadi (eski: %s)" % [k, old])
@@ -498,12 +517,13 @@ func koloniya_erta() -> void:
 		var S := Sim.new(77, 74, int(q.faction), "normal", q.id)
 		var p := S.players[0]
 		p.counts = {hq = 1, power = 3, refinery = 1, barracks = 1, factory = 1}
-		ok(d.req == ["airfield"], "%s: talab %s" % [k, d.req])
+		var need: String = {drone = "airfield", seafort = "shipyard"}.get(k, "depot")   # o'z yo'nalishining binosi
+		ok(d.req == [need], "%s: talab %s" % [k, d.req])
 		var why := Economy.blocked(S, 0, k)
-		ok(why.contains(DB.buildings.airfield.name), "%s Aerodromsiz: '%s'" % [k, why])
-		p.counts.airfield = 1
+		ok(why.contains(DB.buildings[need].name), "%s %ssiz: '%s'" % [k, need, why])
+		p.counts[need] = 1
 		why = Economy.blocked(S, 0, k)
-		ok(why == "", "%s Aerodrom bilan ochilmadi: '%s'" % [k, why])
+		ok(why == "", "%s o'z binosi bilan ochilmadi: '%s'" % [k, why])
 		p.colony = "yoq"
 		ok(Economy.blocked(S, 0, k) != "", k + " boshqa koloniyaga ochiq")
 		S.close()

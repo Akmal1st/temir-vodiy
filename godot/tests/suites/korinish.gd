@@ -6,7 +6,13 @@ const TESTS := {
 	fraksiyalar = KERAK,
 	kadrlar = KERAK,
 	mavzular = KERAK,
+	ormon_detallari = KERAK,
+	koprik_uslubi = KERAK,
+	kesim_jadvali = KERAK,
+	yollar = KERAK,
 	effektlar = KERAK,
+	shikast = KERAK,
+	tiqilinch = KERAK,
 	ovozlar = KERAK,
 	ikonkalar = KERAK,
 	tasvirlar = KERAK,
@@ -15,6 +21,7 @@ const TESTS := {
 	yaqin_atrof = KERAK,
 	ravonlik = KERAK,
 	ruda_qazish = KERAK,
+	ruda_korinishi = KERAK,
 	qatlamlar = KERAK,
 }
 
@@ -164,17 +171,18 @@ func mavzular() -> void:
 	for id: String in Look.ALL:
 		var q := Look.of(id)
 		ok(q.keys() == Look.ALL.kun.keys(), "mavzu maydonlari: " + id)
-		ok(Sprites.suns.has(id) or id == "chol", "mavzu quyoshi: " + id)   # cho'lda quyosh kunduzgidek
+		ok(Sprites.suns.has(id) or id in ["chol", "marjon"], "mavzu quyoshi: " + id)   # cho'l va orollarda quyosh kunduzgidek
 		Sprites.set_theme(id)
 		var lone := 0
-		for s: String in Sprites._s: if Sprites.pair(s)[1] == null and not s.begins_with("rotor"): lone += 1
+		for s: String in Sprites._s: if Sprites.pair(s)[1] == null and not s.begins_with("rotor") and not s.begins_with("bed|"): lone += 1
 		ok(lone == 0, "%s: soyasiz sprite'lar %d ta" % [id, lone])
 		# soya aytilgan tomonga tushadi: tank soyasining o'rtasi
 		var tank: Sprites.Spr = Sprites.pair("u|htank|0|4|0|0|1")[1]
 		ok(signf(tank.off.x + tank.src.size.x / 2) == signf(Sprites.fall(1).x), id + ": soya yo'nalishi")
 		for k: String in ["grass", "sand", "forest", "rock", "water", "wood"]: ok(q[k].size() == 3, "mavzu rangi: %s %s" % [id, k])
 		for v in 6: for s in range(6, 11): ok(Sprites.has("%stree|%d|%d" % [q.pre, v, s]), "daraxt sprite'i yo'q: " + id)
-		for v in 6: for s in range(3, 7): ok(Sprites.has("%srock|%d|%d" % [q.rocks, v, s]), "qoya sprite'i yo'q: " + id)
+		for v in 10: ok(Sprites.has("%slog|%d" % [q.pre, v]), "o'rmon detali yo'q: " + id)
+		for v in 10: for s in range(3, 7): ok(Sprites.has("%srock|%d|%d" % [q.rocks, v, s]), "qoya sprite'i yo'q: " + id)
 	ok(Look.of("yoq") == Look.ALL.kun, "noma'lum mavzu — kunduz")
 	for q: Dictionary in Campaign.data.MISSIONS: ok(Look.ALL.has(q.get("theme", "kun")), "missiya mavzusi: " + q.id)
 	ok(Sim.for_mission(Campaign.get_mission("it3"), "normal").theme == "tun", "tungi missiya")
@@ -226,7 +234,15 @@ func effektlar() -> void:
 	ok(types.call().has("crack"), "yer yorig'i qolmadi")
 	var cw := WorldView.new()
 	var lines := cw._cracks(700, 700, 128)
-	ok(lines.size() == 16, "yoriqlar soni: %d" % lines.size())
+	ok(lines.size() == 17, "yoriqlar soni: %d" % lines.size())
+	var crack := cw._crack(700, 700, 128)
+	var opened := []   # ochilgan sari kengayadi, oxirida to'liq
+	for k: float in [0.2, 0.6, 1.0]: opened.append(Array(crack.cells).filter(func(i: int) -> bool: return crack.birth[i] <= k).size())
+	ok(opened[0] > 0 and opened[0] * 2 < opened[1] and opened[1] < opened[2] and opened[2] == crack.cells.size(), "yoriq asta ochilmaydi: %s" % str(opened))
+	var t0 := Time.get_ticks_usec()
+	var pic := cw._crack_image(crack, 1.0)
+	print("yoriq: %d katak, rasmi %.1f ms" % [crack.cells.size(), (Time.get_ticks_usec() - t0) / 1000.0])
+	ok(not pic.is_invisible(), "yoriq rasmi bo'sh")
 	for w: Array in lines: for q: Vector2 in w[0]:
 		if absf(q.x - U.to_screen(700, 700).x) > 128 * 2.2: ok(false, "yoriq hududdan chiqib ketdi"); break
 	for q in WorldView.ROCKET: ok(q.length() == 17, "raketa rasmi qiyshiq")
@@ -540,3 +556,169 @@ func qatlamlar() -> void:
 	ok(order.find(v._marks) < order.find(v._sh_group) and order.find(v._sh_group) < order.find(v._decals) and order.find(v._decals) < order.find(v._objects), "qatlamlar tartibi")
 	v.free()
 	S.close()
+
+## Bino shikasti: har darajaning rasmi va olov chiqadigan joylari bor, daraja oshganda yorilish effekti boshlanadi, tuzatilsa o'chadi
+func shikast() -> void:
+	var S := Sim.new(5, 48, 0, "normal", "", "", false, false)
+	var v := WorldView.new()
+	v.S = S
+	for kind: String in DB.buildings:
+		if kind == "wall" or kind == "bridge": continue
+		for o in 2:
+			var look := Sprites.skin(kind, o)
+			if not Sprites.has("b|%s|0|5|0|0|0" % look): continue
+			for d in [1, 2]: ok(Sprites.has("b|%s|0|5|%d|0|0" % [look, d]), "shikast rasmi yo'q: %s %d" % [look, d])
+			var hurt: Array = Sprites.models[look].get("hurt", [])
+			ok(not hurt.is_empty(), "olov chiqadigan joy yo'q: " + look)
+			for q: Array in hurt: ok(absf(q[0]) <= DB.buildings[kind].w * 16 + 2 and absf(q[1]) <= DB.buildings[kind].h * 16 + 2 and q[2] >= 0 and q[2] < 90, "olov joyi binodan tashqarida: %s %s" % [look, q])
+	var e := S.create_building(0, "power", 20, 20)
+	e.built = 1
+	for z: Array in [[0.9, 0], [0.7, 1], [0.4, 2], [0.1, 3], [1.0, 0]]:
+		e.hp = e.max_hp * z[0]
+		ok(WorldView.hurt_of(e) == z[1], "shikast darajasi: %s" % [z])
+	ok(v._wounds(e, 3).size() >= v._wounds(e, 2).size() and v._wounds(e, 2).size() >= v._wounds(e, 1).size(), "og'irroq shikastda yong'in kamroq")
+	v.free()
+	S.close()
+
+## Tiqilinchda turtilib turgan robotning kadri miltillamaydi, yo'nalishi titramaydi va oyog'i orqaga yurmaydi
+func tiqilinch() -> void:
+	var S := Sim.new(5, 48, 0, "normal", "", "", false, false)
+	var v := WorldView.new()
+	v.S = S
+	v.clock = 0.0
+	for kind: String in ["rifle", "ltank"]:
+		var e := S.create_unit(0, kind, 400, 400)
+		e.dir = 0.35
+		var walk := false
+		var dir := 0.0
+		var flips := 0
+		var turns := 0
+		var least := INF
+		for i in 240:
+			e.x += 0.35 if i % 8 < 5 else -0.45   # oldinga ikki, orqaga bir qadam
+			e.lx = e.x
+			e.dir = 0.38 + (0.06 if i % 6 < 3 else -0.06)
+			v.clk += 1 / 60.0
+			v.clock += 1 / 60.0
+			v._glide(e)
+			var w := v._walk(e)
+			if i > 60:
+				if (w[0] >= 0) != walk: flips += 1
+				if w[1] != dir: turns += 1
+				ok(v._gaits[e.id][1] >= least - 0.001 or least == INF, "%s: oyog'i orqaga yurdi" % kind)
+			walk = w[0] >= 0
+			dir = w[1]
+			least = v._gaits[e.id][1]
+		ok(flips <= 1, "%s: yurish kadri %d marta miltilladi" % [kind, flips])
+		ok(turns <= 1, "%s: yo'nalishi %d marta titradi" % [kind, turns])
+	v.free()
+	S.close()
+
+## Ruda: hamma darajasi va zaminining rasmi bor, daraja oshgani sari uyum kattalashadi, zamini katakni to'ldiradi (64 piksel; qo'shnisiga tutashadi)
+func ruda_korinishi() -> void:
+	for kind: String in ["ore", "rich"]:
+		for v in 6:
+			for n in range(1, 6): ok(Sprites.has("%s|%d|%d" % [kind, n, v]), "ruda rasmi yo'q: %s %d %d" % [kind, n, v])
+	for v in 6:
+		ok(Sprites.has("bed|%d" % v), "ruda zamini yo'q: %d" % v)
+		var w: float = Sprites.pair("bed|%d" % v)[0].src.size.x
+		ok(w >= 58 and w < 110, "zamin eni: %.0f" % w)
+
+## O'rmon detallari (g'o'la, to'nka, buta) faqat daraxt kataklarida, simulyatsiyaga tegmaydi, daraxtlar yo'qolsa ular ham yo'qoladi
+func ormon_detallari() -> void:
+	for g: int in [3, 4, 5, 7, 13, 17]:
+		var q := Sim.new(37, 74, 0, "normal", "", "", true, true, g)
+		q.theme = {3: "kun", 4: "chol", 5: "qish", 7: "marjon", 13: "kun", 17: "marjon"}[g]
+		Sprites.set_theme(q.theme)
+		var n := 0
+		for it: WorldView.Item in WorldView.prepare(q).statics:
+			ok(Sprites.has(it.key), "sprite yo'q: " + it.key)
+			if it.tree != WorldView.PROP: continue
+			n += 1
+			if q.terrain[it.tile] != U.Ter.TREE: ok(false, "detal o'rmondan tashqarida")
+		ok(n > 10, "gen %d: detal kam: %d" % [g, n])
+		q.close()
+
+## Tuproq yo'llar: hamma bazaga boradi, suv va jarlikdan faqat ko'prik bilan o'tadi, jar labidan sakramaydi, holatni o'zgartirmaydi
+func yollar() -> void:
+	for g: int in [3, 4, 5, 7, 13, 17]:
+		var q := Sim.new(37, 96, 0, "normal", "", "", true, true, g)
+		var was := hash(q.serialize())
+		var all := RoadNet.routes(q)
+		ok(all.size() >= 2, "gen %d: yo'llar soni %d" % [g, all.size()])
+		var seen := {}
+		for r in all:
+			for i in r.size():
+				var k := int(r[i].y) * q.W + int(r[i].x)
+				seen[k] = true
+				if q.terrain[k] in [U.Ter.WATER, U.Ter.CHASM, U.Ter.ROCK, U.Ter.TREE]: ok(q.brg[k] > 0, "gen %d: yo'l to'siqdan o'tdi" % g)
+				if i:
+					var b := int(r[i - 1].y) * q.W + int(r[i - 1].x)
+					if q.height[k] != q.height[b] and not q.brg[k] and not q.brg[b]: ok(q.ramp[k] or q.ramp[b], "gen %d: yo'l jardan sakradi" % g)
+		for s in q.starts:
+			var near := false
+			for y in range(-5, 6): for x in range(-5, 6): if seen.has((s.y + y) * q.W + s.x + x): near = true
+			ok(near, "gen %d: bazaga yo'l yo'q" % g)
+		var f := RoadNet.field(q)
+		ok(f.size() == q.W * q.H * RoadNet.K * RoadNet.K and f.count(0) > 20, "gen %d: yo'l jadvali" % g)
+		ok(hash(q.serialize()) == was, "yo'l hisobi o'yin holatini o'zgartirdi")
+		q.close()
+
+## Ko'prik uslubi xarita turiga mos, bir joyda har safar bir xil, buzilganda ham o'zgarmaydi; vodiyda uchala uslub uchraydi
+func koprik_uslubi() -> void:
+	var seen := {}
+	for q: Array in [[13, "kun"], [14, "chol"], [15, "qish"], [17, "marjon"]]:
+		var S := Sim.new(41, 124, 0, "normal", "", "", true, true, q[0])
+		S.theme = q[1]
+		var w := WorldView.new()
+		w.S = S
+		for e in S.entities:
+			if e.kind != "bridge": continue
+			var st := w.span_style(e)
+			var old := Ent.new()
+			old.kind = "debris"
+			old.tx = e.tx
+			old.ty = e.ty
+			ok(w.span_style(old) == st, "qoldiq boshqa uslubda")
+			for q2: Ent in [e, old]:   # detali ko'p, lekin hammasi bitta chaqiruvda
+				q2.def = e.def
+				var pen := Pen.new()
+				w.look = Look.of(q[1])
+				w._draw_bridge(pen, q2)
+				ok(pen.idx.size() / 3 > (1000 if q2 == e else 400) and pen.pts.size() == pen.cols.size(), "%s: detal kam, %d" % [st, pen.idx.size() / 3])
+			ok(st == {14: "brick", 15: "log", 17: "wood"}.get(q[0], st), "%s: %s" % [q, st])
+		if q[0] == 13: for x in 60: 
+			var e := Ent.new()
+			e.tx = x
+			e.ty = x * 3
+			seen[w.span_style(e)] = true
+		w.free()
+		S.close()
+	ok(seen.size() == 3, "vodiy uslublari: %s" % str(seen.keys()))
+
+## Shader jadvali (`cuts`) katak burchaklarini asl qoida bo'yicha kesadi
+func kesim_jadvali() -> void:
+	for g: int in [13, 15, 17]:
+		var S := Sim.new(37, 74, 0, "normal", "", "", true, true, g)
+		var got := TerrainView.prepare(S)
+		var d: PackedFloat32Array = (got.data as PackedByteArray).to_float32_array()
+		var c: PackedFloat32Array = (got.cuts as PackedByteArray).to_float32_array()
+		var bad := 0
+		var cut := 0
+		for y in range(1, S.H - 1): for x in range(1, S.W - 1): for k in 4:
+			var sx := (k & 1) * 2 - 1
+			var sy := (k >> 1) * 2 - 1
+			var at := func(xx: int, yy: int, n: int) -> float: return d[(yy * S.W + xx) * 4 + n]
+			var o := ((y * 2 + (k >> 1)) * S.W * 2 + x * 2 + (k & 1)) * 4
+			for ch in 2:
+				var v: float = at.call(x, y, ch)
+				var a: float = at.call(x + sx, y, ch)
+				var b: float = at.call(x, y + sy, ch)
+				var want := v
+				if ch == 0 and v == 6 and a != 6 and b != 6 and a != 5 and b != 5:
+					if at.call(x + sx, y, 1) == at.call(x, y + sy, 1) and at.call(x + sx, y + sy, 1) != at.call(x, y, 1): want = a
+				elif a == b and at.call(x + sx, y + sy, ch) != v and not (ch == 0 and a == 5): want = a
+				bad += int(c[o + ch] != want or c[o + 2 + ch] != v)
+				cut += int(want != v)
+		ok(bad == 0 and cut > 100, "tur %d: xato %d, kesilgan %d" % [g, bad, cut])
+		S.close()

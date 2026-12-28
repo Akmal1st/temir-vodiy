@@ -63,7 +63,7 @@ func go() -> void:
 	seed(11)
 	var lobby := []
 	for i in 8: lobby.append({faction = i % 2, colony = DB.colonies_of(i % 2)[(i / 2 + 3) % 5], difficulty = "hard", team = i, color = i, pos = i})
-	await _open(Sim.new(77, 160, 0, "hard", "", "", true, true, 3, lobby))
+	await _open(Sim.new(77, 160, 0, "hard", "", "", true, true, 13, lobby))
 	var S: Sim = m.S
 	var first: Variant = null
 	var fps0 := 0.0

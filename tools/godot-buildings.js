@@ -482,12 +482,42 @@ module.exports = (TB) => {
     for (const [x, y] of [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]]) m.box(x - 0.6, x + 0.6, y - 0.6, y + 0.6, 0, top, M.gold);
     for (let z = 8; z < top; z += 8) { for (const y of [-hh, hh]) m.box(-hw, hw, y - 0.5, y + 0.5, z, z + 0.8, M.gold); for (const x of [-hw, hw]) m.box(x - 0.5, x + 0.5, -hh, hh, z, z + 0.8, M.gold); } return m;
   }
+  // Shikast: 1 — yirtiq teshiklar va kuyik, 2 — ustiga burchagi qulagan, to'sinlari ochilgan, cho'g'i ko'rinib turgan bino.
+  // 2-darajadagi teshiklar 1-darajadagilarning davomi. m.hurt — olov va tutun chiqadigan joylar ([x, y, z])
   function damaged(src, lvl, seed) {
-    const m = copy(src), u = src.k || 1; m.ant = [];
-    for (let k = 0; k < (lvl === 2 ? 9 : 4); k++) {
-      const cx = (H(seed, k, 1) - 0.5) * src.sx * u * 0.7, cy = (H(seed, k, 2) - 0.5) * src.sy * u * 0.7; let top = 0; for (let z = src.sz - 1; z > 0; z--) if (src.get(Math.floor(cx / u + src.ox), Math.floor(cy / u + src.oy), z)) { top = z * u; break; } if (top < 4) continue;
-      const r = (lvl === 2 ? 6 : 4) + H(seed, k, 3) * 4; m.sphere(cx, cy, top + 1, r, 0, 3); m.paint(cx - r - 1.5, cx + r + 1.5, cy - r - 1.5, cy + r + 1.5, top - r - 1.5, top + 2, M.dark, (x, y, z) => Math.hypot(x - cx, y - cy, z - top - 1) < r + 1.5);
-    } return m;
+    const m = copy(src), u = src.k || 1, W = src.sx * u / 2, D = src.sy * u / 2, X = m.sx, XY = m.sx * m.sy, was = src.v, n0 = was.length; m.ant = lvl === 2 ? [] : m.ant; m.hurt = [];
+    const top = (x, y) => { for (let z = src.sz - 1; z > 0; z--) if (src.get(Math.floor(x / u + src.ox), Math.floor(y / u + src.oy), z)) return (z + 1) * u; return 0; };
+    const jag = (x, y, z, q = 1.7) => H(Math.floor(x / q) + seed * 31, Math.floor(y / q), Math.floor(z / q) + 7), tall = src.sz * u, inside = [], beams = [];
+    let n = 0, low = 0;
+    for (let k = 0; k < 60 && n < (lvl === 2 ? 7 : 3); k++) {
+      const cx = (H(seed, k, 1) - 0.42) * W * 1.7, cy = (H(seed, k, 2) - 0.42) * D * 1.7, t = top(cx, cy); if (t < 1 || inside.some((q) => Math.hypot(q[0] - cx, q[1] - cy) < q[3] + 2.5)) continue;
+      if (t < 5) { if (++low > (W > 40 ? 5 : 2)) continue; }   // hovlida ham bir-ikki chuqur
+      const r = (t < 5 ? 2.6 : 3.4) + H(seed, k, 3) * 2.6 + (lvl === 2 ? 1.4 : 0), dz = t < 5 ? 1.4 : r * 1.15; inside.push([cx, cy, t, r]); n++;
+      m.fill(cx - r, cx + r, cy - r, cy + r, t - dz, t + 14, 0, (x, y, z) => Math.hypot(x - cx, y - cy) / r + Math.max(0, t - z) / dz * 0.45 < 1.02 - jag(x, y, z) * 0.42);
+      m.paint(cx - r - 4, cx + r + 4, cy - r - 4, cy + r + 4, t - dz - 3, t + 3, M.dark, (x, y, z) => { const e = Math.hypot(x - cx, y - cy, (z - t) * 0.6) - r; return e < 0.6 ? jag(x, y, z, 1) < 0.86 : jag(x, y, z, 1) > e / 4.2 + 0.15; });
+      if (t >= 5) { m.hurt.push([cx, cy, t - 1]); beams.push([cx, cy, t - 1.3, r, k]); }
+    }
+    if (lvl === 2 && tall > 12) {   // qulagan burchak: tomoshabinga ko'rinadigan uchtadan biri
+      const [a, b] = [[1, 1], [1, -1], [-1, 1]][Math.floor(H(seed, 9, 4) * 3) % 3], far = (W + D) * 0.5, cut = (x, y, z) => z > 2.4 && z > tall * 0.2 + (far - (x * a + y * b)) * 1.05 + jag(x, y, z, 4) * 7 + jag(x, y, z, 1.6) * 1.5;
+      m.fill(-W, W, -D, D, 2.4, tall + 8, 0, cut); let hx = 0, hy = 0;
+      for (let i = 0; i < 26; i++) { const q = H(seed, i, 11), w = H(seed, i, 12), x = a * W * (0.45 + q * 0.42), y = b * D * (0.45 + w * 0.42), z = Math.min(top(x, y), 2.4), e = 0.7 + H(seed, i, 13) * 1.3; m.box(x - e, x + e, y - e * 0.8, y + e * 0.8, z, z + e * (1 + H(seed, i, 14) * 1.6), [M.concrete, M.dark, M.steel, M.dark, M.concrete, M.rust][i % 6]); hx = a * W * 0.55; hy = b * D * 0.55; }
+      for (let i = 0; i < 3; i++) { const x = a * W * (0.2 + i * 0.22), y = b * D * (0.62 - i * 0.2); m.rod(x, y, 2, x, y, Math.min(tall * 0.62, top(x, y) - 1) * (0.6 + H(seed, i, 15) * 0.4), 0.55, M.rust); }
+      m.fell = [hx, hy, tall * 0.32];
+    }
+    // ochilib qolgan ichki yuza: qavatlar orasi, qora bo'shliq va cho'g'
+    for (let i = XY; i < n0; i++) {
+      if (!m.v[i] || !was[i]) continue; const x = i % X, y = Math.floor(i / X) % m.sy, z = Math.floor(i / XY); let open = false;
+      for (const [d, ok] of [[1, x < X - 1], [-1, x > 0], [X, y < m.sy - 1], [-X, y > 0], [XY, z < src.sz - 1]]) if (ok && was[i + d] && !m.v[i + d]) { open = true; break; }
+      if (!open) continue; const h = z * u, q = H(Math.floor(x * u / 4.5) + seed, Math.floor(y * u / 4.5), Math.floor(h / 4)); m.v[i] = lvl === 2 && q > 0.93 && h > 3 && H(x, y, z) > 0.62 ? M.lightR : h % 9 < 1.2 ? M.concrete : q < 0.14 && (x + y) * u % 4 < 1 ? M.steel : M.dark;
+    }
+    for (const [x, y, z, r, k] of beams) {   // teshik ustida qolgan to'sinlar, bittasi singan
+      const a = H(seed, k, 5) * Math.PI, c = Math.cos(a) * r, e = Math.sin(a) * r; m.rod(x - c, y - e, z, x + c, y + e, z, 0.5, M.steel); m.rod(x + e, y - c, z, x + e * 0.1, y - c * 0.1, z - 2.4, 0.45, M.rust);
+    }
+    for (let i = 0; i < (lvl === 2 ? 40 : 16); i++) {   // devor tagidagi parchalar
+      const side = H(seed, i, 21) > 0.5, q = (H(seed, i, 22) * 2 - 1) * 0.86, w = 0.74 + H(seed, i, 23) * 0.16, x = side ? W * w : W * q, y = side ? D * q : D * w, z = top(x, y); if (z > 4 || !z) continue;
+      const e = 0.5 + H(seed, i, 24) * (lvl === 2 ? 1.2 : 0.8); m.box(x - e, x + e, y - e * 0.7, y + e * 0.7, z, z + e * 1.3, [M.concrete, M.dark, M.steel, M.concrete, M.dark][i % 5]);
+    }
+    if (m.fell) m.hurt.push(m.fell); return m;   // qulagan burchak oxirida
   }
   const made = new Map(), whole = (k, on, c) => {
     const key = `${k}|${on ? 1 : 0}|${c}`; if (made.has(key)) return made.get(key); now = k;
@@ -518,7 +548,7 @@ module.exports = (TB) => {
   B.has = (k) => k in DEF || old.has(k);
   B.get = (k, stage, dmg, on, charge = 0) => {
     const c = charge > 0.99 ? 1 : charge > 0.5 ? 0.6 : 0, w = whole(k, on, c); if (!w || (stage >= 5 && !dmg)) return w;
-    const key = [k, stage, dmg, on ? 1 : 0, c].join('|'); if (!cache.has(key)) cache.set(key, { ...w, body: stage < 5 ? scaffold(w.body, (stage + 1) / 6) : damaged(w.body, dmg, k.length * 7 + dmg) }); return cache.get(key);
+    const key = [k, stage, dmg, on ? 1 : 0, c].join('|'); if (!cache.has(key)) cache.set(key, { ...w, body: stage < 5 ? scaffold(w.body, (stage + 1) / 6) : damaged(w.body, dmg, [...k].reduce((q, h) => (q * 31 + h.charCodeAt(0)) % 9973, 7)) }); return cache.get(key);
   };
   return { surf: { at3, sideOf, topOf, cube, rivets, rungs, gearT }, FANS, DEF, fresh: (k) => k in DEF };
 };

@@ -131,17 +131,17 @@ func otirish() -> void:
 	ok(a.order == "amove", "nishon qolmagach yurishga qaytmadi: " + a.order)
 	S.close()
 
-## Flot mantig'i faqat yarim orolda va Oson darajadan tashqari
+## Flot mantig'i faqat dengiz xaritasida va Oson darajadan tashqari
 func flot_sharti() -> void:
-	for q: Array in [["normal", 3], ["easy", 6]]:
+	for q: Array in [["normal", 3], ["easy", 7]]:
 		var X := Sim.new(8, 64, 0, q[0], "", "", true, true, q[1])
 		X.ai._water = 1
-		ok(not X.ai._sea(), "flot mantig'i faqat yarim orolda: %s %d" % q)
+		ok(not X.ai._sea(), "flot mantig'i faqat dengiz xaritasida: %s %d" % q)
 
-## Yarim orol: raqib vaqtida Kema zavodi quradi, floti yurishga chiqadi
+## Marjon orollar: raqib vaqtida Kema zavodi quradi, floti yurishga chiqadi
 func flot() -> void:
 	seed(5)
-	var S := Sim.new(8, 64, 0, "normal", "", "", true, true, 6)
+	var S := Sim.new(8, 74, 0, "normal", "", "", true, true, 17)
 	S.players[1].credits = 9000
 	S.players[1].stats.harvested = 3000
 	# o'yinchi bazasi buzilmaydi: aks holda o'yin flot yig'ilguncha tugab qoladi
@@ -156,8 +156,8 @@ func flot() -> void:
 		S.sounds.clear()
 		if yard == 0 and S.ai._find("shipyard"): yard = S.time
 		for u in S.ai._fleet(): sailed = sailed or u.wave
-	ok(yard > 0 and yard < 300, "yarim orolda Kema zavodi: %d s" % yard)
-	ok(sailed, "yarim orolda flot yurishga chiqmadi (%d s, kema %d)" % [S.time, S.ai._fleet().size()])
+	ok(yard > 0 and yard < 300, "orollarda Kema zavodi: %d s" % yard)
+	ok(sailed, "orollarda flot yurishga chiqmadi (%d s, kema %d)" % [S.time, S.ai._fleet().size()])
 	ok(S.ai._shore(0) != Vector2.INF, "dushman bazasi yaqinidagi suv")
 	S.close()
 
@@ -244,6 +244,8 @@ func imkoniyatlar() -> void:
 		ok(u.get("bridge", 0) > 0 and eng.moving(), "ko'prikni tiklashga yuborish")
 		S.ruins.clear()
 		S.order_stop(eng)
+	ai.off = ["crew"]   # mashinani oddiy robot egallab qo'ymasin
+	for e in S.entities: if e.is_unit and e.owner == 1 and e != eng and e.order == "enter": S.order_stop(e)
 	var car := S.create_unit(1, "scout", eng.x + 20, eng.y)
 	ai._engineers()
 	ok(eng.order == "enter", "muhandis mashinaga")
@@ -256,9 +258,9 @@ func imkoniyatlar() -> void:
 
 ## Yagona yig'uvchi boshida o'ldirilsa, raqib tiklanadi
 func tiklanish() -> void:
-	for q: Array in [[174, 48, 50], [174, 48, 70], [174, 48, 90], [11, 64, 60], [11, 64, 80], [5, 48, 110]]:
+	for q: Array in [[174, 48, 50], [174, 48, 70], [174, 48, 90], [11, 64, 60], [11, 64, 80], [5, 48, 110], [11, 64, 60, 1], [11, 64, 60, 4]]:
 		var R := Sim.new(q[0], q[1], 1, "normal", "", "")
-		seed(q[2])
+		seed(q[3] if q.size() > 3 else q[2])
 		var killed := false
 		while R.time < 330:
 			R.step(0.1)
@@ -474,7 +476,7 @@ func turnir(p: String) -> void:
 	for side in 2:   # Shimol koloniyasi egallagan tomon
 		var seed_ := 500 + n * 37
 		seed(seed_ + side)
-		var S := Sim.new(seed_, 74, side, "normal", pair[side], pair[1 - side])
+		var S := Sim.new(seed_, 74, side, "normal", pair[side], pair[1 - side], true, true, 13)
 		S.rival = AI.new(S, 0)
 		var used := [0, 0]
 		while S.over == "" and S.time < 60 * 15:

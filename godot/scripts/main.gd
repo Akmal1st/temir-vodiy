@@ -322,6 +322,7 @@ func launch(make: Callable, then := Callable()) -> void:
 func make_battle(seed_: int, size: int, list: Array, theme: String, gen: int, supers := true) -> Sim:
 	var make := func(n: int) -> Sim: return Sim.new(n, size, int(list[0].faction), "normal", list[0].colony, "", true, true, gen, list)
 	var sim: Sim = make.call(seed_) if seed_ else make.call(randi_range(1, 999999)) if MapBook.LIST.has(gen) else MapCheck.pick(make)
+	sim.shape_ore()
 	sim.theme = theme
 	sim.supers = supers
 	return sim
@@ -700,7 +701,8 @@ func _start_demo() -> void:
 
 func _new_demo() -> Sim:
 	var land := randi() % Look.LANDS.size()
-	var d := Sim.new(randi() % 100000, 64, 0, "normal", "", "", true, true, 3 + land)
+	var d := Sim.new(randi() % 100000, 74 if land == 3 else 64, 0, "normal", "", "", true, true, Look.gen_of(land))
+	d.shape_ore()
 	d.show_all = true
 	d.theme = Look.LANDS[land][2] if Look.LANDS[land][2] != "" else Look.times().pick_random()
 	d.rival = AI.new(d, 0)
@@ -1192,8 +1194,9 @@ func _on_build(kind: String, button: int, shift: bool) -> void:
 	_ui_t = 0
 	if button == 2:
 		if placing == kind: placing = ""
-		if Economy.cancel(S, 0, kind):
-			Snd.play("cancel")
+		var gone := false
+		for i in (5 if shift else 1): if Economy.cancel(S, 0, kind): gone = true
+		if gone: Snd.play("cancel")
 		return
 	if kind == "wall":
 		# devor navbatsiz: darhol chiziladi

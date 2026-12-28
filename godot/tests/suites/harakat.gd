@@ -13,6 +13,9 @@ const TESTS := {
 	tor_joy = KERAK,
 	jarlik = KERAK,
 	aylanib_otish = KERAK,
+	yol_berish = KERAK,
+	uchrashuv = KERAK,
+	yolga_devor = KERAK,
 	yol_xaritasi = KERAK,
 	umumiy_yol = KERAK,
 	bolaklash = KERAK,
@@ -212,6 +215,7 @@ func saf() -> void:
 func saf_oraligi() -> void:
 	var a := _arena()
 	var S: Sim = a[0]
+	S.step(U.TICK)   # buyruq jang boshlangach beriladi
 	var c: Vector2i = a[1]
 	var at := func(x: float, y: float) -> Vector2: return Vector2(c.x + x, c.y + y) * 32
 	var near := func(u: Ent, p: Vector2) -> bool: return Vector2(u.x, u.y).distance_to(p) < 32
@@ -284,16 +288,18 @@ func jarlik() -> void:
 		var S := Sim.new(seed_, 48)
 		S.ai.enabled = false
 		var lab := S.path.regions(Pathfinder.LAND)
+		var wade := S.path.regions(Pathfinder.FOOT)   # robotlar sayoz suvdan ham o'tadi
 		var units: Array[Ent] = S.entities.filter(func(e: Ent) -> bool: return e.is_unit)
 		for i in 10: units.append(S.create_unit(0, "harvester" if i % 2 else "scout", units[0].x, units[0].y))
 		var home := lab[S.tile_of(units[0].x, units[0].y)]
+		var shore := wade[S.tile_of(units[0].x, units[0].y)]
 		var R := U.Rng.new(seed_)
 		var bad := 0
 		for k in 12:
 			for u in units: S.order_move(u, R.next() * S.W * 32, R.next() * S.H * 32)
 			for i in 30 * 8:
 				S.step(U.TICK)
-				for u in units: if not u.dead and lab[S.tile_of(u.x, u.y)] != home: bad += 1
+				for u in units: if not u.dead and (wade[S.tile_of(u.x, u.y)] != shore if u.way == Pathfinder.FOOT else lab[S.tile_of(u.x, u.y)] != home): bad += 1
 		ok(bad == 0, "jarlikdan sakradi: %d (%d)" % [bad, seed_])
 		S.close()
 
@@ -432,7 +438,7 @@ func bolaklash() -> void:
 
 ## Uzoq qidiruv kadrlarga bo'linadi: natijasi birdan qidirilgani bilan bir xil, birliklar va saf tez yo'lga chiqadi
 func uzoq_yol() -> void:
-	var S := Sim.new(26, 140, 0, "normal", "", "", true, true, 3)
+	var S := Sim.new(26, 140, 0, "normal", "", "", true, true, 13)
 	S.ai.mode = "off"
 	var P := S.path
 	var a := S.starts[0]
@@ -509,4 +515,73 @@ func uzoq_yol() -> void:
 	S.order_group(units, goal.x, goal.y, false, true)
 	_run(S, 1)
 	ok(units.all(func(v: Ent) -> bool: return v.queue.all(func(q: Dictionary) -> bool: return not q.has("wait"))), "navbatdagi saf yo'lsiz qoldi")
+	S.close()
+
+func _plain(rocks: Array[Rect2i] = []) -> Sim:
+	var S := Sim.new(11, 64, 0, "normal", "", "", false)
+	S.ai.enabled = false
+	for i in S.W * S.H:
+		if S.terrain[i] != U.Ter.EDGE: S.terrain[i] = U.Ter.GRASS
+		S.height[i] = 0; S.ramp[i] = 0; S.ore[i] = 0; S.bld[i] = 0
+	for q in rocks: for y in range(q.position.y, q.end.y): for x in range(q.position.x, q.end.x): S.terrain[y * S.W + x] = U.Ter.ROCK
+	S.wells.clear()
+	S.loose.clear()
+	S.path = Pathfinder.new(S)
+	return S
+
+## Bo'sh turgan o'z birligi yo'l beradi, joyida turish buyrug'i olgani va o'rnashgani esa qimirlamaydi
+func yol_berish() -> void:
+	for hold: bool in [false, true]:
+		var S := _plain([Rect2i(30, 1, 3, 29), Rect2i(30, 32, 3, 31)])
+		var cork := S.create_unit(0, "htank", 31.5 * 32, 31 * 32)   # ikki katakli yo'lakning o'rtasida
+		if hold: cork.stance = Ent.HOLD
+		var spot := Vector2(cork.x, cork.y)
+		var u := S.create_unit(0, "htank", 25 * 32, 31 * 32)
+		S.give(u, {type = "move", x = 38 * 32.0, y = 31 * 32.0})
+		_run(S, 14)
+		var moved := spot.distance_to(Vector2(cork.x, cork.y))
+		ok(moved < 1 if hold else moved > 8, "yo'l berish (hold %s): %.0f piksel" % [hold, moved])
+		if not hold: ok(u.x > 36 * 32, "o'z birligi yo'lni to'sib qoldi: %.1f" % (u.x / 32))
+		S.close()
+
+## Bir katakli yo'lakda ikki guruh uchrashadi: hamma yetib boradi, hech kim uzoq turib qolmaydi
+func uchrashuv() -> void:
+	var S := _plain([Rect2i(31, 1, 2, 30), Rect2i(31, 32, 2, 31)])
+	var kinds := ["ltank", "rifle", "htank", "rocket", "scout"]
+	var goal := {}
+	for side in 2:
+		var squad: Array[Ent] = []
+		for i in 8: squad.append(S.create_unit(0, kinds[i % 5], (21.0 + i % 4 * 1.3 if side == 0 else 38.0 + i % 4 * 1.3) * 32, (29.0 + i / 4 * 1.4) * 32))
+		var to := Vector2(44 if side == 0 else 19, 31) * 32.0
+		for u in squad: goal[u] = to
+		S.order_group(squad, to.x, to.y)
+	var still := {}
+	var worst := 0.0
+	for n in 60 * 30:
+		S.step(U.TICK)
+		for u: Ent in goal:
+			var h: Array = still.get(u, [Vector2.INF, 0.0])
+			if not u.moving() or u.waiting or Vector2(u.x, u.y).distance_to(h[0]) > 8: still[u] = [Vector2(u.x, u.y), S.time]
+			else: worst = maxf(worst, S.time - h[1])
+	for u: Ent in goal: ok(goal[u].distance_to(Vector2(u.x, u.y)) < 32 * 5, "%s yetib bormadi: %.0f" % [u.kind, goal[u].distance_to(Vector2(u.x, u.y))])
+	ok(worst < 4, "yo'lakda tiqilib qoldi: %.1f s" % worst)
+	S.close()
+
+## Yo'liga devor qurilsa, birlik uning tagiga borib emas, darhol yangi eng qisqa yo'lga o'tadi
+func yolga_devor() -> void:
+	var S := _plain()
+	var u := S.create_unit(0, "ltank", 19 * 32, 31.5 * 32)
+	S.give(u, {type = "move", x = 45 * 32.0, y = 31.5 * 32})
+	_run(S, 1)
+	for y in range(24, 40): S.create_building(0, "wall", 34, y)
+	var len := 0.0
+	var turn := 0.0
+	for n in 30 * 30:
+		var was := Vector2(u.x, u.y)
+		S.step(U.TICK)
+		len += was.distance_to(Vector2(u.x, u.y))
+		if turn == 0 and absf(u.y - 31.5 * 32) > 24: turn = u.x / 32
+	ok(u.x > 44 * 32, "devordan o'tolmadi: %.1f" % (u.x / 32))
+	ok(turn > 0 and turn < 28, "devorni kech aylandi: %.1f-katakda" % turn)
+	ok(len < 34 * 32, "yo'l uzun: %.1f katak" % (len / 32))
 	S.close()

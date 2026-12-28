@@ -2,9 +2,10 @@ class_name MapCheck
 ## Tasodifiy xarita jangga yaroqlimi. Generatorlar o'zgarmaydi (saqlashlar xaritani urug'dan qayta yaratadi):
 ## nuqsonli chiqqan urug' o'rniga boshqasi olinadi (`pick`), faqat o'yinchi urug'ni o'zi yozmagan bo'lsa.
 
-const TRIES := 6
+const TRIES := 8
 const FAIR := 0.75    # eng kambag'al bazaning rudasi eng boyinikidan shuncha ulushdan kam bo'lmasin
 const NEAR := 16.0
+const REACH := 0.7    # konlarga yo'l bo'yicha yaqinlik (nosimmetrik xarita)
 
 ## Jiddiy nuqson nomi: yetib bo'lmaydigan yer, kon, ruda, bino yoki ko'prik; bo'sh — yaroqli
 static func flaw(S: Sim) -> String:
@@ -28,7 +29,7 @@ static func flaw(S: Sim) -> String:
 	var open := 0
 	var lost := 0
 	for i in lab.size():
-		if S.terrain[i] >= 2: continue
+		if S.terrain[i] >= 2 or S.bld[i] or S.wells.has(i): continue   # bino va kon tagi yo'qolgan yer emas
 		open += 1
 		if lab[i] == home: continue
 		lost += 1
@@ -54,6 +55,43 @@ static func fairness(S: Sim) -> float:
 		got.append(sum)
 	return got.min() / maxf(1, got.max())
 
+## Nosimmetrik xaritada konlarga yo'l bo'yicha yaqinlik tengligi: har baza uchun konlar qiymati (rudasi / yo'l), eng kami / eng ko'pi
+static func reach(S: Sim) -> float:
+	var W := S.W
+	var worth := {}   # kon -> atrofidagi ruda
+	for w in S.wells:
+		var sum := 0.0
+		for y in range(-4, 5): for x in range(-4, 5):
+			var i := w + y * W + x
+			if i >= 0 and i < S.ore.size(): sum += S.ore[i] * (1.5 if S.is_rich(i) else 1.0)
+		worth[w] = sum
+	var got: Array[float] = []
+	for o in S.sides:
+		var c := S.path.nearest_free(S.starts[o].x, S.starts[o].y + 3, S.starts[o].x, S.starts[o].y + 3, 6)
+		var dist := PackedInt32Array()
+		dist.resize(W * S.H)
+		dist.fill(-1)
+		var q := PackedInt32Array([c.y * W + c.x])
+		dist[q[0]] = 0
+		var k := 0
+		var nb: Array[int] = [1, -1, W, -W]
+		while k < q.size():
+			var i := q[k]
+			k += 1
+			for d in nb:
+				var j := i + d
+				if j < 0 or j >= dist.size() or dist[j] >= 0 or S.terrain[j] >= 2 and not S.brg[j]: continue
+				if S.height[j] != S.height[i] and not (S.ramp[i] and S.ramp[j]) and not S.brg[i] and not S.brg[j]: continue
+				dist[j] = dist[i] + 1
+				q.append(j)
+		var sum := 0.0
+		for w: int in worth:
+			var near := -1
+			for d in nb: if w + d >= 0 and w + d < dist.size() and dist[w + d] >= 0 and (near < 0 or dist[w + d] < near): near = dist[w + d]
+			if near >= 0: sum += worth[w] / (near + 12.0)
+		got.append(sum)
+	return got.min() / maxf(0.001, got.max())
+
 ## make(urug') -> Sim. Yaroqli va bazalari teng birinchi xaritani beradi, topilmasa eng yaxshisini
 static func pick(make: Callable, first := 0) -> Sim:
 	var best: Sim = null
@@ -61,6 +99,7 @@ static func pick(make: Callable, first := 0) -> Sim:
 	for n in TRIES:
 		var S: Sim = make.call(first if first and n == 0 else randi_range(1, 999999))
 		var fair := fairness(S)
+		if S.skew(): fair = minf(fair, reach(S) + FAIR - (REACH if S.sides.size() < 7 else 0.62))
 		var mark := fair + (1.0 if flaw(S) == "" else 0.0)
 		if mark > score:
 			if best: best.close()

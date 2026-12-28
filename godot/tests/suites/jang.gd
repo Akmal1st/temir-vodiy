@@ -624,7 +624,7 @@ func energiya() -> void:
 	for e in S.entities: if e.is_unit: e.dead = true
 	var f := _open_field(S)
 	var tw: Array[Ent] = []
-	for q in ["turret", "cannon", "vortex", "railgun", "howitzer"].size(): tw.append(S.create_building(0, ["turret", "cannon", "vortex", "railgun", "howitzer"][q], f.x, f.y - 3 + q))
+	for q in ["cannon", "vortex", "railgun", "howitzer"].size(): tw.append(S.create_building(0, ["cannon", "vortex", "railgun", "howitzer"][q], f.x, f.y - 3 + q))
 	var sw := S.create_building(0, "orbital", S.starts[0].x - 5, S.starts[0].y - 2)
 	sw.charge = sw.def.superweapon.charge
 	var p := S.players[0]
@@ -642,6 +642,15 @@ func energiya() -> void:
 	ok(p.batt == 0 and not Combat.powered(S, tw[0]), "batareya tugamadi: %.1f" % p.batt)
 	ok(hurt.call(8) == 0, "energiyasiz minora otdi")
 	ok(tw.all(func(b: Ent) -> bool: return b.target == 0), "nishon ushlab turibdi")
+	# Pulemyot minorasiga energiya kerak emas: sarflamaydi va o'chmaydi
+	var used := p.power_used
+	var gun := S.create_building(0, "turret", f.x, f.y + 2)
+	ok(hurt.call(4) > 0 and p.batt == 0 and p.power_used == used, "Pulemyot minorasi energiyasiz otmadi")
+	S.mission = {id = "sinov"}
+	ok(Combat._pace_of(S, gun) == 1 and Combat._pace_of(S, tw[0]) < 1, "missiyada sekin otdi")
+	S.mission = {}
+	gun.hp = 0
+	Combat.kill(S, gun, 1, null)
 	ok(not Combat.fire_super(S, sw, foe.x, foe.y) and sw.charge > 0, "energiyasiz superqurol uchdi")
 	var S2 := _reload(S, "energiya")
 	ok(S2.players[0].batt == 0, "batareya saqlanmadi")

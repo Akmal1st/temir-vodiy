@@ -8,7 +8,7 @@ Godot 4 da yozilgan original izometrik real vaqt strategiya (RTS) öyini: baza q
 |---|---|
 | ![Şom](docs/kadrlar/shom.jpg) | ![Tun](docs/kadrlar/tun.jpg) |
 | ![Qiş](docs/kadrlar/qish.jpg) | ![Missiya dialogi](docs/kadrlar/missiya.jpg) |
-| ![Çöl xaritasi](docs/kadrlar/chol.jpg) | ![Yarim orol xaritasi](docs/kadrlar/orol.jpg) |
+| ![Çöl xaritasi](docs/kadrlar/chol.jpg) | ![Marjon orollar xaritasi](docs/kadrlar/orol.jpg) |
 | ![Qişki xarita](docs/kadrlar/qishki.jpg) | ![Aerodromli baza hujum ostida](docs/kadrlar/baza.jpg) |
 
 Kadrlar öyinning özidan olingan.
@@ -29,7 +29,7 @@ Yoki Godot muharririda `godot/project.godot` faylini oçing.
 
 ## Öyin
 
-- **Tezkor jang:** 8 tagaça öyinçi (siz va kompyuterlar), jamoalar, superqurollarni yoqiş yoki öçiriş, 7 xil xarita ölçami (74 dan 196 katakkaça), 3 qiyinlik darajasi, tayyor xarita (Qöş dara: daryo, qişloq, köhna qalʼa xarobasi va karyer), 4 xil tasodifiy xarita turi: vodiy (6 xil körinişi: tong, kunduz, şom, tun, kuz va qiş), çöl (vohalar, quruq özan, jarlar) va qişki (muzlagan köllar ustidan yuriladi) va Temirga boy yarim orol (boy konlar dengizga çözilgan yarim orolda).
+- **Tezkor jang:** 8 tagaça öyinçi (siz va kompyuterlar), jamoalar, superqurollarni yoqiş yoki öçiriş, 7 xil xarita ölçami (74 dan 196 katakkaça), 3 qiyinlik darajasi, tayyor xarita (Qöş dara: daryo, qişloq, köhna qalʼa xarobasi va karyer), 4 xil tasodifiy xarita turi: vodiy (6 xil körinişi: tong, kunduz, şom, tun, kuz va qiş), çöl (vohalar, quruq özan, jarlar) va qişki (muzlagan köllar ustidan yuriladi) va marjon orollar (har baza öz orolida, ularni qum yölak va köpriklar boğlaydi).
 - **Kampaniya:** öquv maşğuloti va 10 ta missiya. "Temir yurak siri" bobida bitta missiyadagi natija keyingisiga ötadi: omon qolgan birliklar va topilgan mayoq. "Oxirgi zavod" missiyasi rolik bilan boşlanadi, törtta bosqiçi, dialoglari va tanlovi bor.
 - **Fraksiyalar:** Şimoliy Ittifoq va Qizil Qum Legioni, har birida 5 tadan koloniya va özining superquroli. Binolari, himoyasi, robotlari va texnikasi ham boşqaça: Ittifoq — töq pölat va havorang çiroq, Legion — töq metall zirh, qiya tirgaklar, sariq plitalar va qahrabo çiroq.
 - **Koloniyalar:** 10 ta, har birida maxsus obyekt, boşlanğiç afzallik, evaziga voz keçiş va tekin yordam bor: Ayoz, Desant, Yuk kemasi, Quvvat pardasi, Töliq quvvat, Şifo, Töp zarbasi, Şiddat, Yer silkinişi, Yer osti yöli. Yordam Aerodrom va tirik maxsus obyekt bilan töladi, jangda tezroq

@@ -4,6 +4,9 @@ extends "res://tests/suite.gd"
 const TESTS := {
 	etalon = KERAK,
 	izlar = KERAK,
+	shaharcha = KERAK,
+	nosimmetrik = KERAK,
+	jar_labi = KERAK,
 	qoidalar = KERAK,
 	muz = KERAK,
 	tayyor = KERAK,
@@ -12,6 +15,7 @@ const TESTS := {
 	katta = KERAK,
 	qoidalar_toliq = CHUQUR,
 	yaroqli = KERAK,
+	kon_shakli = KERAK,
 	katta_toliq = CHUQUR,
 }
 
@@ -25,8 +29,9 @@ func izlar() -> void:
 func _mark(id: String) -> String:
 	var q := id.split("-")
 	var n := int(q[2])
-	var S := Sim.new(int(q[3]), int(q[1]), 0, "normal", "", "", true, true, int(q[0]), _lobby(n, range(n)) if n > 2 else [])
-	var land := [S.terrain, S.height, S.ramp, S.ore, S.ice, S.wells, S.starts, S.entities.filter(func(e: Ent) -> bool: return not e.is_unit).map(func(e: Ent) -> Array: return [e.kind, e.owner, e.tx, e.ty])]
+	# saqlash yuklangandagidek (`Sim.restore`): faqat yer. Neytral binolar saqlashning o'zida, ularning joyi o'zgarsa bo'ladi
+	var S := Sim.new(int(q[3]), int(q[1]), 0, "normal", "", "", false, true, int(q[0]), _lobby(n, range(n)) if n > 2 else [])
+	var land := [S.terrain, S.height, S.ramp, S.ore, S.ice, S.wells, S.starts]
 	S.close()
 	return str(land).md5_text()
 
@@ -74,21 +79,25 @@ func qoidalar() -> void:
 func qoidalar_toliq() -> void:
 	_rules(20, 5)   # oldingilari `qoidalar` da
 
+func _make(seed_: int, size: int, gen: int, slots := 2) -> MapGen2:
+	return MapGen3.new(seed_, size, true, gen, slots) if gen == 6 else MapGen4.new(seed_, size, true, gen, slots) if gen % 10 == 7 else MapGen2.new(seed_, size, true, gen, slots)
+
 func _rules(last: int, first := 1) -> void:
-	for kind: Array in [[48, 3], [64, 3], [80, 3], [48, 4], [64, 4], [48, 5], [64, 5], [48, 6], [64, 6]]:
+	for kind: Array in [[48, 3], [64, 3], [80, 3], [48, 4], [64, 4], [48, 5], [64, 5], [48, 6], [64, 6], [74, 7], [112, 7], [74, 13], [74, 14], [74, 15], [74, 17], [112, 17]]:
 		var size: int = kind[0]
-		var gen: int = kind[1]   # 3 — vodiy, 4 — cho'l, 5 — qish, 6 — yarim orol
+		var gen: int = kind[1]   # 3 — vodiy, 4 — cho'l, 5 — qish, 6 — yarim orol, 7 — marjon orollar (eski saqlashlar); 13-17 — shularning nosimmetrigi
 		var sum := [0, 0, 0, 0, 0]
 		var slow := 0
 		for seed_ in range(first, last + 1):
 			var t0 := Time.get_ticks_msec()
-			var m := MapGen3.new(seed_ * 37, size, true, gen) if gen == 6 else MapGen2.new(seed_ * 37, size, true, gen)
+			var m := _make(seed_ * 37, size, gen)
 			slow = maxi(slow, Time.get_ticks_msec() - t0)
 			var n := "xarita %d/%s: " % [seed_ * 37, kind]
 			var wet := 0
 			var seen: PackedByteArray = m._reach(m._at(m.starts[0]))[1]
 			ok(seen[m._at(m.starts[1])] == 1, n + "bazalar bog'lanmagan")
 			for w in m.wells: ok(seen[w] == 1 and m.ore[w] > 0, n + "konga yo'l yo'q")
+			if gen > 10: gen -= 10   # qolgan qoidalar bir xil
 			var bad := {}
 			var open := 0
 			var got := 0
@@ -99,7 +108,7 @@ func _rules(last: int, first := 1) -> void:
 				var x := i % m.W
 				var y := i / m.W
 				if m.ice[i] and (m.terrain[i] != U.Ter.GRASS or m.ore[i] > 0 or m.ice[j] != 1): bad["muz"] = i
-				wet += int(m.ice[i] == 1 or (gen in [4, 6] and m.terrain[i] == U.Ter.WATER))
+				wet += int(m.ice[i] == 1 or (gen in [4, 6, 7] and m.terrain[i] == U.Ter.WATER))
 				if m.terrain[i] < 2:
 					open += 1
 					got += seen[i]
@@ -117,6 +126,7 @@ func _rules(last: int, first := 1) -> void:
 			ok(bad.is_empty(), n + str(bad))
 			if gen > 3: ok(wet > size * size / 100, n + ("voha yo'q" if gen == 4 else "muz yo'q" if gen == 5 else "dengiz yo'q"))
 			if gen == 6: _peninsula(m, n)
+			if gen == 7: _isles(m, n)
 			ok(got > open * 0.93, n + "yetib bo'lmaydigan yer %d%%" % (100 - got * 100 / open))
 			ok(m.bridges.size() > 0 or size == 48 or gen > 3, n + "ko'prik yo'q")
 		var all: int = sum[0] + sum[1] + sum[2] + sum[4]
@@ -159,6 +169,18 @@ func _peninsula(m: MapGen3, n: String) -> void:
 		for i in m.N: if m.terrain[i] == U.Ter.WATER and U.hyp(i % m.W - s.x, i / m.W - s.y) < 14: sea = true
 		ok(sea, n + "bazadan dengiz uzoq")
 
+## Marjon orollar: dengiz bitta (kemalar hamma bazaga yetadi), boy konlar boshqa orollarda, ko'priklar suv ustida va quruqlikka tegib turadi
+func _isles(m: MapGen4, n: String) -> void:
+	ok(m.one_sea(), n + "dengiz bo'lingan")
+	ok(Array(m.wells).filter(func(w: int) -> bool: return m.starts.all(func(s: Vector2i) -> bool: return U.hyp(w % m.W - s.x, w / m.W - s.y) > 14)).size() >= (2 if m.lop and m.size < 96 else 4), n + "boy konlar kam")
+	for b in m.bridges:
+		ok(b.size() == 12 and Array(b).all(func(i: int) -> bool: return m.terrain[i] == U.Ter.WATER), n + "ko'prik suvda emas")
+		ok(Array(b).filter(func(i: int) -> bool: return [1, -1, m.W, -m.W].any(func(d: int) -> bool: return m.terrain[i + d] < 2)).size() >= 6, n + "ko'prik osilib qolgan")
+	for i in m.N: if m.terrain[i] < 2 and (absi(i % m.W - i / m.W) >= m.a - 2 or absi(i % m.W + i / m.W - m.W + 1) >= m.a - 2):
+		ok(false, n + "orol xarita chetiga tegib qolgan")
+		break
+	for s in m.starts: ok(range(m.N).any(func(i: int) -> bool: return m.terrain[i] == U.Ter.WATER and U.hyp(i % m.W - s.x, i / m.W - s.y) < 16), n + "bazadan dengiz uzoq")
+
 ## Neft va minoralar soni, simmetriyasi, yo'li; boy konlar uzoqda
 func nuqtalar_joyi() -> void:
 	for q in [[1, 48], [2, 48], [11, 64], [12345, 64], [777, 64], [5, 80], [99999, 80]]:
@@ -197,7 +219,7 @@ func olchamlar() -> void:
 	for kind in 4: for n in range(2, 9):
 		var size: int = Lobby.SIZES[Lobby.min_size(n, kind)]
 		var slots: int = Sim.slots_for(n)
-		var m: MapGen2 = MapGen3.new(77, size, true, 6, slots) if kind == 3 else MapGen2.new(77, size, true, 3 + kind, slots)
+		var m := _make(77, size, Look.gen_of(kind), slots)
 		var seen: PackedByteArray = m._reach(m._at(m.starts[0]))[1]
 		ok(m.starts.size() == slots and Array(m.starts).all(func(s: Vector2i) -> bool: return seen[m._at(s)] == 1), "%d o'yinchi, tur %d, o'lcham %d" % [n, kind, size])
 	for q: Array in [[1, 74], [2, 96], [3, 124], [4, 156], [112, 112], [196, 196], [55, 74]]:
@@ -205,11 +227,11 @@ func olchamlar() -> void:
 		ok(got == q[1], "tanlangan o'lcham %s -> %d" % [q, got])
 
 func _big(last: int, first := 1) -> void:
-	for q: Array in [[64, 4, 3], [96, 2, 3], [96, 6, 3], [128, 8, 3], [160, 8, 3], [64, 4, 4], [96, 6, 4], [160, 8, 4], [64, 4, 5], [96, 6, 5], [160, 8, 5], [96, 4, 6], [96, 6, 6], [128, 8, 6], [160, 8, 6], [128, 2, 6], [74, 4, 3], [124, 8, 3], [196, 8, 3], [74, 4, 4], [124, 8, 5], [74, 2, 6], [124, 8, 6], [196, 8, 6]]:
+	for q: Array in [[64, 4, 3], [96, 2, 3], [96, 6, 3], [128, 8, 3], [160, 8, 3], [64, 4, 4], [96, 6, 4], [160, 8, 4], [64, 4, 5], [96, 6, 5], [160, 8, 5], [96, 4, 6], [96, 6, 6], [128, 8, 6], [160, 8, 6], [128, 2, 6], [74, 4, 3], [124, 8, 3], [196, 8, 3], [74, 4, 4], [124, 8, 5], [74, 2, 6], [124, 8, 6], [196, 8, 6], [74, 2, 7], [74, 4, 7], [96, 6, 7], [124, 8, 7], [196, 8, 7], [74, 4, 13], [124, 8, 13], [196, 8, 13], [96, 6, 14], [124, 8, 15], [74, 4, 17], [96, 6, 17], [124, 8, 17], [196, 8, 17]]:
 		var slow := 0
 		for seed_ in range(first, last + 1):
 			var t0 := Time.get_ticks_msec()
-			var m := MapGen3.new(seed_ * 41, q[0], true, 6, q[1]) if q[2] == 6 else MapGen2.new(seed_ * 41, q[0], true, q[2], q[1])
+			var m := _make(seed_ * 41, q[0], q[2], q[1])
 			slow = maxi(slow, Time.get_ticks_msec() - t0)
 			var n := "xarita %d/%s: " % [seed_ * 41, q]
 			var seen: PackedByteArray = m._reach(m._at(m.starts[0]))[1]
@@ -320,7 +342,7 @@ func _way(S: Sim, a: Vector2i, b: Vector2i) -> float:
 func yaroqli() -> void:
 	var make := func(n: int, k: int, size: int, land: int) -> Sim:
 		return Sim.new(n, size, 0, "normal", DB.colonies_of(0)[0], "", true, true, 3 + land, _lobby(k, range(k)))
-	for q: Array in [[180766, 8, 124, 3], [444803, 4, 156, 0]]:
+	for q: Array in [[23784, 8, 124, 3], [444803, 4, 156, 0]]:
 		var S: Sim = make.call(q[0], q[1], q[2], q[3])
 		ok(MapCheck.flaw(S) != "", "nuqsonli xarita bilinmadi: %s" % str(q))
 		S.close()
@@ -330,8 +352,8 @@ func yaroqli() -> void:
 		print("  qosh dara %d o'yinchi, ruda tengligi %.2f" % [k, MapCheck.fairness(B)])
 		B.close()
 	seed(7)
-	var S := MapCheck.pick(func(n: int) -> Sim: return make.call(n, 8, 124, 3), 180766)
-	ok(S.seed_ != 180766 and MapCheck.flaw(S) == "" and MapCheck.fairness(S) >= MapCheck.FAIR, "nuqsonli xarita almashmadi: %d '%s' %.2f" % [S.seed_, MapCheck.flaw(S), MapCheck.fairness(S)])
+	var S := MapCheck.pick(func(n: int) -> Sim: return make.call(n, 8, 124, 3), 23784)
+	ok(S.seed_ != 23784 and MapCheck.flaw(S) == "" and MapCheck.fairness(S) >= MapCheck.FAIR, "nuqsonli xarita almashmadi: %d '%s' %.2f" % [S.seed_, MapCheck.flaw(S), MapCheck.fairness(S)])
 	S.close()
 	var made := [0]
 	S = MapCheck.pick(func(n: int) -> Sim:
@@ -339,3 +361,112 @@ func yaroqli() -> void:
 		return make.call(n, 2, 74, 0), 77)
 	ok(made[0] == 1 and S.seed_ == 77, "yaroqli xarita bekorga qayta yasaldi")
 	S.close()
+
+## Konlarning tabiiy shakli: jami ruda va simmetriya saqlanadi, kataklar ko'payadi, cheti markazidan siyrak, taqiqlangan joyga chiqmaydi
+func kon_shakli() -> void:
+	for gen: int in [3, 4, 5, 6, 7, 101]:
+		for seed_: int in [11, 37]:
+			var S := Sim.new(seed_, 96, 0, "normal", "", "", true, true, gen)
+			var n := "%d/%d: " % [gen, seed_]
+			var was := S.ore.duplicate()
+			S.shape_ore()
+			var a := 0
+			var b := 0
+			var na := 0
+			var nb := 0
+			for i in was.size():
+				a += was[i]
+				b += S.ore[i]
+				na += int(was[i] > 0)
+				nb += int(S.ore[i] > 0)
+				if S.ore[i] > 0: ok(S.terrain[i] < 2 and S.ramp[i] == 0 and (S.bld[i] == 0 or was[i] > 0) and S.ore[i] <= 450, n + "ruda noto'g'ri joyda")
+				if gen < 100: ok((S.ore[i] > 0) == (S.ore[S._mir(i)] > 0) and absi(S.ore[i] - S.ore[S._mir(i)]) <= absi(was[i] - was[S._mir(i)]), n + "simmetriya buzildi")
+			ok(absf(float(b) / a - 1) < 0.02, n + "jami ruda o'zgardi: %d -> %d" % [a, b])
+			ok(nb > na * 1.15, n + "kon yoyilmadi: %d -> %d katak" % [na, nb])
+			for w in S.wells: ok(S.ore[w] > 0 or was[w] <= 0, n + "kon ustida ruda yo'q")
+			S.close()
+
+## Shaharsozlik qoidalari: uy yakka turmaydi, maydon va ko'cha ochiq, eng baland uy o'rtada, tomonlar teng
+func shaharcha() -> void:
+	var made := 0
+	for q: Array in [[3, 74, 5], [3, 96, 37], [4, 96, 8], [5, 112, 12], [7, 112, 46], [13, 74, 5], [14, 96, 6], [17, 112, 8]]:
+		var S := Sim.new(q[2], q[1], 0, "normal", "", "", true, true, q[0])
+		var hs := S.entities.filter(func(e: Ent) -> bool: return e.kind == "house")
+		var sq := S.sites.filter(func(z: Array) -> bool: return z[0] == "square")
+		made += sq.size()
+		ok(hs.is_empty() == sq.is_empty() and (S.skew() or hs.size() % 2 == 0 and sq.size() % 2 == 0), "%s: uylar %d, maydonlar %d" % [q, hs.size(), sq.size()])
+		for z: Array in sq:
+			var mid := Vector2(z[1] + z[3] / 2.0, z[2] + z[4] / 2.0)
+			var own := hs.filter(func(e: Ent) -> bool: return Vector2(e.tx + 1, e.ty + 1).distance_to(mid) < 8)
+			ok(own.size() >= 3, "%s: shaharchada %d uy" % [q, own.size()])
+			ok(own.filter(func(e: Ent) -> bool: return e.floors == 3).size() == 1, "%s: bitta baland uy bo'lsin" % [q])
+			for e: Ent in own: if e.floors == 3: ok(own.all(func(o: Ent) -> bool: return Vector2(o.tx + 1, o.ty + 1).distance_to(mid) > Vector2(e.tx + 1, e.ty + 1).distance_to(mid) - 1.1), "%s: baland uy maydonda emas" % [q])
+			for y in range(z[2], z[2] + z[4]): for x in range(z[1], z[1] + z[3]): ok(S.bld[y * S.W + x] == 0 and S.terrain[y * S.W + x] < 2, "%s: maydon band" % [q])
+		for e: Ent in hs: ok(sq.any(func(z: Array) -> bool: return Vector2(e.tx - z[1], e.ty - z[2]).length() < 10), "%s: yakka uy %d, %d" % [q, e.tx, e.ty])
+		S.shape_ore()
+		for z: Array in S.sites:
+			if z[0] != "bed": continue
+			for y in range(z[2], z[2] + z[4]): for x in range(z[1], z[1] + z[3]): ok(S.bld[y * S.W + x] == 0 and S.ore[y * S.W + x] == 0, "%s: tomorqa ustida bino yoki ruda" % [q])
+			ok(S._level_ring(Rect2i(z[1], z[2], z[3], z[4])), "%s: tomorqa jar yonida" % [q])
+		for e: Ent in hs: ok(not S._by_bridge(Vector2i(e.tx, e.ty), 2), "%s: uy ko'prik og'zida" % [q])
+		var T2 := Sim.restore(S.serialize())
+		ok(T2.sites == S.sites, "shaharcha saqlanmadi")
+		T2.close()
+		S.close()
+	ok(made >= 8, "shaharchalar soni: %d" % made)
+
+## Jar labiga taqab qurilmaydi (bino uchi osilib qolmasin), devor bundan mustasno; bir katak ichkarida mumkin
+func jar_labi() -> void:
+	var S := Sim.new(37, 96, 0, "normal", "", "", true, true, 3)
+	var no := 0
+	var wall := 0
+	for y in range(4, S.H - 4): for x in range(4, S.W - 4):
+		var i := y * S.W + x
+		if S.ramp[i] or S.terrain[i] >= 2: continue
+		var low := false
+		for yy in range(y - 1, y + 2): for xx in range(x - 1, x + 2):
+			var k := yy * S.W + xx
+			if not S.ramp[k] and not S.brg[k] and (S.height[k] < S.height[i] or S.terrain[k] == U.Ter.CHASM): low = true
+		var why := S.why_not("cannon", x, y)
+		if low:
+			ok(why != "", "jar labiga qurildi: %d, %d" % [x, y])
+			no += int(why == "Jar labiga juda yaqin")
+			wall += int(S.can_place("wall", x, y))
+		else: ok(why != "Jar labiga juda yaqin", "tekis yerda ham taqiqlandi: %d, %d" % [x, y])
+	ok(no > 50 and wall > 50, "jar labi: taqiq %d, devor %d" % [no, wall])
+	for e in S.entities: if not e.is_unit and e.kind != "bridge": ok(not S._on_lip(e.tx, e.ty, e.w, e.h, S.height[e.ty * S.W + e.tx]), "neytral bino jar labida: " + e.kind)
+	S.close()
+
+## Yangi janglar xaritasi umuman simmetrik emas (foydalanuvchi qarori), lekin tomonlar teng: uy rudasi, konlarga yo'l, neytral binolar
+func nosimmetrik() -> void:
+	for kind in 4: ok(Look.gen_of(kind) > 10, "tur %d hali simmetrik" % kind)
+	for q: Array in [[13, 74, 2, 3], [14, 96, 4, 4], [15, 96, 2, 5], [17, 96, 4, 6]]:
+		var n := str(q) + ": "
+		var S := MapCheck.pick(func(seed_: int) -> Sim: return Sim.new(seed_, q[1], 0, "normal", "", "", true, true, q[0], _lobby(q[2], range(q[2])) if q[2] > 2 else []), q[3])
+		ok(MapCheck.flaw(S) == "", n + "nuqson: " + MapCheck.flaw(S))
+		ok(MapCheck.fairness(S) >= MapCheck.FAIR and MapCheck.reach(S) >= MapCheck.REACH, n + "tomonlar teng emas: ruda %.2f, yo'l %.2f" % [MapCheck.fairness(S), MapCheck.reach(S)])
+		# markaz bo'yicha burilgan va ikki o'q bo'yicha aks: hech biri o'ziga o'xshamasin
+		for way in 3:
+			var all := 0
+			var diff := 0
+			for i in S.W * S.H:
+				if S.terrain[i] == U.Ter.EDGE: continue
+				var x := i % S.W
+				var y := i / S.W
+				var j := S.W * S.H - 1 - i if way == 0 else x * S.W + y if way == 1 else (S.W - 1 - x) * S.W + S.W - 1 - y
+				if S.terrain[i] == U.Ter.WATER and S.terrain[j] == U.Ter.WATER: continue
+				all += 1
+				diff += int(S.terrain[i] != S.terrain[j] or S.height[i] != S.height[j])
+			ok(diff > all * 0.25, n + "xarita simmetrik ko'rinadi (%d): %d / %d" % [way, diff, all])
+		var used := {}
+		for e in S.entities:
+			if e.is_unit: continue
+			for y in e.h: for x in e.w:
+				var k := (e.ty + y) * S.W + e.tx + x
+				ok(not used.has(k), n + "binolar ustma-ust: " + e.kind)
+				used[k] = true
+		for k: String in ["derrick", "watchtower"]: ok(S.entities.any(func(e: Ent) -> bool: return e.kind == k), n + k + " yo'q")
+		var S2 := _copy(S)
+		ok(S2.terrain == S.terrain and S2.starts == S.starts and S2.wells == S.wells, n + "saqlash")
+		S2.close()
+		S.close()

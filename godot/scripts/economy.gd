@@ -106,13 +106,15 @@ static func build_time(S: Sim, owner: int, kind: String) -> float:
 	var t := price(p, kind) / 75.0 / (1 + 0.4 * (n - 1) + fast) / p.build_mult / (2.0 if Support.active(S, p, "surge") else 1.0)
 	return maxf(1.5, t * 2 if p.low_power else t)
 
+const QUEUE := 30   # har bo'limda (piyoda, texnika, havo, dengiz) navbatdagi birliklar
+
 static func enqueue(S: Sim, owner: int, kind: String, count := 1) -> bool:
 	if blocked(S, owner, kind) != "": return false
 	var cat := cat_of(kind)
 	var q: Player.Queue = S.players[owner].queues[cat]
 	var added := false
 	for k in count:
-		if q.list.size() >= (1 if is_struct(cat) else 10): break
+		if q.list.size() >= (1 if is_struct(cat) else QUEUE): break
 		if k > 0 and DB.def_of(kind).get("plane", false) and plane_room(S, owner) <= 0: break
 		q.list.append(kind)
 		added = true
@@ -456,9 +458,9 @@ static func deploy(S: Sim, u: Ent) -> bool:
 const AID_WAIT := 30.0
 
 ## Tomon boshi berk holatda: Shtab va Ruda zavodi bor, yig'uvchi yo'q, yangisiga (yoki yangi Ruda zavodiga) pul ham yo'q.
-## Ikkala tomonga teng qoida; kampaniyada yo'q
+## Birinchi yig'uvchisi ruda yetkazmay halok bo'lgan tomon ham shunga kiradi. Ikkala tomonga teng qoida; kampaniyada yo'q
 static func aid_due(S: Sim, p: Player) -> bool:
-	if p.aid_used or not S.mission.is_empty() or p.stats.harvested <= 0 or not p.counts.has("hq") or not p.counts.has("refinery"): return false
+	if p.aid_used or not S.mission.is_empty() or p.stats.harvested <= 0 and p.stats.units_lost <= 0 or not p.counts.has("hq") or not p.counts.has("refinery"): return false
 	var money := p.credits
 	for c: String in p.queues: if not p.queues[c].ready: money += p.queues[c].progress
 	if money >= cost_of("harvester" if p.counts.has("factory") else "refinery"): return false
@@ -566,6 +568,11 @@ static func regrow(S: Sim) -> void:
 		for k in 2:
 			var x := w % S.W + U.jround((randf() - 0.5) * 5)
 			var y := w / S.W + U.jround((randf() - 0.5) * 5)
+			if S.gen != 1:   # tomir bo'ylab o'sadi: kon vaqt o'tib kvadratga aylanib qolmasin
+				for t in 4:
+					if S.vein(w, y * S.W + x) < 2.6: break
+					x = w % S.W + U.jround((randf() - 0.5) * 9)
+					y = w / S.W + U.jround((randf() - 0.5) * 9)
 			if x < 0 or y < 0 or x >= S.W or y >= S.H: continue
 			var i := y * S.W + x
 			if S.path.passable(i, Pathfinder.LAND): 

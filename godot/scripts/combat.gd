@@ -1091,8 +1091,8 @@ static func powered(S: Sim, b: Ent) -> bool:
 	var p := S.players[b.owner]
 	return not p.low_power or p.batt > 0 or b.def.power >= 0 or not S.mission.is_empty()
 
-static func _pace_of(S: Sim, p: Player) -> float:
-	return 0.35 if p.low_power and not S.mission.is_empty() else 1.0
+static func _pace_of(S: Sim, b: Ent) -> float:
+	return 0.35 if S.players[b.owner].low_power and b.def.power < 0 and not S.mission.is_empty() else 1.0
 
 static func update_building(S: Sim, b: Ent, dt: float) -> void:
 	if b.built < 1:
@@ -1124,7 +1124,7 @@ static func update_building(S: Sim, b: Ent, dt: float) -> void:
 		b.target = 0
 		b.lock = 0
 		return
-	if b.cool > 0: b.cool -= dt * _pace_of(S, p)
+	if b.cool > 0: b.cool -= dt * _pace_of(S, b)
 	var t := S.get_ent(b.target)
 	if t == null or t.dead or not S.is_enemy(t.owner, b.owner) or not _in_range(S, b, t, b.weapon) or not S.spots(b.owner, t):
 		t = null
@@ -1140,7 +1140,7 @@ static func update_building(S: Sim, b: Ent, dt: float) -> void:
 
 static func _pulse(S: Sim, p: Player, b: Ent, dt: float) -> void:
 	if not powered(S, b): return
-	b.cool -= dt * _pace_of(S, p)
+	b.cool -= dt * _pace_of(S, b)
 	if b.cool > 0: return
 	var pl := Economy.pulse_of(b)
 	var hits: Array[Ent] = []

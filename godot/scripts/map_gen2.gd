@@ -10,6 +10,11 @@ extends MapGen
 ## Xarita turi (land, Sim.gen dan): 0 — vodiy (gen 2, 3), 1 — cho'l (gen 4): suv faqat voha, qum o'zani, yassi tepalar;
 ## 2 — qish (gen 5): muzlagan ko'llar (ice), baland tog'lar, qalin archazor.
 ## Hamma yozuv i va N-1-i ga birga qilinadi: xarita 180° simmetrik.
+##
+## Nosimmetrik xarita (`lop`, Sim.gen = 13, 14, 15, 17; foydalanuvchi qarori: xarita umuman simmetrik bo'lmasin): `_mir`, `_twin`, `_mirb`
+## o'zini qaytaradi, bazalar joyidan siljiydi, har baza o'z tartibidagi konlar bilan. Tenglik: uy konlari bir xil miqdorda (`_even`),
+## bo'sh konlar bazalarga navbat bilan (`_shared_fields`), yo'l bo'yicha yaqinligini MapCheck.fairness o'lchaydi.
+## Eski raqamlar (2-7) natijasi o'zgarmasin: hamma farq `lop` sharti ichida.
 
 const B := 5
 const V := 3                       # o'simlik va qum bloki
@@ -18,10 +23,13 @@ const FLAT_R := 13.0               # baza atrofidagi tekis doira
 var slots := 2                     # bazalar soni (juft): 2, 4, 6 yoki 8; starts[k + slots/2] — starts[k] ning aksi
 var lakes: Array[Vector2i] = []    # bazalar birinchi yarmining ko'llari (markazi)
 var land := 0
+var lop := false                   # nosimmetrik
 var dense := false                 # kichik xarita (gen 3): tekis joylar torroq, tepalik ko'proq
 
 func _init(seed_: int, size_: int, relief := true, gen := 3, slots_ := 2) -> void:
 	slots = slots_
+	lop = gen > 10 and gen < 100
+	if lop: gen -= 10
 	dense = gen >= 3 and size_ < 64
 	land = maxi(0, gen - 3)
 	super(seed_, size_, relief)
@@ -33,29 +41,34 @@ const SPOTS := {
 ## Baza joylari (ekranda, -1..1) tur va o'yinchilar soniga qarab; ikkinchi yarmi — birinchisining aksi
 static func seats(n: int, kind: int) -> Array[Vector2]:
 	var out: Array[Vector2] = []
-	for q: Array in (MapGen3.SEATS if kind == 3 else SPOTS)[n]: out.append(Vector2(q[0], q[1]))
-	for k in out.size(): out.append(Vector2(-out[k].x, out[k].y if kind == 3 else -out[k].y))
+	for q: Array in (MapGen4.SEATS if kind == 3 else SPOTS)[n]: out.append(Vector2(q[0], q[1]))
+	for k in out.size(): out.append(-out[k])
 	return out
 
 func _generate(relief: bool) -> void:
 	var fields: Array[Array] = []   # [x, y, radius, boymi]
 	var half: Array[Vector2i] = []
 	lakes.clear()
-	for q: Array in SPOTS[slots]:
+	for q: Array in (_all_spots(SPOTS[slots]) if lop else SPOTS[slots]):
 		var edge := 12.0 if slots == 2 else 14.0
 		var sp := _pt(q[0] * (1 - edge / a) if absf(q[0]) == 1 else float(q[0]), q[1] * (1 - edge / a))
 		var s := Vector2i(U.jround(sp[0]), U.jround(sp[1]))
+		if lop: s = _nudge(s, half)
 		half.append(s)
 		# konlar va ko'l bazaga nisbatan bir xil joyda: chap bazaning tartibi burib qo'yiladi
 		var into := Vector2(-q[0] if absf(q[0]) == 1 else 0.0, -q[1])
 		var turn := Vector2(into.y + into.x, into.y - into.x).angle() + PI / 4
+		var flip := lop and R.next() < 0.5   # konlar tartibi har bazada boshqa
+		if lop: turn += (R.next() - 0.5) * 0.5 + (PI / 2 if flip else 0.0)
 		for f: Array in [[8, -3, 3.0], [2, -11, 2.5]]:
-			var at := s + Vector2i(Vector2(f[0], f[1]).rotated(turn).round())
+			var at := s + Vector2i(Vector2(-f[0] if flip else f[0], f[1]).rotated(turn).round())
 			fields.append([at.x, at.y, f[2], false])
-		if land != 1: lakes.append(s + Vector2i(Vector2(12, 4).rotated(turn).round()))
+		if land != 1: lakes.append(s + Vector2i(Vector2(-12 if flip else 12, 4).rotated(turn).round()))
 	starts = half.duplicate()
-	for s in half: starts.append(Vector2i(W - 1 - s.x, H - 1 - s.y))
-	if slots == 2 and size <= 80:
+	if not lop: for s in half: starts.append(Vector2i(W - 1 - s.x, H - 1 - s.y))
+	var homes := fields.size()
+	if lop: _shared_fields(fields)
+	elif slots == 2 and size <= 80:
 		for q: Array in [[-0.12, 0.12, 3.5, true], [0.05, -0.62, 3.0, true], [-0.45, 0.6, 2.5, false]]:
 			if q[0] == -0.45 and size < 64: continue
 			var p := _pt(q[0], q[1])
@@ -75,8 +88,9 @@ func _generate(relief: bool) -> void:
 		var w: int = f[1] * W + f[0]
 		if terrain[w] == EDGE: continue
 		wells.append(w)
-		wells.append(N - 1 - w)
+		if not lop: wells.append(N - 1 - w)
 		_field_ore(f)
+	if lop: _even(fields.slice(0, homes))
 	_plants(fields)
 	bridges = []
 	if relief: _ravines()
@@ -101,15 +115,79 @@ func _free_fields(fields: Array[Array]) -> void:
 		fields.append([c.x, c.y, 3.5 if want % 3 == 0 else 3.0, true])
 		want -= 1
 
+## Nosimmetrik: hamma baza joyi (ikkinchi yarmi ham)
+static func _all_spots(q: Array) -> Array:
+	return q + q.map(func(p: Array) -> Array: return [-p[0], -p[1]])
+
+## Bazani joyidan siljitish: chetdan ichkariga va yoniga, boshqa bazalarga yaqinlashmasdan
+func _nudge(s: Vector2i, made: Array[Vector2i]) -> Vector2i:
+	var room := clampf(size / sqrt(slots) * 0.17, 3.0, 14.0)
+	for tries in 30:
+		var p := s + Vector2i(roundi((R.next() * 2 - 1) * room), roundi((R.next() * 2 - 1) * room))
+		if absi(p.x - p.y) > a - 11 or absi(p.x + p.y - W + 1) > a - 11: continue
+		if made.any(func(o: Vector2i) -> bool: return U.hyp(o.x - p.x, o.y - p.y) < size / sqrt(slots) * 0.62): continue
+		return p
+	return s
+
+## Eng yaqin bazaning raqami
+func _nearest(p: Vector2i) -> int:
+	var best := 0
+	for k in starts.size(): if U.hyp(starts[k].x - p.x, starts[k].y - p.y) < U.hyp(starts[best].x - p.x, starts[best].y - p.y): best = k
+	return best
+
+## Boy konlar bazalarga navbat bilan: har birining yaqinida bir xil sonda, bir xil masofada; qolganlari o'rtada, talashiladi
+func _shared_fields(fields: Array[Array]) -> void:
+	var total := (6 if size >= 64 else 4) if slots == 2 and size <= 80 else size * size / 1700 * 2
+	var rim := 1 - 10.0 / a
+	var each := maxi(1, total * 2 / 3 / slots)
+	for n in maxi(total, slots + 1):
+		var own := n % slots if n < each * slots else -1
+		var far := 21.0 + (n / slots) * 7.0
+		for tries in 160:
+			var p := _pt((R.next() * 2 - 1) * rim, (R.next() * 2 - 1) * rim)
+			var c := Vector2i(U.jround(p[0]), U.jround(p[1]))
+			var gap := 13.0 if tries < 110 else 11.0
+			if fields.any(func(f: Array) -> bool: return U.hyp(f[0] - c.x, f[1] - c.y) < gap): continue
+			var ds: Array[float] = []
+			for s in starts: ds.append(U.hyp(s.x - c.x, s.y - c.y))
+			var k := _nearest(c)
+			if ds[k] < 17: continue
+			if own >= 0:
+				if k != own or absf(ds[k] - far) > 3.0 + tries * 0.05: continue
+			else:
+				ds.sort()
+				if ds[1] - ds[0] > 6.0 + tries * 0.08: continue   # ikki bazaga deyarli teng masofada
+			fields.append([c.x, c.y, 3.5 if own < 0 else 3.0, true])
+			break
+
+## Uy konlaridagi ruda hamma bazada bir xil miqdorda
+func _even(homes: Array) -> void:
+	var sums: Array[float] = []
+	for k in slots:
+		sums.append(0.0)
+		for i in _home_ore(homes, k): sums[k] += ore[i]
+	var goal: float = sums.max()
+	for k in slots:
+		if sums[k] <= 0: continue
+		for i in _home_ore(homes, k): ore[i] = mini(500, U.jround(ore[i] * goal / sums[k]))
+
+func _home_ore(homes: Array, k: int) -> PackedInt32Array:
+	var got := PackedInt32Array()
+	for f: Array in homes.slice(k * 2, k * 2 + 2):
+		for y in range(-4, 5): for x in range(-4, 5):
+			var i: int = (f[1] + y) * W + f[0] + x
+			if i >= 0 and i < N and U.hyp(x, y) <= f[2] and ore[i] > 0 and not got.has(i): got.append(i)
+	return got
+
 ## Simmetrik juftlar: katak, nuqta va blok (MapGen3 da boshqacha)
 func _mir(i: int) -> int:
-	return N - 1 - i
+	return i if lop else N - 1 - i
 
 func _twin(p: Vector2i) -> Vector2i:
-	return Vector2i(W - 1 - p.x, H - 1 - p.y)
+	return p if lop else Vector2i(W - 1 - p.x, H - 1 - p.y)
 
 func _mirb(i: int, m: int) -> int:
-	return m * m - 1 - i
+	return i if lop else m * m - 1 - i
 
 func _at(p: Vector2i) -> int:
 	return p.y * W + p.x
@@ -134,11 +212,11 @@ func _coarse(b: int, cell: float) -> PackedFloat32Array:
 	var m := 2 * k + 1
 	var out := PackedFloat32Array()
 	out.resize(m * m)
-	for i in m * m / 2 + 1:
+	for i in (m * m if lop else m * m / 2 + 1):
 		var x := clampi(a + (i % m - k) * b, 0, W - 1)
 		var y := clampi(a + (i / m - k) * b, 0, H - 1)
 		out[i] = n[y * W + x]
-		out[m * m - 1 - i] = out[i]
+		if not lop: out[m * m - 1 - i] = out[i]
 	return out
 
 ## Xarita ichidagi bloklarning eng katta `part` ulushini ajratadigan chegara
@@ -224,13 +302,13 @@ func _shape(relief: bool, fields: Array[Array]) -> void:
 	for i in m * m:
 		var c := Vector2(a + (i % m - k) * B, a + (i / m - k) * B)
 		var on := false
-		for h in slots / 2:
+		for h in (starts.size() if lop else slots / 2):
 			on = on or U.hyp(c.x - starts[h].x, c.y - starts[h].y) < (FLAT_R - 2 if dense else FLAT_R + 1)
 			if h < lakes.size(): on = on or (absf(c.x - lakes[h].x) < (7 if dense else 8) and absf(c.y - lakes[h].y) < (6 if dense else 7))
 		for f in fields: on = on or U.hyp(maxf(0, absf(c.x - f[0]) - 2), maxf(0, absf(c.y - f[1]) - 2)) <= f[2] + 0.5
 		if on:
 			lock[i] = 1
-			lock[m * m - 1 - i] = 1
+			lock[_mirb(i, m)] = 1
 	var water := PackedInt32Array()
 	water.resize(m * m)
 	var wc := _cut(hn, B, 0.2)
@@ -433,7 +511,7 @@ func _edge_near(i: int) -> bool:
 
 func _plants(fields: Array[Array]) -> void:
 	var m := 2 * _k(V) + 1
-	var kinds: Array[Array] = [[_coarse(V, 9), [0.22, 0.3, 0.1, 0.16][land], SAND], [_coarse(V, 7), [0.36, 0.14, 0.6, 0.34][land], TREE], [_coarse(V, 10), [0.16, 0.24, 0.18, 0.24][land], ROCK]]
+	var kinds: Array[Array] = [[_coarse(V, 9), [0.22, 0.3, 0.1, 0.16, 0.12][land], SAND], [_coarse(V, 7), [0.36, 0.14, 0.6, 0.34, 0.12][land], TREE], [_coarse(V, 10), [0.16, 0.24, 0.18, 0.24, 0.1][land], ROCK]]
 	var free := PackedInt32Array()
 	free.resize(m * m)
 	for q in kinds:
@@ -443,7 +521,7 @@ func _plants(fields: Array[Array]) -> void:
 		for i in m * m: on[i] = int(q[0][i] >= c)
 		on = _solid(on, m)
 		_no_touch(on, m, free)
-		for i in (N if land == 3 else N / 2 + 1):
+		for i in (N if land == 3 or lop else N / 2 + 1):
 			if terrain[i] == EDGE or terrain[i] == WATER or ice[i] or not _smooth(on, V, i % W, i / W, 0): continue
 			var p := Vector2i(i % W, i / W)
 			if q[2] != SAND:
@@ -455,12 +533,12 @@ func _plants(fields: Array[Array]) -> void:
 
 ## Voha: suv atrofidagi palmazor (qirg'oqning o'zi ochiq qoladi)
 func _palms(fields: Array[Array]) -> void:
-	for i in N / 2 + 1:
+	for i in (N if lop else N / 2 + 1):
 		if terrain[i] == EDGE or terrain[i] == WATER or ore[i] > 0 or _shore(i) or _edge_near(i): continue
 		var x := i % W
 		var y := i / W
 		if U.hash2(x / 2, y / 2, size + 5) > 0.62: continue
-		if fields.any(func(f: Array) -> bool: return U.hyp(f[0] - x, f[1] - y) < f[2] + 1.5 or U.hyp(W - 1 - f[0] - x, H - 1 - f[1] - y) < f[2] + 1.5): continue
+		if fields.any(func(f: Array) -> bool: return U.hyp(f[0] - x, f[1] - y) < f[2] + 1.5 or not lop and U.hyp(W - 1 - f[0] - x, H - 1 - f[1] - y) < f[2] + 1.5): continue
 		var wet := false
 		for yy in range(maxi(0, y - 3), mini(H, y + 4)):
 			for xx in range(maxi(0, x - 3), mini(W, x + 4)): wet = wet or terrain[yy * W + xx] == WATER
@@ -533,7 +611,7 @@ func _ravines() -> void:
 				if terrain[i] == EDGE or terrain[i] == WATER or terrain[i] == CHASM or height[i] != h or ramp[i] or ore[i] > 0 or ice[i]: good = false
 				var rx := W - 1 - x
 				var ry := H - 1 - y
-				if rx >= o.x - 2 and rx < x1 + 2 and ry >= o.y - 2 and ry < y1 + 2: good = false
+				if not lop and rx >= o.x - 2 and rx < x1 + 2 and ry >= o.y - 2 and ry < y1 + 2: good = false
 				if starts.any(func(s: Vector2i) -> bool: return U.hyp(s.x - x, s.y - y) < 14): good = false
 				if not good: break
 			if not good: break
@@ -551,7 +629,7 @@ func _ravines() -> void:
 					mirror.append(N - 1 - i)
 		mirror.reverse()
 		bridges.append(span)
-		bridges.append(mirror)
+		if not lop: bridges.append(mirror)
 
 # ---------- Yo'llar ----------
 ## Bazadan ikkinchi baza, konlar va qiyaliklargacha yo'l ochiq bo'lsin: to'sgan daraxt va qoyalar kesiladi

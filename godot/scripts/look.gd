@@ -6,16 +6,20 @@ class_name Look
 ## Soya yo'nalishi va uzunligi: tools/godot-sprites.js dagi SUNS (Sprites.suns).
 ## Yangi mavzu: shu ro'yxatga yoziladi, boshqa kodga tegilmaydi. Yer ranglari uchtadan: to'q, o'rta, yorug'.
 
-const NAMES := {tong = "Tong", kun = "Kunduz", shom = "Şom", tun = "Tun", kuz = "Kuz", qish = "Qiş", chol = "Çöl"}
-## Xarita turlari (tartibi MapGen2.land bilan bir xil, Sim.gen = 3 + raqami): nomi, izohi, o'z mavzusi ("" — kun vaqti tanlanadi)
+const NAMES := {tong = "Tong", kun = "Kunduz", shom = "Şom", tun = "Tun", kuz = "Kuz", qish = "Qiş", chol = "Çöl", marjon = "Marjon orollar"}
+## Xarita turlari (tartibi MapGen2.land bilan bir xil, Sim.gen = 13 + raqami; 3-7 — eski, simmetrik): nomi, izohi, o'z mavzusi ("" — kun vaqti tanlanadi)
 const LANDS := [["Vodiy", "Köllar, tepaliklar va örmonlar", ""],
 	["Çöl", "Suv deyarli yöq: kema qurilmaydi. Quruq özan, yassi tepalar, jar va köpriklar", "chol"],
 	["Qişki", "Muzlagan köllar: ustidan yurasiz, lekin qurib bölmaydi. Baland toğlar va qalin arçazor", "qish"],
-	["Yarim orol", "Temirga boy yarim orol: boy konlar dengizga çözilgan yarim orolda, unga tor böyin orqali kiriladi. Atrofi dengiz: kemalar foydali. 3 va undan köp öyinçiga katta xarita kerak", ""]]
+	["Marjon orollar", "Har baza öz orolida, boy konlar boşqa orollarda. Orollarni qum yölak va köpriklar boğlaydi, atrofi dengiz: kemalar juda foydali", "marjon"]]
+
+## Xarita turi -> Sim.gen (yarim orol, 6 — faqat eski saqlashlarda)
+static func gen_of(land: int) -> int:
+	return [13, 14, 15, 17][land]
 
 ## Vodiy xaritasida tanlanadigan mavzular
 static func times() -> Array:
-	return NAMES.keys().filter(func(k: String) -> bool: return k != "chol")
+	return NAMES.keys().filter(func(k: String) -> bool: return k != "chol" and k != "marjon")
 
 const ALL := {
 	tong = {
@@ -53,6 +57,11 @@ const ALL := {
 		water = ["1c7688", "319ea6", "86d8cc"], chasm = "38141e", left = "cf9068", right = "9c5e4a", ramp = "d8b48c", ink = "3c1c26", lip = "e6c07c", rim = "ffe4a4", foam = "ffffff",
 		cliff_shade = Vector3(0.6, 0.48, 0.62), slab = 0.5, drip = 0.0, grid = 0.0, flowers = 0.0, tufts = 0.35,
 		shadow = Color(0.2, 0.06, 0.2, 0.46), night = 0.0, dim = Vector3.ONE, glow = 0.25, wood = ["b98c5a", "8f6844", "5a4034"], dirt = Color(0.32, 0.16, 0.12, 0.2), track = Color(0.42, 0.24, 0.16), pre = "d", rocks = "d"},
+	marjon = {   # quyoshi kunduzniki; suv tiniq feruza, qum oqish
+		grass = ["55a24c", "68b454", "84c766"], sand = ["dcc79c", "e9d8b0", "f4e8c8"], forest = ["35834a", "41924c", "52a254"], rock = ["9a9a80", "a8a88c", "b8b89c"],
+		water = ["1a86a8", "2cb0c0", "8ce6da"], chasm = "14324a", left = "b0a690", right = "80776c", ramp = "dccba4", ink = "14364a", lip = "b8e05c", rim = "e8f890", foam = "ffffff",
+		cliff_shade = Vector3(0.5, 0.52, 0.7), slab = 0.6, drip = 1.0, grid = 0.0, flowers = 1.0, tufts = 1.0,
+		shadow = Color(0.04, 0.08, 0.24, 0.46), night = 0.0, dim = Vector3.ONE, glow = 0.28, wood = ["d8a868", "b07c4a", "745034"], dirt = Color(0.28, 0.2, 0.16, 0.2), track = Color(0.3, 0.22, 0.16), pre = "", rocks = ""},
 }
 
 static func of(id: String) -> Dictionary:

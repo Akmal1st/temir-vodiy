@@ -25,6 +25,8 @@ func _ready() -> void:
 	await _wait(0.3)
 	if args.is_empty() or "menyu" in args: await _menus()
 	if args.is_empty() or "ranglar" in args: await _colors()
+	if args.is_empty() or "vaqt" in args: await _lands()
+	if args.is_empty() or "yordam" in args: await _helps()
 	if args.is_empty() or "jang" in args: await _battle()
 	_clean()
 	print("NATIJA: ", "hammasi o'tdi" if fails == 0 else "%d ta xato" % fails)
@@ -245,8 +247,8 @@ func _menus() -> void:
 	kinds.select(3)
 	kinds.item_selected.emit(3)
 	await _wait(0.1)
-	ok(lb.land == 3 and not lb._time.disabled and lb._size.is_item_disabled(0) and not lb._size.is_item_disabled(1), "yarim orol: kun vaqti bor, 3 o'yinchiga kichik xarita yo'q")
-	ok(m.menu._box.get_parent().size.x <= 960, "yarim orol sahifasi sig'adi: %s" % m.menu._box.get_parent().size)
+	ok(lb.land == 3 and lb._time.disabled and not lb._size.is_item_disabled(0), "marjon orollar: o'z mavzusi bor, 3 o'yinchi kichik xaritaga sig'adi")
+	ok(m.menu._box.get_parent().size.x <= 960, "orollar sahifasi sig'adi: %s" % m.menu._box.get_parent().size)
 	_shot("lobbi_orol")
 	# tayyor xarita: o'lcham va tur o'zgarmaydi, o'yinchilar soni xaritaga moslanadi
 	var books: OptionButton = lb.find_child("Xarita", true, false)
@@ -277,7 +279,7 @@ func _menus() -> void:
 	lb.go()
 	await _wait(0.6)
 	while m._job >= 0: await get_tree().process_frame
-	ok(m.S != null and m.S.sides.size() == 3 and m.S.size == 124 and m.S.gen == 4 and m.S.theme == "chol", "uch tomonli jang cho'lda boshlandi")
+	ok(m.S != null and m.S.sides.size() == 3 and m.S.size == 124 and m.S.gen == Look.gen_of(1) and m.S.theme == "chol", "uch tomonli jang cho'lda boshlandi")
 	ok(m.settings.last.players.size() == 3 and m.settings.last.land == 1, "tanlov eslab qolindi")
 	ok(not m.S.supers and not m.settings.last.supers and not m.side._btn.has("orbital") and not m.side._btn.has("missile"), "superqurolsiz jang: panelda ham yo'q")
 	ok(m.side._btn.shipyard.get_meta("off") != m.S.possible("shipyard") and m.side._btn.power.visible and not m.side._btn.factory.visible and not m.side._btn.refinery.visible, "panelda faqat yo'li ochilgan binolar")
@@ -336,7 +338,8 @@ func _colors() -> void:
 	_shot("sakkiz")
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 
-func _battle() -> void:
+## Yer rasmi va kun vaqtlari
+func _lands() -> void:
 	m.new_game(12345, 64, 0, "normal", "sky")
 	await _wait(0.4)
 	while not m.world.terrain.done(): await get_tree().process_frame
@@ -361,8 +364,21 @@ func _battle() -> void:
 			m._clamp_cam()
 			await _wait(0.4)
 			_shot("vaqt_%s%d" % [id, k])
+
+## Koloniya yordamlari (o'nta) alohida jangda
+func _helps() -> void:
 	m.new_game(12345, 64, 0, "normal", "sky")
-	S = m.S
+	await _ready_map()
+	m.S.show_all = true
+	m.S.compute_visibility()
+	await _aid()
+
+func _battle() -> void:
+	m.new_game(12345, 64, 0, "normal", "sky")
+	var S: Sim = m.S
+	await _ready_map()
+	S.show_all = true
+	S.compute_visibility()
 	await _wait(0.4)
 
 	# FPS hisoblagichi: ko'rinadi, F3 o'chiradi va qayta yoqadi
@@ -714,8 +730,9 @@ func _battle() -> void:
 	for e in S.entities: if e.owner == 1 and e.def.has("pilot"): e.dead = true
 
 	await _fell()
-	await _aid()
-	# superqurol
+	# superqurol (energiyasiz uchmaydi)
+	for i in 2: S.create_building(0, "power", S.starts[0].x - 6, S.starts[0].y - 5 + i * 3)
+	Economy.count_and_power(S)
 	for e in S.entities: if e.kind == "orbital": e.charge = 300
 	await _wait(0.3)
 	await _click(MOUSE_BUTTON_LEFT, m.side._super.get_global_rect().get_center())

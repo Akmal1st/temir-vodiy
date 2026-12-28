@@ -182,9 +182,9 @@ static func saved_size(was: int) -> int:
 	return OLD_SIZES[clampi(was, 0, 4)] if was < 10 else maxi(0, SIZES.find(was))
 
 ## n o'yinchi sig'adigan eng kichik o'lcham
-static func min_size(n: int, kind := 0) -> int:
+static func min_size(n: int, _kind := 0) -> int:
 	if n > 6: return 3
-	return 0 if n <= (2 if kind == 3 else 4) else 1   # yarim orol: yon quruqliklarga joy kerak
+	return 0 if n <= 4 else 1
 
 ## Shu xaritaga sig'adigan o'yinchilar
 func most() -> int:
@@ -257,9 +257,9 @@ func _refresh() -> void:
 	for o: Control in [_size, _kinds, _seed]: o.visible = book == 0
 	_size.select(size_i)
 	for i in SIZES.size(): _size.set_item_disabled(i, i < min_size(rows.size(), land))
-	_info.text = ("Temirga boy yarim orol\n" if kind() == 3 else "") + ("Ölçami %d · " % MapBook.info(book).size if book else "") + "%d / %d öyinçi" % [rows.size(), most()]
+	_info.text = ("Ölçami %d · " % MapBook.info(book).size if book else "") + "%d / %d öyinçi" % [rows.size(), most()]
 	_map.tooltip_text = MapBook.info(book).desc if book else "Bazalar joylaşuvi: çapdagi qatorni tanlab, joyni bosing"
-	# cho'l va qishning o'zi mavzu: kun vaqti faqat vodiyda tanlanadi
+	# cho'l, qish va orollarning o'z mavzusi bor: kun vaqti faqat vodiyda tanlanadi
 	_time.disabled = kind() > 0 and Look.LANDS[kind()][2] != ""
 	_time.tooltip_text = "%s xaritasining öz körinişi bor" % Look.LANDS[kind()][0] if _time.disabled else "Kun vaqti yoki fasl: faqat köriniş, qoidalar özgarmaydi"
 	# koloniya kartalari
@@ -413,7 +413,7 @@ func _draw_map() -> void:
 	_map.draw_rect(box, Color("121016"))
 	var o := box.size / 2
 	if book: _draw_book(box)
-	elif land == 3: _draw_coast(box)
+	elif land == 3: _draw_isles(box)
 	else: _draw_grid(box, o)
 	_map.draw_rect(box, Color("6a6076"), false, 1)
 	var font := UiTheme.font(12)
@@ -431,17 +431,18 @@ func _draw_map() -> void:
 		_map.draw_string_outline(font, p + Vector2(-10, 5), t, HORIZONTAL_ALIGNMENT_CENTER, 20, UiTheme.px(12), 4, Color.BLACK)
 		_map.draw_string(font, p + Vector2(-10, 5), t, HORIZONTAL_ALIGNMENT_CENTER, 20, UiTheme.px(12))
 
-## Yarim orol sxemasi: shimoldagi quruqlik, yonlari (3+ o'yinchi) va dengizdagi boy konlar
-func _draw_coast(box: Rect2) -> void:
-	var c := box.size
-	var ground := Color("3d5a34")
-	_map.draw_rect(box, Color("1e4a6c"))
-	_map.draw_rect(Rect2(0, 0, c.x, c.y * 0.36), ground)
-	if slots() > 2: for x: float in [0.0, 0.8]: _map.draw_rect(Rect2(c.x * x, 0, c.x * 0.2, c.y), ground)
-	var p := PackedVector2Array()
-	for q: Array in [[0.44, 0.34], [0.44, 0.5], [0.36, 0.6], [0.36, 0.8], [0.44, 0.9], [0.56, 0.9], [0.64, 0.8], [0.64, 0.6], [0.56, 0.5], [0.56, 0.34]]: p.append(Vector2(q[0], q[1]) * c)
-	_map.draw_colored_polygon(p, ground)
-	for q: Array in [[0.5, 0.5], [0.43, 0.66], [0.57, 0.66], [0.5, 0.8]]: _map.draw_rect(Rect2((Vector2(q[0], q[1]) * c).round() - Vector2(3, 2), Vector2(6, 4)), GOLD)
+## Marjon orollar sxemasi: dengiz, baza orollari, markaziy orol va boy konli orolchalar
+func _draw_isles(box: Rect2) -> void:
+	_map.draw_rect(box, Color("1a6a88"))
+	var o := box.size / 2
+	var sand := Color("cdb98c")
+	var isle := func(p: Vector2, r: float) -> void:
+		_map.draw_rect(Rect2((p - Vector2(r, r * 0.75)).round(), Vector2(r * 2, r * 1.5).round()), sand)
+		_map.draw_rect(Rect2((p - Vector2(r - 3, r * 0.75 - 3)).round(), Vector2(r * 2 - 6, r * 1.5 - 6).round()), Color("4c8a48"))
+	for k in slots(): _map.draw_line(spot_at(k), o, sand, 4)
+	for k in slots(): isle.call(spot_at(k), 17.0)
+	isle.call(o, 19.0)
+	_map.draw_rect(Rect2(o - Vector2(3, 2), Vector2(6, 4)), GOLD)
 
 ## Tayyor xaritaning kichik ko'rinishi
 var _pic := {}
@@ -491,7 +492,7 @@ func go() -> void:
 		return o)
 	var time := time_of if time_of != "" else str(Look.times().pick_random())
 	if Look.LANDS[l][2] != "": time = Look.LANDS[l][2]
-	start.emit(int(_seed.text) if _seed.text.is_valid_int() else 0, MapBook.info(book).size if book else SIZES[size_i], list, time, book if book else 3 + l, supers)
+	start.emit(int(_seed.text) if _seed.text.is_valid_int() else 0, MapBook.info(book).size if book else SIZES[size_i], list, time, book if book else Look.gen_of(l), supers)
 
 func memory() -> Dictionary:
 	return {size = SIZES[size_i], theme = time_of, land = land, book = book, players = rows.duplicate(true), moved = moved, supers = supers, hues = 2}

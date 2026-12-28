@@ -11,7 +11,7 @@ var size: int
 var faction: int
 var difficulty: String
 var relief := true
-var gen := 3              # xarita generatori: 1 — birinchisi, etalonli (kampaniya, eski saqlashlar), 2 va 3 — MapGen2 (3: kichik xaritada ko'proq tepalik), 4 — cho'l, 5 — qish, 6 — yarim orol (MapGen3, chap-o'ng simmetrik)
+var gen := 3              # xarita generatori: 1 — birinchisi, etalonli (kampaniya, eski saqlashlar), 2 va 3 — MapGen2 (3: kichik xaritada ko'proq tepalik), 4 — cho'l, 5 — qish, 7 — marjon orollar (MapGen4), 6 — yarim orol (faqat eski saqlashlar; MapGen3, chap-o'ng simmetrik)
 var mission := {}                       # {id, done, failed}: kampaniya; bo'sh — tezkor jang
 var players: Array[Player] = []
 var ai: AI
@@ -86,11 +86,11 @@ func _init(p_seed: int, p_size: int, p_faction := 0, p_difficulty := "normal", c
 			p.perks = Lobby.colony(p.colony).get("perks", {})
 			p.split = true
 	if gen > 100: size = MapBook.info(gen).size
-	var m := MapGen.new(seed_, size, relief) if gen == 1 else MapBook.new(gen, slots) if gen > 100 else MapGen3.new(seed_, size, relief, gen, slots) if gen == 6 else MapGen2.new(seed_, size, relief, gen, slots)
+	var m := MapGen.new(seed_, size, relief) if gen == 1 else MapBook.new(gen, slots) if gen > 100 else MapGen3.new(seed_, size, relief, gen, slots) if gen == 6 else MapGen4.new(seed_, size, relief, gen, slots) if coral() else MapGen2.new(seed_, size, relief, gen, slots)
 	W = m.W; H = m.H
 	terrain = m.terrain; ore = m.ore; height = m.height; ramp = m.ramp; ice = m.ice
 	tide = gen != 1
-	wells = m.wells; starts = _seats(m.starts); rect = m.rect; bridge_spots = m.bridges
+	wells = m.wells; _all_spots = m.starts.duplicate(); starts = _seats(m.starts); rect = m.rect; bridge_spots = m.bridges
 	bld.resize(W * H)
 	brg.resize(W * H)
 	explored.resize(W * H)
@@ -110,6 +110,9 @@ func _init(p_seed: int, p_size: int, p_faction := 0, p_difficulty := "normal", c
 	else: _place_neutral()
 	for t in bridge_spots: create_bridge(t)
 	if gen < 100: _place_points()
+	for e in entities:   # yo'llar boradigan joylar: bino keyin buzilsa ham yo'l o'zgarmaydi
+		if not e.is_unit and e.owner == 2 and (e.kind == "bridge" or e.def.has("point") or e.kind == "workshop"): sites.append(["node", e.tx, e.ty, e.w, e.h])
+	path.work = 0   # xarita yaratishdagi qidiruvlar birinchi qadam me'yoriga kirmaydi
 	compute_visibility()
 
 ## Ega raqami: 0 — odam, 1, 3, 4... — kompyuter (2 neytral tomonga band)
@@ -161,6 +164,13 @@ func _seats(spots: Array[Vector2i]) -> Array[Vector2i]:
 	for i in lobby.size(): out[owner_at(i)] = spots[int(lobby[i].pos)]
 	return out
 
+## Nosimmetrik xarita: katak va binoning juftligi — o'zi, tenglik navbat bilan joylash va MapCheck orqali
+func skew() -> bool:
+	return gen > 10 and gen < 100
+
+func coral() -> bool:
+	return gen == 7 or gen == 17
+
 ## Baza qaragan tomon (xarita markaziga), 45 daraja aniqlikda
 func facing(owner: int) -> float:
 	if owner == 0 and lobby.is_empty() and gen < 6: return -PI / 4
@@ -198,7 +208,7 @@ static func for_mission(m: Dictionary, p_difficulty: String) -> Sim:
 
 # ---------- Saqlash ----------
 const SAVE_V := 1
-const SAVED: Array[String] = ["felled", "fallen", "wood_hp", "theme", "time", "next_id", "ore", "explored", "mission", "ruins", "strikes", "craters", "projectiles", "last_alert", "_rep_t", "_vis_t", "_well_t", "_win_t", "supers", "tide"]
+const SAVED: Array[String] = ["felled", "fallen", "wood_hp", "theme", "time", "next_id", "ore", "explored", "mission", "ruins", "strikes", "craters", "projectiles", "last_alert", "_rep_t", "_vis_t", "_well_t", "_win_t", "supers", "tide", "sites"]
 static var _props := {}
 
 static func _prop_names(o: Object, skip: Array) -> Array:
@@ -293,7 +303,12 @@ func _place_marks(marks: Array[Array]) -> void:
 	for q in marks:
 		var p: Vector2i = q[1]
 		var e := create_building(2, q[0], p.x, p.y)
-		if q[0] == "house": e.floors = 1 + (p.x + p.y) % 3
+		if q[0] == "house":   # qishloq o'rtasidagisi eng baland, chetdagilari bir qavatli
+			var near := marks.filter(func(z: Array) -> bool: return z[0] == "house" and (Vector2(z[1]) - Vector2(p)).length() < 14)
+			var mid := Vector2.ZERO
+			for z in near: mid += Vector2(z[1]) / near.size()
+			var rank := near.filter(func(z: Array) -> bool: return (Vector2(z[1]) - mid).length() < (Vector2(p) - mid).length() - 0.01).size()
+			e.floors = 3 if rank == 0 else 2 if rank * 2 < near.size() else 1
 
 ## Neytral fuqaro binolari va Ustaxona (simmetrik juftlar)
 func _place_neutral() -> void:
@@ -302,7 +317,8 @@ func _place_neutral() -> void:
 	var want := 4 if size >= 64 else 2
 	if big: want = maxi(4, size / 32 * 2)
 	var placed := 0
-	for tries in 80:
+	if gen != 1: _place_towns()
+	for tries in 80 if gen == 1 else 0:
 		if placed >= want: break
 		var fx := 0.2 + R.next() * 0.6
 		var fy := 0.35 + R.next() * 0.55
@@ -313,6 +329,14 @@ func _place_neutral() -> void:
 		create_building(2, "house", _twin(p, 2).x, _twin(p, 2).y).floors = floors
 		placed += 2
 	var shops := 2 if big and size >= 128 else 1
+	if skew():
+		var spots: Array[Vector2i] = []
+		for n in shops * 2:
+			var at := _fair_spot(R, "workshop", 14, -1, spots)
+			if at.x < 0: continue
+			spots.append(at)
+			create_building(2, "workshop", at.x, at.y)
+		return
 	for tries in 80:
 		var fx := 0.3 + R.next() * 0.15
 		var fy := 0.4 + R.next() * 0.2
@@ -323,6 +347,108 @@ func _place_neutral() -> void:
 		shops -= 1
 		if shops <= 0: break
 
+## Shaharcha (foydalanuvchi qarori: uy yakka turmaydi, joylashuvi shaharsozlik qoidalari bo'yicha):
+##   - markazda maydon, uni uch tomondan uylar o'raydi, to'rtinchi tomonidan katta ko'cha o'tadi;
+##   - eng baland uy maydonning to'rida (o'qida), chetga borgan sari pasayadi: 3, 2, 1 qavat;
+##   - uylar ko'chaga qarab bir chiziqda, oralarida tor ko'chalar; ortida tomorqa;
+##   - joyi: tekis yer, suv, ko'prik yoki qiyalik yaqinida (yo'llar kesishadigan joy).
+## Andoza (u, v): maydon 0..3 x 0..2, ko'cha v = 3..4. [u, v, qavat (0 — tasodifiy 1-2)]
+const TOWN: Array[Array] = [[1, -2, 3], [-2, -2, 2], [4, -2, 2], [-2, 1, 0], [4, 1, 0], [-1, 5, 1], [2, 5, 1]]
+const BEDS: Array[Rect2i] = [Rect2i(-6, -2, 3, 4), Rect2i(7, -2, 3, 4), Rect2i(-5, 6, 3, 3), Rect2i(5, 5, 4, 3)]   # tomorqalar
+var sites: Array = []   # faqat ko'rinish: ["square" | "street" | "bed" | "node", x, y, eni, bo'yi] (yo'llar va tomorqalar shundan chiziladi)
+
+func _place_towns() -> void:
+	var R := U.Rng.new(seed_ + 99)
+	var mids: Array[Vector2i] = []
+	var home := _spots_all()
+	var fed := {}   # nosimmetrik: shaharchalar har xil bazalar yonida
+	for n in (2 if size >= 140 else 1) * (2 if skew() else 1):
+		var best := {}
+		for tries in 500:   # keyingilari — tor xarita (orollar): ixcham shaharcha, ko'chasi kalta
+			var tight := tries >= 220
+			if tight and not best.is_empty(): break
+			var p := Vector2i(floori((0.12 + R.next() * 0.76) * W), floori((0.12 + R.next() * 0.76) * H))
+			var turn := floori(R.next() * 8)
+			var score := R.next()
+			if not skew() and (_twin(p, 4) - p).length() < (12 if tight else 18) or mids.any(func(q: Vector2i) -> bool: return (q - p).length() < 24): continue
+			if skew():
+				var two := _near_two(p, home)
+				if fed.has(two[0]) and fed.size() < slots: continue
+				score -= (two[2] - two[1]) * 0.08   # ikki tomon ham yeta olsin
+			var h0 := height[p.y * W + p.x]
+			if not _flat_free(_town_rect(p, Rect2i(0, 0, 4, 3 if tight else 5), turn), h0): continue   # maydon va ko'cha
+			var fit: Array[Array] = []
+			for q in TOWN:
+				var at := _town_rect(p, Rect2i(q[0], q[1], 2, 2), turn).position
+				if at.x >= 0 and at.y >= 0 and at.x < W and at.y < H and height[at.y * W + at.x] == h0 and _pair_ok("house", at, 9 if tight else 13) and not _by_bridge(at, 2): fit.append([at, q[2]])
+				elif q[2] == 3: break   # markaziy uy bo'lmasa, maydon ham bo'lmaydi
+			if fit.size() < (3 if tight else 4): continue
+			score += fit.size() + _passage(p)
+			if score > best.get("score", 0.0): best = {score = score, p = p, turn = turn, fit = fit, h0 = h0}
+		if best.is_empty(): continue
+		mids.append_array([best.p, _twin(best.p, 4)])
+		fed[_near_two(best.p, home)[0]] = true
+		for q: Array in best.fit:
+			var floors: int = q[1] if q[1] else 1 + floori(R.next() * 2)
+			create_building(2, "house", q[0].x, q[0].y).floors = floors
+			if skew(): continue
+			var m := _twin(q[0], 2)
+			create_building(2, "house", m.x, m.y).floors = floors
+		var looks: Array[Array] = [["square", Rect2i(0, 0, 4, 3)], ["street", Rect2i(-5, 3, 14, 2)]]
+		for b in BEDS: looks.append(["bed", b])
+		for q in looks:
+			var a := _town_rect(best.p, q[1], best.turn)
+			var b := _twin_rect(a)
+			if q[0] == "bed" and not (_flat_free(a, best.h0) and _flat_free(b, height[b.position.y * W + b.position.x])): continue
+			if q[0] == "bed" and not (_level_ring(a) and _level_ring(b)): continue
+			for z in ([a] if skew() else [a, b]): sites.append([q[0], z.position.x, z.position.y, z.size.x, z.size.y])
+
+## Andozadagi to'rtburchak xaritada: turn — 1 biti u ni, 2 biti v ni aks ettiradi, 4 biti o'qlarni almashtiradi
+func _town_rect(p: Vector2i, r: Rect2i, turn: int) -> Rect2i:
+	var x := 4 - r.position.x - r.size.x if turn & 1 else r.position.x
+	var y := 3 - r.position.y - r.size.y if turn & 2 else r.position.y
+	return Rect2i(p + (Vector2i(y, x) if turn & 4 else Vector2i(x, y)), Vector2i(r.size.y, r.size.x) if turn & 4 else r.size)
+
+## Atrofida ikki katakkacha balandlik bir xil va jarlik yo'q: tomorqa jar labiga ham, devoriga ham chiqmasin
+func _level_ring(r: Rect2i) -> bool:
+	var g := r.grow(2).intersection(Rect2i(0, 0, W, H))
+	for y in range(g.position.y, g.end.y): for x in range(g.position.x, g.end.x):
+		if height[y * W + x] != height[r.position.y * W + r.position.x] or terrain[y * W + x] == U.Ter.CHASM: return false
+	return true
+
+## Uy ko'prik og'zini to'smasin: ko'prikkacha kamida ikki bo'sh katak
+func _by_bridge(p: Vector2i, w: int) -> bool:
+	var r := Rect2i(p, Vector2i(w, w)).grow(2)
+	return bridge_spots.any(func(t: PackedInt32Array) -> bool: return Array(t).any(func(i: int) -> bool: return r.has_point(Vector2i(i % W, i / W))))
+
+## To'rtburchak shaharcha maydoni, ko'chasi yoki tomorqasiga tegadimi
+func _on_site(r: Rect2i) -> bool:
+	return sites.any(func(q: Array) -> bool: return q[0] != "node" and Rect2i(q[1], q[2], q[3], q[4]).intersects(r))
+
+func _twin_rect(r: Rect2i) -> Rect2i:
+	if skew(): return r
+	if gen == 6: return Rect2i(r.position.y, r.position.x, r.size.y, r.size.x)
+	return Rect2i(W - r.end.x, H - r.end.y, r.size.x, r.size.y)
+
+func _flat_free(r: Rect2i, h0: int) -> bool:
+	if r.position.x < 1 or r.position.y < 1 or r.end.x >= W or r.end.y >= H: return false
+	for y in range(r.position.y, r.end.y): for x in range(r.position.x, r.end.x):
+		var i := y * W + x
+		if terrain[i] >= 2 or ice[i] or ramp[i] or height[i] != h0 or ore[i] > 0 or bld[i] or brg[i]: return false
+	return true
+
+## Shaharcha uchun qulay joy: suv yaqin (0.8), ko'prik yoki qiyalik yaqin (0.8)
+func _passage(p: Vector2i) -> float:
+	var wet := 0.0
+	var way := 0.0
+	for y in range(maxi(0, p.y - 10), mini(H, p.y + 14), 2): for x in range(maxi(0, p.x - 10), mini(W, p.x + 14), 2):
+		var i := y * W + x
+		if terrain[i] == U.Ter.WATER: wet = 0.8
+		if ramp[i]: way = 0.8
+	for t in bridge_spots:
+		if (Vector2(t[0] % W, t[0] / W) - Vector2(p)).length() < 14: way = 0.8
+	return wet + way
+
 ## Xarita nuqtalari (faqat Godot): Neft va Kuzatuv minoralari, simmetrik juftlar. Kampaniyada yo'q.
 func _place_points() -> void:
 	if not DB.buildings.has("derrick"): return   # sinovdagi JS balansi
@@ -331,6 +457,14 @@ func _place_points() -> void:
 	if size > 80 or slots > 2: pairs = maxi(2, slots / 2 + (1 if size >= 128 else 0))
 	for kind: String in ["derrick", "watchtower"]:
 		var w := int(DB.buildings[kind].w)
+		if skew():   # har bazaga bittadan, teng masofada; qolgani talashiladigan joylarda
+			var spots: Array[Vector2i] = []
+			for n in maxi(pairs * 2, slots):
+				var at := _fair_spot(R, kind, 15, n if n < slots else -1, spots)
+				if at.x < 0: continue
+				spots.append(at)
+				create_building(2, kind, at.x, at.y)
+			continue
 		for n in pairs:
 			var best := Vector2i(-1, -1)
 			var bs := -1e9
@@ -347,6 +481,48 @@ func _place_points() -> void:
 			if best.x < 0: continue
 			create_building(2, kind, best.x, best.y)
 			create_building(2, kind, _twin(best, w).x, _twin(best, w).y)
+
+## Nosimmetrik xaritada neytral bino joyi. own — kimning yonida (starts tartibida), -1 — ikki bazaga teng masofada
+func _fair_spot(R: U.Rng, kind: String, far: float, own: int, made: Array[Vector2i]) -> Vector2i:
+	var w := int(DB.buildings[kind].w)
+	if coral(): far = 8.0   # orollar kichik: bazaning o'z orolida ham bo'ladi
+	var best := Vector2i(-1, -1)
+	var bs := -1e9
+	var home := _spots_all()
+	var ideal := clampf(size / sqrt(slots) * 0.4, 18.0, 30.0)
+	for tries in 260:
+		var p := Vector2i(floori((0.08 + R.next() * 0.84) * W), floori((0.08 + R.next() * 0.84) * H))
+		var sc := R.next() * 3
+		if not _pair_ok(kind, p, far) or made.any(func(q: Vector2i) -> bool: return (q - p).length() < 12) or not _point_open(p, w) or _by_bridge(p, w) or _on_site(Rect2i(p, Vector2i(w, w))): continue
+		if coral() and (water_near(p.x, p.y, 2) or water_near(p.x + w - 1, p.y + w - 1, 2)): continue   # tor qum yo'lakni to'smasin
+		var near := _near_two(p, home)
+		if own >= 0:
+			if near[0] != own: continue
+			sc -= absf(near[1] - ideal) * 0.8
+		else: sc -= (near[2] - near[1]) * 0.8
+		if kind == "watchtower": sc += height[p.y * W + p.x] * 5
+		if sc > bs:
+			bs = sc
+			best = p
+	return best
+
+var _all_spots: Array[Vector2i] = []   # hamma baza joyi, bo'shlari ham (generator tartibida)
+func _spots_all() -> Array[Vector2i]:
+	return _all_spots if not _all_spots.is_empty() else starts
+
+## [eng yaqin joy raqami, unga masofa, ikkinchisiga masofa]
+func _near_two(p: Vector2i, home: Array[Vector2i]) -> Array:
+	var k := 0
+	var d1 := INF
+	var d2 := INF
+	for i in home.size():
+		var d := (home[i] - p).length()
+		if d < d1:
+			d2 = d1
+			d1 = d
+			k = i
+		elif d < d2: d2 = d
+	return [k, d1, d2]
 
 ## Atrofi ochiq, bazadan borib bo'ladi va boshqa nuqtaga yaqin emas
 func _point_open(p: Vector2i, w: int) -> bool:
@@ -384,6 +560,74 @@ func _fill_wells() -> void:
 			var v := U.jround((300 if _rich[w] else 200) + U.hash2(i % W, i / W, 72) * 150 - d * 25)
 			for k: int in [i, _mir(i)]: if terrain[k] < 2 and not ramp[k]: ore[k] = v
 
+## Konning tabiiy shakli: i katagi w kondan qancha "uzoq". Egilgan tomir, yonida bir-ikki alohida to'p; doira ham, romb ham emas
+func vein(w: int, i: int) -> float:
+	var a := U.hash2(w % W, w / W, 81) * PI
+	var d := Vector2(i % W - w % W, i / W - w / W).rotated(-a)
+	d.y += sin(d.x * 0.9 + a * 5) * 0.9
+	var c := Vector2(d.x / 1.55, d.y / 0.85).length()
+	for k in 2:
+		var spot := Vector2.from_angle(a * 7 + k * 2.6) * (3.2 + U.hash2(w % W, k, 82) * 1.2)
+		c = minf(c, 1.9 + 1.5 * Vector2(i % W - w % W, i / W - w / W).distance_to(spot))
+	return c + (U.hash2(i % W, i / W, 83) - 0.5) * 1.1
+
+## Yangi jangda (main.make_battle) konlar tabiiy shaklga keltiriladi: markazi zich, cheti siyrak. Har kondagi jami ruda o'zgarmaydi.
+## Generator natijasi (etalonlar) va saqlangan janglarga tegmaydi: ruda saqlashda o'zi yoziladi
+func shape_ore() -> void:
+	if gen == 1: return
+	var own := {}   # ruda katagi -> eng yaqin kon
+	for i in ore.size():
+		if ore[i] <= 0: continue
+		var bd := 6.5
+		for w in wells:
+			var d := U.hyp(i % W - w % W, i / W - w / W)
+			if d < bd:
+				bd = d
+				own[i] = w
+	var lab := path.regions(Pathfinder.LAND)
+	var taken := {}
+	for i: int in own: taken[i] = true
+	for w in wells:
+		var m := _mir(w)
+		if w > m or gen < 10 and U.hyp(w % W - m % W, w / W - m / W) < 11: continue   # o'rtadagi kon o'z juftligi bilan ustma-ust tushadi
+		var old: Array[int] = []
+		var sum := 0
+		for i: int in own: if own[i] == w:
+			old.append(i)
+			sum += ore[i]
+		if old.size() < 5: continue
+		var pool := []
+		for y in range(maxi(0, w / W - 5), mini(H, w / W + 6)):
+			for x in range(maxi(0, w % W - 5), mini(W, w % W + 6)):
+				var i := y * W + x
+				if not old.has(i) and not (_vein_free(i, w, lab) and _vein_free(_mir(i), m, lab) and not taken.has(i) and not taken.has(_mir(i))): continue
+				pool.append([-1.0 if i == w else vein(w, i), i])
+		pool.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or a[0] == b[0] and a[1] < b[1])
+		var n := mini(pool.size(), roundi(old.size() * 1.5))
+		if n < old.size(): continue
+		var all := 0.0
+		for k in n: all += _vein_part(k, n)
+		for i in old:
+			ore[i] = 0
+			ore[_mir(i)] = 0
+		var left := sum
+		for k in n:
+			var i: int = pool[k][1]
+			var v := left if k == n - 1 else mini(left, clampi(roundi(sum * _vein_part(k, n) / all), 20, 450))
+			left -= v
+			ore[i] = v
+			ore[_mir(i)] = v
+			taken[i] = true
+			taken[_mir(i)] = true
+
+static func _vein_part(k: int, n: int) -> float:
+	return 0.12 + pow(1 - float(k) / n, 1.2)
+
+func _vein_free(i: int, w: int, lab: PackedInt32Array) -> bool:
+	if ore[i] > 0 or terrain[i] >= 2 or ramp[i] or ice[i] or bld[i] or height[i] != height[w] or lab[i] == 0 or wells.has(i) or _on_site(Rect2i(i % W, i / W, 1, 1)): return false
+	for s in starts: if U.hyp(i % W - s.x, i / W - s.y) < 8: return false
+	return true
+
 ## Boy ruda: ikkala bazadan ham uzoq konlar. Yig'uvchi undan 1.5 baravar pul oladi
 const RICH_BONUS := 0.5
 var _rich := PackedByteArray()
@@ -404,15 +648,16 @@ func is_rich(i: int) -> bool:
 
 ## Xarita simmetriyasi: bw x bw o'lchamli bino va katakning juftligi
 func _twin(p: Vector2i, bw: int) -> Vector2i:
+	if skew(): return p
 	return Vector2i(p.y, p.x) if gen == 6 else Vector2i(W - bw - p.x, H - bw - p.y)
 
 func _mir(i: int) -> int:
-	return i if gen > 100 else i % W * W + i / W if gen == 6 else W * H - 1 - i
+	return i if gen > 10 else i % W * W + i / W if gen == 6 else W * H - 1 - i
 
 func _pair_ok(kind: String, p: Vector2i, far: float) -> bool:
 	var bw := int(DB.buildings[kind].w)
 	var m := _twin(p, bw)
-	if absi(p.x - m.x) < 4 and absi(p.y - m.y) < 4: return false
+	if not skew() and absi(p.x - m.x) < 4 and absi(p.y - m.y) < 4: return false
 	for s in starts:
 		if U.hyp(s.x - p.x, s.y - p.y) < far or U.hyp(s.x - m.x, s.y - m.y) < far: return false
 	return can_place(kind, p.x, p.y) and can_place(kind, m.x, m.y)
@@ -446,6 +691,8 @@ func why_not(kind: String, tx: int, ty: int, owner := 2, near_base := false, ign
 			elif terrain[i] >= 2: return "Suv va quruqlik çegarasi" if near_base and terrain[i] == U.Ter.WATER and d.get("float", false) else "Bu yerga qurib bölmaydi"
 			elif ice[i]: return "Muz ustiga qurib bölmaydi"
 			elif ramp[i] or height[i] != h0: return "Yer tekis emas"
+	# jar labi egri chiziladi: labga taqab qurilsa, binoning bir uchi havoda osilib qoladi (foydalanuvchi qarori: bir katak ichkarida)
+	if not on_water and kind != "wall" and kind != "bridge" and (gen != 1 or near_base or ignore_unit) and _on_lip(tx, ty, bw, bh, h0): return "Jar labiga juda yaqin"
 	if near_base and not _near_own_base(owner, tx, ty, bw, bh, 8 if on_water else 6 if d.get("wall", false) else 3): return "Bazadan uzoq"
 	if d.get("coastal", false) and not on_water and not _touches_water(tx, ty, bw, bh): return "Suv yonida yoki suvda qurilişi kerak"
 	if naval and near_base and _open_water(tx, ty, bw, bh) < YARD_WATER: return "Kemalar uçun oçiq suv yetarli emas"
@@ -453,6 +700,13 @@ func why_not(kind: String, tx: int, ty: int, owner := 2, near_base := false, ign
 	for e in entities:
 		if e.is_unit and not e.dead and e.id != ignore_unit and e.mode != Pathfinder.AIR and r.has_point(Vector2(e.x, e.y)): return "Bu yerda birlik turibdi"
 	return ""
+
+## Yonida (burchagida ham) pastroq yer yoki jarlik bormi; qiyalik hisobga kirmaydi, u yerda chet tekis
+func _on_lip(tx: int, ty: int, bw: int, bh: int, h0: int) -> bool:
+	for y in range(maxi(0, ty - 1), mini(H, ty + bh + 1)): for x in range(maxi(0, tx - 1), mini(W, tx + bw + 1)):
+		var i := y * W + x
+		if not ramp[i] and not brg[i] and (height[i] < h0 or terrain[i] == U.Ter.CHASM): return true
+	return false
 
 ## Bazadan shuncha katakdagi suv "o'ziniki" hisoblanadi (raqib ham shunday o'ylaydi)
 const HOME_WATER := 14
@@ -562,6 +816,7 @@ func mark_bld(e: Ent, val: int) -> void:
 		return
 	for y in range(e.ty, e.ty + e.h):
 		for x in range(e.tx, e.tx + e.w): bld[y * W + x] = val
+	if val and path: _torn.append(Rect2(e.tx * T, e.ty * T, e.w * T, e.h * T))
 	if path: path.changed(Rect2i(e.tx, e.ty, e.w, e.h))
 
 func create_bridge(tiles: PackedInt32Array) -> Ent:
@@ -841,11 +1096,15 @@ func _take_path(u: Ent, p: Variant, px: float, py: float, avoid: PackedByteArray
 var _park := PackedByteArray()
 var _park_t := -9.0
 
+## Yo'li bor, lekin to'xtab otishayotgan birlik: boshqalar uchun turgan to'siq
+func _fights(v: Ent) -> bool:
+	return v.target != 0 and absf(v.x - v.lx) + absf(v.y - v.ly) < 0.2
+
 ## Turgan birliklar egallagan kataklar: yo'l ularni boshidanoq aylanib o'tadi (0.5 soniyada bir yangilanadi)
 func _park_map(skip := {}) -> PackedByteArray:
 	var m := PackedByteArray()
 	m.resize(W * H)
-	for v in entities: if v.is_unit and not v.dead and not v.is_air() and not v.moving() and not skip.has(v): m[tile_of(v.x, v.y)] = 1
+	for v in entities: if v.is_unit and not v.dead and not v.is_air() and (not v.moving() or _fights(v)) and not skip.has(v): m[tile_of(v.x, v.y)] = 1
 	return m
 
 ## Shu birlik uchun: yonidagilar hisobga olinmaydi (ular ham hozir buyruq olayotgan bo'lishi mumkin)
@@ -865,7 +1124,7 @@ func _occupied(u: Ent) -> PackedByteArray:
 	var m := PackedByteArray()
 	m.resize(W * H)
 	for v in entities:
-		if not v.is_unit or v.dead or v == u or v.is_air() != u.is_air() or v.moving(): continue
+		if not v.is_unit or v.dead or v == u or v.is_air() != u.is_air() or v.moving() and not _fights(v): continue
 		if absf(v.x - u.x) > T * 8 or absf(v.y - u.y) > T * 8: continue
 		m[tile_of(v.x, v.y)] = 1
 	return m
@@ -890,8 +1149,25 @@ func _arrive(u: Ent) -> bool:
 	u.path = PackedVector2Array()
 	u.stuck_n = 0
 	u.last = Vector2.INF
+	u.mark = Vector2.INF
+	u.jam = 0
 	u.best_d = INF
 	return true
+
+## Yurishga harakat qilib, siljimayaptimi: joyida tebranib yoki aylanib turgan birlik ham tiqilgan hisoblanadi
+func _no_progress(u: Ent, step: float, dt: float) -> bool:
+	u.jam = maxf(0, u.jam - dt * 0.5)
+	if u.mark == Vector2.INF:
+		u.mark = Vector2(u.x, u.y)
+		u.run = 0
+		u.run_t = 0
+		return false
+	u.run += step
+	u.run_t += dt
+	if u.run_t < 1.0: return false
+	var bad := u.run > 10 and u.mark.distance_to(Vector2(u.x, u.y)) < u.run * 0.25
+	u.mark = Vector2.INF
+	return bad
 
 const CORNER := 22.0
 
@@ -918,7 +1194,7 @@ func move_along(u: Ent, dt: float) -> bool:
 	if u.last != Vector2.INF and u.mode != Pathfinder.AIR and sp >= full * 0.9:
 		if U.hyp(u.x - u.last.x, u.y - u.last.y) < step * 0.3: u.stuck_t += dt
 		else: u.stuck_t = maxf(0, u.stuck_t - dt * 0.5)
-		if u.stuck_t > 1.1:
+		if u.stuck_t > 1.1 or _no_progress(u, step, dt):
 			var goal := u.path[-1]
 			u.stuck_n += 1
 			u.stuck_t = 0
@@ -1343,7 +1619,7 @@ func _lanes(g: Dictionary, found: Variant, tight: Dictionary) -> Dictionary:
 			else:
 				for k: float in [1.0, 0.5, 0.0]:
 					var p: Vector2 = pts[i] + h.orthogonal() * off[u].x * k
-					if p.x < 0 or p.y < 0 or p.x >= W * T or p.y >= H * T or not path.clear_line(cur, p, u.radius * 0.6, mode): continue
+					if p.x < 0 or p.y < 0 or p.x >= W * T or p.y >= H * T or not (k == 0 and cur == pts[i - 1]) and not path.clear_line(cur, p, u.radius * 0.6, mode): continue   # umumiy yo'lning o'zi doim ochiq
 					next = p
 					if k < 1: tight[u] = i
 					break
@@ -1403,8 +1679,83 @@ func _try_shift(u: Ent, dx: float, dy: float) -> void:
 func _near_goal(m: Ent) -> bool:
 	return m.moving() and U.hyp(m.path[-1].x - m.x, m.path[-1].y - m.y) < T * 2.5
 
+## Yo'liga bino qurilgan birliklar uni yetib borib emas, darhol aylanib o'tadi
+var _torn: Array[Rect2] = []
+func _mend_paths() -> void:
+	var box := _torn[0]
+	for q in _torn: box = box.merge(q)
+	for u in entities:
+		if not u.is_unit or u.dead or u.waiting or u.is_air() or not u.moving(): continue
+		var a := Vector2(u.x, u.y)
+		var hit := false
+		for i in range(u.pi, u.path.size()):
+			var b := u.path[i]
+			if Rect2(a, Vector2.ZERO).expand(b).intersects(box, true):
+				for q in _torn: hit = hit or _crosses(q, a, b)
+			if hit: break
+			a = b
+		if hit: route(u, u.path[-1].x, u.path[-1].y)
+	_torn.clear()
+
+static func _crosses(q: Rect2, a: Vector2, b: Vector2) -> bool:
+	if q.has_point(a) or q.has_point(b): return true
+	var c := [q.position, q.position + Vector2(q.size.x, 0), q.end, q.position + Vector2(0, q.size.y)]
+	for i in 4: if Geometry2D.segment_intersects_segment(a, b, c[i], c[(i + 1) % 4]) != null: return true
+	return false
+
+const YIELD := 0.15       # yo'lini shuncha vaqt to'sib turgan o'z birligimiz chetlanadi
+var _yields := 0          # shu qadamda chetlanganlar: ulkan to'dada ham ish me'yorida
+
+## Bo'sh turgan o'z birligimiz m ga yo'l beradi: yonidagi eng yaqin bo'sh joyga bir qadam chetlanadi.
+## Joyida turish buyrug'i olgan, o'rnashgan, jang qilayotgan, yashiringan va ish bilan band birlik qimirlamaydi
+func _step_aside(v: Ent, m: Ent, hd: Vector2) -> void:
+	if v.owner != m.owner or v.order != "idle" or v.target or v.stance == Ent.HOLD or v.dug or v.dig > 0 or v.cloaked or v.waiting or time < v.aside_t or v.frozen_t > time or _yields >= 4: return
+	if v.kind == "harvester" and v.hs != "idle" or v.def.has("ambush"): return
+	_yields += 1
+	v.aside_t = time + 0.6
+	var here := Vector2(v.x, v.y)
+	var side := hd.orthogonal()
+	var off := (here - Vector2(m.x, m.y)).dot(side)
+	var need := (v.radius + m.radius) * 0.85 + 3
+	var best := Vector2.INF
+	var cost := INF
+	for i in 12:
+		var dir := Vector2.from_angle(i * TAU / 12)
+		for far: float in [0.8, 1.4, 2.2]:
+			var p := here + dir * far * T
+			if absf((p - Vector2(m.x, m.y)).dot(side)) < need: continue
+			var c := far + (0.5 if signf(dir.dot(side)) != signf(off) else 0.0) + maxf(0, -dir.dot(hd)) * 0.6
+			if c >= cost or p.x < T or p.y < T or p.x > (W - 1) * T or p.y > (H - 1) * T: continue
+			if not path.passable(tile_of(p.x, p.y), v.way) or not path.clear_line(here, p, v.radius * 0.5, v.way): continue
+			var free := true
+			for cell in near(p.x, p.y, 48):
+				for w: Ent in cell: if w.is_unit and not w.dead and w != v and w != m and w.mode == v.mode and p.distance_to(Vector2(w.x, w.y)) < (w.radius + v.radius) * 0.75: free = false
+				if not free: break
+			if free:
+				best = p
+				cost = c
+	if best == Vector2.INF: return
+	order_move(v, best.x, best.y, false, PackedVector2Array([best]))
+	v.aside_t = time + 1.5
+
+func _heading(u: Ent) -> Vector2:
+	return (u.path[mini(u.pi, u.path.size() - 1)] - Vector2(u.x, u.y)).normalized()
+
+## Qarama-qarshi kelayotganlar bir-biriga urilmay, oldindan o'ng tomonidan o'tib ketadi
+func _pass_by(u: Ent, v: Ent) -> void:
+	if u.waiting or v.waiting or _fights(u) or _fights(v): return
+	var a := _heading(u)
+	var b := _heading(v)
+	if a.dot(b) > -0.35: return
+	var to := Vector2(v.x - u.x, v.y - u.y)
+	if to.dot(a) <= 0 or absf(to.dot(a.orthogonal())) > (u.radius + v.radius) * 0.85: return
+	var k := minf(u.speed, v.speed) * U.TICK * 0.45
+	_try_shift(u, -a.y * k, a.x * k)
+	_try_shift(v, -b.y * k, b.x * k)
+
 ## Birliklar bir-birining ustiga chiqmaydi
 func separate() -> void:
+	_yields = 0
 	# 48 pikselli kataklar; har juftlik bir marta ko'riladi (o'z katagi va oldindagi to'rttasi)
 	var cols := W * U.TILE / 48 + 3
 	var grid := {}
@@ -1430,6 +1781,11 @@ func separate() -> void:
 				var v: Ent = rest[j]
 				var lim := (ur + v.radius) * 0.8
 				if form and form == v.form: lim = maxf(lim, (u.gap + v.gap) * 0.46)
+				var wide := (ur + v.radius) * 1.7
+				if absf(v.x - ux) < wide and absf(v.y - uy) < wide and v.mode == u.mode and v.mode != Pathfinder.AIR and gen != 1 and u.moving() and v.moving() and (form == 0 or form != v.form):
+					_pass_by(u, v)
+					ux = u.x
+					uy = u.y
 				if absf(v.x - ux) < lim and absf(v.y - uy) < lim and v.mode == u.mode:
 					if u.id < v.id: _separate_pair(u, v)
 					else: _separate_pair(v, u)
@@ -1473,6 +1829,9 @@ func _separate_pair(u: Ent, v: Ent) -> void:
 		if sx * px + sy * py < 0:
 			sx = -sx
 			sy = -sy
+		if gen != 1 and -(px * hd.x + py * hd.y) > 0.3 and m.mode != Pathfinder.AIR:
+			m.jam += U.TICK * 1.5
+			if m.jam > YIELD: _step_aside(v if mu else u, m, hd)
 		var slide := push * 0.9 if -(px * hd.x + py * hd.y) > 0.3 else 0.0
 		_try_shift(m, px * push + sx * slide, py * push + sy * slide)
 		return
@@ -1887,6 +2246,7 @@ func _slice() -> void:
 				_routed = 1 if _route_next() else 2
 				return
 			_routed = 0
+			if not _torn.is_empty(): _mend_paths()
 			_form_t -= dt
 			if _form_t <= 0:
 				_form_t = 0.2
