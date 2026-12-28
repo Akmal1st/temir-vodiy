@@ -60,6 +60,7 @@ var _tool_btn := {}
 var _act_btn := {}       # buyruq -> tugma
 var _acts := HFlowContainer.new()
 var _act_key := ""
+var _act_held := false    # buyruq tugmasi bosib turilibdi: shu payt tugmalar qayta yaratilmaydi, aks holda bosish yo'qoladi
 
 func _init() -> void:
 	var bg := StyleBoxFlat.new()
@@ -365,7 +366,7 @@ func refresh(selected: Array[Ent]) -> void:
 		for k: String in _btn:
 			if _btn[k].get_meta("tab") != t: continue
 			var tq: Player.Queue = p.queues[Economy.cat_of(k)]
-			tb.count += tq.list.count(k)
+			if not Economy.is_struct(Economy.cat_of(k)): tb.count += tq.list.count(k)
 			if tq.list.is_empty() or tq.list[0] != k: continue
 			if tq.ready: tb.badge = true
 			else: tb.progress = maxf(tb.progress, tq.progress / _btn[k].cost)
@@ -691,8 +692,11 @@ func _refresh_actions(sel: Array[Ent]) -> void:
 	if key == _act_key:
 		_refresh_upgrades()
 		return
+	if _act_held: return
 	_act_key = key
-	for c in _acts.get_children(): c.queue_free()
+	for c in _acts.get_children():
+		_acts.remove_child(c)   # shu kadrning o'zida joy bo'shasin, yangilari siljib qolmasin
+		c.queue_free()
 	_act_btn.clear()
 	if _hover.begins_with("up:"): _hover = ""
 	var per := 5   # ikki qator: yuqorida harakat, pastda holat
@@ -702,6 +706,8 @@ func _refresh_actions(sel: Array[Ent]) -> void:
 		btn.toggle_mode = q.size() > 5
 		btn.disabled = q.size() > 6 and q[6]
 		btn.set_pressed_no_signal(q.size() > 5 and q[5])
+		btn.button_down.connect(func() -> void: _act_held = true)
+		btn.button_up.connect(func() -> void: _act_held = false)
 		btn.pressed.connect(func() -> void:
 			action.emit(q[0])
 			_act_key = "")   # bosilgan holat keyingi yangilanishda haqiqiysiga moslanadi

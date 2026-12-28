@@ -50,7 +50,7 @@ func _draw() -> void:
 		draw_string(UiTheme.font(9), Vector2(5, 10), hot, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTheme.px(9), Color("f4f1dc"))
 	if progress >= 0:
 		UiTheme.meter(self, Rect2(4, size.y - 6, size.x - 8, 3), progress, Color("a9d84c"))
-	if count > 1 and not badge:
+	if count > 0 and not badge:
 		var w := UiTheme.font(9).get_string_size(str(count), HORIZONTAL_ALIGNMENT_LEFT, -1, UiTheme.px(9)).x + 5
 		draw_rect(Rect2(size.x - w - 2, 2, w, 11), Color("0d0b0f"))
 		draw_string(UiTheme.font(9), Vector2(size.x - w + 1, 10), str(count), HORIZONTAL_ALIGNMENT_LEFT, -1, UiTheme.px(9), Color("ffc04a"))

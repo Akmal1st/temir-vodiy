@@ -1423,8 +1423,11 @@ func _draw_item(n: Node2D, it: Item) -> void:
 	var m := Color.WHITE if not e.is_unit or e.hp > e.max_hp * 0.35 else Color(0.72, 0.68, 0.66)
 	if e.frozen_t > S.time: m = Color(0.7, 0.9, 1.3)
 	m.r += 4 * DB.tint(e.owner)
+	var lit: bool = not e.is_unit and e.plus and _seen_plus(e)
+	if lit: _draw_rim(n, e, false)
 	for q: Array in it.parts:
 		n.draw_texture_rect_region(Sprites.sheet, Rect2(q[2] + q[0].off, q[0].src.size), q[0].src, Color(m.r, m.g + 4 * q[0].page, m.b, q[3]))
+	if lit: _draw_rim(n, e, true)
 	if not e.is_unit:
 		_draw_fans(n, it)
 		if (e.plus or e.plus_p >= 0) and _seen_plus(e): _draw_posts(n, e)
@@ -1437,6 +1440,34 @@ var _post: Array[ImageTexture] = []
 ## Kuchaytirilganini faqat hozir ko'rinib turgan binoda bildiradi
 func _seen_plus(e: Ent) -> bool:
 	return e.owner == 0 or S.visible_to_player(e)
+
+## Kuchaytirilgan bino poydevorini aylanib yuradigan chiroqli chiziq. front — old ikki cheti (rasm ustidan), aks holda orqadagilari
+func _draw_rim(n: Node2D, e: Ent, front: bool) -> void:
+	var c := [Vector2(e.tx, e.ty), Vector2(e.tx + e.w, e.ty), Vector2(e.tx + e.w, e.ty + e.h), Vector2(e.tx, e.ty + e.h)]
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var lap := 2.0 * (e.w + e.h)
+	var run := fposmod(clk * 1.6 + e.id * 0.7, lap)   # yugurayotgan yorug'lik: poydevor bo'ylab katak hisobida
+	var gone := 0.0
+	for i in 4:
+		var a: Vector2 = c[i]
+		var b: Vector2 = c[(i + 1) % 4]
+		var long: float = a.distance_to(b)
+		if front == (i == 1 or i == 2):
+			var bits := int(long * 6)
+			for j in bits:
+				var at := gone + (j + 0.5) / 6.0
+				var near := INF
+				for k in 2:   # qarama-qarshi yugurayotgan ikki yorug'lik
+					near = minf(near, fposmod(run + lap * k / 2 - at, lap))
+				var glow := clampf(1 - near / 1.6, 0, 1)
+				var p := U.to_screen(lerpf(a.x, b.x, j / float(bits)) * T, lerpf(a.y, b.y, j / float(bits)) * T)
+				var q := U.to_screen(lerpf(a.x, b.x, (j + 1) / float(bits)) * T, lerpf(a.y, b.y, (j + 1) / float(bits)) * T)
+				pts.append_array([p + Vector2(0, 1), q + Vector2(0, 1), p - Vector2(0, 1), q - Vector2(0, 1)])
+				cols.append(Color("5a3208"))
+				cols.append(Color("e08a1c").lerp(Color("fff2b8"), glow))
+		gone += long
+	n.draw_multiline_colors(pts, cols, 2)
 
 ## Kuchaytirilgan bino burchaklarida zirhli ustunlar: chirog'i qahrabo, kuchaytirish tugamaguncha o'chiq
 func _draw_posts(n: Node2D, e: Ent) -> void:

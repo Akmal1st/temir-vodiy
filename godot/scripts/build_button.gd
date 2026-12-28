@@ -38,6 +38,10 @@ func sync() -> void:
 func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.button_index <= 2 and ev.pressed: pressed.emit(kind, ev.button_index, ev.shift_pressed)
 
+## Navbatdagi son. Binoda bittadan ortiq bo'lmaydi, birliklarda esa 1 ham yoziladi (foydalanuvchi qarori)
+func shows_count() -> bool:
+	return count > 0 and not Economy.is_struct(Economy.cat_of(kind))
+
 func _draw() -> void:
 	var font := UiTheme.font(11)
 	var fs := UiTheme.px(11)
@@ -66,7 +70,7 @@ func _draw() -> void:
 	if locked: Icons.put(self, "lock", Vector2(size.x - 15, 3), 12, Color("9a9a80"))
 	elif ready_: Icons.put(self, "check", (size - Vector2(24, 24)) / 2, 24, Color("9cff9c"))
 	elif stalled and Time.get_ticks_msec() % 800 < 500: Icons.put(self, "coin", (size - Vector2(24, 24)) / 2, 24, Color("ff7a5a"))
-	if count > 1:
+	if shows_count():
 		draw_string_outline(font, Vector2(2, 14), "×%d" % count, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 5, fs, 4, Color.BLACK)
 		draw_string(font, Vector2(2, 14), "×%d" % count, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 5, fs)
 	if progress >= 0 and not ready_ and not stalled:
