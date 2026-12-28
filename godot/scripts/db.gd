@@ -5,6 +5,7 @@ extends Node
 var c: Dictionary
 var units: Dictionary
 var buildings: Dictionary
+var forks: Dictionary      # bir turning ikki fraksiyadagi xossasi: tur -> [Shimol, Legion] (Player.def_of)
 var plus: Dictionary       # binolarni kuchaytirish (balance.json dagi PLUS)
 var upgrades: Dictionary   # faqat balance.json da
 var teams: Array   # egasi bo'yicha: 0 o'yinchi, 1 AI, 2 neytral, 3.. qo'shimcha kompyuterlar
@@ -68,6 +69,12 @@ func load_data(own: bool) -> void:
 	buildings = c.BUILDINGS
 	upgrades = c.get("UPGRADES", {})
 	plus = c.get("PLUS", {})
+	forks = {}
+	for k: String in c.get("FORKS", {}):
+		forks[k] = c.FORKS[k].map(func(q: Dictionary) -> Dictionary:
+			var d: Dictionary = units[k].duplicate(true)
+			_merge(d, q)
+			return d)
 	# Robot boshqaradigan mashinalar: "scout_rifle" = Razvedka mashinasi + Android. Narxi ikkalasining yig'indisi
 	for k: String in c.get("CREWS", {}):
 		var hull := k.get_slice("_", 0)

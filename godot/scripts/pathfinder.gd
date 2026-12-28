@@ -1,21 +1,25 @@
 class_name Pathfinder
 ## Yo'l topish: A* (8 yo'nalish), hududlar, ip tortish bilan tekislash.
-## Rejimlar: LAND, WATER, AIR. O'tiluvchanlik xaritasi oldindan hisoblanadi (Sim.bld_ver o'zgarsa yangilanadi).
+## Qatlamlar: LAND, WATER, AIR va suv qoidasi bilan qo'shilganlari (`Sim.tide`): FOOT — robotlar (quruqlik va sayoz suv),
+## DEEP — yirik kemalar (faqat chuqur suv), SUB — suvosti kemasi (butun ko'prik ostidan ham o'tadi).
+## Birlikning qatlami `Ent.way`, turi esa `Ent.mode` (LAND/WATER/AIR). O'tiluvchanlik xaritasi Sim.bld_ver o'zgarsa yangilanadi.
 
-enum { LAND, WATER, AIR }
+enum { LAND, WATER, AIR, FOOT, DEEP, SUB }
+const LAYERS := 6
+const BUILT: Array[int] = [LAND, WATER, FOOT, DEEP, SUB]   # bino o'zgartiradigan qatlamlar
 
 var S: Sim
 var W: int
 var H: int
 var N: int
-var _pass: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray(), PackedByteArray()]
-var _lab: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+var _pass: Array[PackedByteArray] = []   # so'ralgandagina hisoblanadi (_refresh)
+var _lab: Array[PackedInt32Array] = []
 var _pver := -1
-var _lver: Array[int] = [-1, -1, -1]
+var _lver: Array[int] = []
 var _gen := 0
 # katak -> 8 qo'shnisidan qaysilariga o'tsa bo'ladi (bitlar NX/NY tartibida) va yonida to'siq bormi: qidiruvda hamma tekshiruv shu ikki o'qishga tushadi
-var _nb: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray(), PackedByteArray()]
-var _wall: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray(), PackedByteArray()]
+var _nb: Array[PackedByteArray] = []
+var _wall: Array[PackedByteArray] = []
 const NX: Array[int] = [-1, 0, 1, -1, 1, -1, 0, 1]
 const NY: Array[int] = [-1, -1, -1, 0, 0, 1, 1, 1]
 var work := 0     # shu qadamda ko'rib chiqilgan kataklar (Sim.route yuklamani shunga qarab taqsimlaydi)
@@ -26,34 +30,58 @@ func _init(sim: Sim) -> void:
 	W = S.W
 	H = S.H
 	N = W * H
+	for m in LAYERS:
+		_pass.append(PackedByteArray())
+		_lab.append(PackedInt32Array())
+		_lver.append(-1)
+		_nb.append(PackedByteArray())
+		_wall.append(PackedByteArray())
+		_boxes.append({})
 
-func _refresh() -> void:
-	if _pver == S.bld_ver: return
-	_pver = S.bld_ver
-	for m in 3:
-		var p := PackedByteArray()
-		p.resize(N)
-		for i in N:
-			var t := S.terrain[i]
-			match m:
-				AIR: p[i] = 1 if t != U.Ter.EDGE else 0
-				WATER: p[i] = 1 if t == U.Ter.WATER and not S.bld[i] and not S.brg[i] else 0
-				_: p[i] = 1 if (t < 2 or S.brg[i]) and not S.bld[i] else 0
-		if m == LAND:
-			for w in S.wells: p[w] = 0
-		_pass[m] = p
-		_nb[m].clear()
+func _refresh(m := LAND) -> void:
+	if _pver != S.bld_ver:
+		_pver = S.bld_ver
+		for k in LAYERS:
+			_pass[k] = PackedByteArray()
+			_nb[k].clear()
+	if not _pass[m].is_empty(): return
+	var p := PackedByteArray()
+	p.resize(N)
+	# `_open` bilan bir xil, lekin har katakda funksiya chaqirmay (sinov: jang.suv_qoidasi, harakat.yol_xaritasi)
+	var ter := S.terrain
+	var bld := S.bld
+	var brg := S.brg
+	var shoal := S.shoal
+	match m:
+		AIR: for i in N: p[i] = 1 if ter[i] != U.Ter.EDGE else 0
+		LAND: for i in N: if not bld[i] and (ter[i] < 2 or brg[i]): p[i] = 1
+		FOOT: for i in N: if not bld[i] and (ter[i] < 2 or brg[i] or shoal[i] == Sim.WADE): p[i] = 1
+		WATER: for i in N: if ter[i] == U.Ter.WATER and not bld[i] and not brg[i]: p[i] = 1
+		DEEP: for i in N: if ter[i] == U.Ter.WATER and not bld[i] and not brg[i] and shoal[i] == 0: p[i] = 1
+		SUB: for i in N: if ter[i] == U.Ter.WATER and not bld[i]: p[i] = 1
+	if m == LAND or m == FOOT:
+		for w in S.wells: p[w] = 0
+	_pass[m] = p
+
+func _open(i: int, m: int) -> int:
+	var t := S.terrain[i]
+	if m == AIR: return 1 if t != U.Ter.EDGE else 0
+	if S.bld[i]: return 0
+	if m == LAND: return 1 if t < 2 or S.brg[i] else 0
+	if m == FOOT: return 1 if t < 2 or S.brg[i] or S.shoal[i] == Sim.WADE else 0
+	if t != U.Ter.WATER: return 0
+	return 1 if m == SUB or not S.brg[i] and (m == WATER or S.shoal[i] == 0) else 0
 
 ## Rejimning qo'shnilar niqobi (birinchi so'ralganda to'liq hisoblanadi, keyin `changed` yangilab boradi)
 func _masks(m: int) -> PackedByteArray:
+	_refresh(m)
 	if _nb[m].is_empty():
 		_all_masks(m)
 	return _nb[m]
 
 ## O'yin boshlanishida (yuklanayotganda) chaqiriladi: birinchi buyruqda o'yin tutilmasin
 func warm() -> void:
-	for m: int in [LAND, WATER]:
-		_refresh()
+	for m: int in BUILT if S.tide else [LAND, WATER]:
 		_masks(m)
 		regions(m)
 
@@ -62,7 +90,7 @@ func _all_masks(m: int) -> void:
 	var ps := _pass[m]
 	var ht := S.height
 	var ramp := S.ramp
-	var land := m == LAND
+	var land := m == LAND or m == FOOT
 	var nb := PackedByteArray()
 	var near := PackedByteArray()
 	nb.resize(N)
@@ -124,17 +152,15 @@ func _mask(i: int, m: int) -> void:
 func changed(r: Rect2i) -> void:
 	if _pver != S.bld_ver - 1: return
 	_pver = S.bld_ver
-	for m: int in [LAND, WATER]:
+	for m: int in BUILT:
+		if _pass[m].is_empty(): continue   # bu qatlamni hali hech kim so'ramagan
 		var cells: Array[int] = []
 		var on := 0
 		for y in range(r.position.y, r.end.y):
 			for x in range(r.position.x, r.end.x):
 				var i := y * W + x
-				var t := S.terrain[i]
-				var v := 0
-				if not S.bld[i]:
-					if m == WATER: v = 1 if t == U.Ter.WATER and not S.brg[i] else 0
-					else: v = 1 if (t < 2 or S.brg[i]) and not S.wells.has(i) else 0
+				var v := _open(i, m)
+				if v and (m == LAND or m == FOOT) and S.wells.has(i): v = 0
 				if v == _pass[m][i]: continue
 				_pass[m][i] = v
 				on += v
@@ -187,23 +213,23 @@ func _relabel(m: int, r: Rect2i, cells: Array[int], opened: bool) -> bool:
 	return true
 
 func passable(i: int, mode: int) -> bool:
-	_refresh()
+	_refresh(mode)
 	return _pass[mode][i] == 1
 
 func step_ok(i: int, j: int, mode: int) -> bool:
-	if mode != LAND: return true
+	if mode != LAND and mode != FOOT: return true
 	var d := S.height[j] - S.height[i]
 	return d == 0 or ((d == 1 or d == -1) and (S.ramp[i] or S.ramp[j]))
 
 func _diag_ok(cur: int, a: int, b: int, ni: int, mode: int, ps: PackedByteArray) -> bool:
 	if not ps[a] or not ps[b]: return false
-	if mode != LAND: return true
+	if mode != LAND and mode != FOOT: return true
 	var h := S.height[cur]
 	return S.height[a] == h and S.height[b] == h and S.height[ni] == h
 
 ## Bog'langan qismlar: maqsadga yetib bo'lmasa, A* butun xaritani behuda qidirmaydi
 func regions(mode: int) -> PackedInt32Array:
-	_refresh()
+	_refresh(mode)
 	if _lver[mode] == _pver: return _lab[mode]
 	_lver[mode] = _pver
 	var ps := _pass[mode]
@@ -237,7 +263,7 @@ func regions(mode: int) -> PackedInt32Array:
 	return lab
 
 ## Hudud egallagan to'rtburchak: kichik hududdan (yopiq ko'l) uzoqdagi nishonga eng yaqin katakni butun xaritani aylanmay topish uchun
-var _boxes: Array[Dictionary] = [{}, {}, {}]
+var _boxes: Array[Dictionary] = []
 func _box(mode: int, lab: PackedInt32Array, id: int) -> Rect2i:
 	if _boxes[mode].has(id): return _boxes[mode][id]
 	var y0 := lab.find(id) / W
@@ -255,7 +281,7 @@ func _box(mode: int, lab: PackedInt32Array, id: int) -> Rect2i:
 
 ## Eng yaqin mos katak (halqama-halqa). lab berilsa — shu hudud ichidan. Topilmasa (-1, -1).
 func _nearest(gx: int, gy: int, sx: int, sy: int, max_r: int, mode: int, lab := PackedInt32Array(), id := 0) -> Vector2i:
-	_refresh()
+	_refresh(mode)
 	var ps := _pass[mode]
 	var from := 0
 	var top := 0
@@ -330,8 +356,8 @@ func start(sx: int, sy: int, gx: int, gy: int, mode := LAND, wide := false, avoi
 	s.wide = wide and mode != AIR
 	s.avoid = avoid
 	s.done = true
-	_refresh()
-	var goal := _nearest(gx, gy, sx, sy, 20 if mode == WATER else 8, mode)
+	_refresh(mode)
+	var goal := _nearest(gx, gy, sx, sy, 20 if mode in [WATER, DEEP, SUB] else 8, mode)
 	var from := sy * W + sx
 	if mode != AIR:
 		var lab := regions(mode)
@@ -384,7 +410,7 @@ func drop(s: Search) -> void:
 ## Qidiruvni ko'pi bilan `most` katakka davom ettiradi. true — tugadi (natijasi `path` da)
 func go(s: Search, most: int) -> bool:
 	if s.done: return true
-	_refresh()
+	_refresh(s.mode)
 	var mode := s.mode
 	var gen := s.gen
 	var target := s.target
@@ -396,6 +422,8 @@ func go(s: Search, most: int) -> bool:
 	var wide := s.wide
 	var ramp := S.ramp
 	var hilly := mode != AIR
+	var foot := mode == FOOT
+	var shoal := S.shoal
 	var nb := _masks(mode)
 	var near := _wall[mode]
 	var pull := s.pull
@@ -455,6 +483,7 @@ func go(s: Search, most: int) -> bool:
 			if closed[ni] == gen and cost[ni] <= gc: continue
 			var ng := gc + (1.414 if NX[k] and NY[k] else 1.0)
 			if hilly and ramp[ni]: ng += 0.33
+			if foot and shoal[ni]: ng += 1.0   # suvda ikki baravar sekin
 			if use_avoid and avoid[ni] and ni != target: ng += 2.5
 			if wide and near[ni]: ng += 0.35
 			if stamp[ni] != gen or ng < cost[ni]:
@@ -500,6 +529,7 @@ func go(s: Search, most: int) -> bool:
 
 ## Orada qurilgan bino yo'lni to'smaganmi
 func _still_open(p: PackedInt32Array, mode: int) -> bool:
+	_refresh(mode)
 	var ps := _pass[mode]
 	for k in p.size():
 		if not ps[p[k]]: return false
@@ -537,14 +567,16 @@ func _share(sx: int, sy: int, gx: int, gy: int, mode: int, wide: bool, avoid: Pa
 ## flat: hammasi bir xil darajada bo'lsin (saf joylari), avoid: band kataklarni ham kesmasin
 func clear_line(a: Vector2, b: Vector2, r: float, mode: int, flat := false, avoid := PackedByteArray()) -> bool:
 	if mode == AIR: return true
-	_refresh()
+	_refresh(mode)
 	var ps := _pass[mode]
 	var d := b - a
 	var l := d.length()
 	if l < 1: return true
 	var n := Vector2(-d.y, d.x) / l * r
 	var steps := ceili(l / 6)
-	var land := mode == LAND
+	var foot := mode == FOOT
+	var land := mode == LAND or foot
+	var shoal := S.shoal
 	var T := float(U.TILE)
 	var ht := S.height
 	var ramp := S.ramp
@@ -561,6 +593,7 @@ func clear_line(a: Vector2, b: Vector2, r: float, mode: int, flat := false, avoi
 			var i := ty * W + tx
 			if i == prev and k: continue
 			if not ps[i] or (busy and avoid[i] and i != last): return false
+			if foot and shoal[i] != shoal[first]: return false   # yo'l va saf quruqlikdan suvga o'zi kesib o'tmasin
 			if land:
 				if flat:
 					if ht[i] != ht[first] or ramp[i]: return false

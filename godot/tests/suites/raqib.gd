@@ -5,6 +5,8 @@ const TESTS := {
 	kuchaytirish = KERAK,
 	pistirma = KERAK,
 	desant = KERAK,
+	fraksiya_tanklari = KERAK,
+	tank_xususiyati = KERAK,
 	snayper_soni = KERAK,
 	ittifoq = KERAK,
 	devorni_yorish = KERAK,
@@ -413,6 +415,57 @@ func _match(n: int, both_old := false, eco := false, off := []) -> void:
 			st[0].harvested, st[1].harvested, st[0].units_lost, st[1].units_lost, (S.rival if side == 0 else S.ai).waves, (S.ai if side == 0 else S.rival).waves, (S.rival if side == 0 else S.ai).fallbacks, (S.rival if side == 0 else S.ai).raids, (S.rival if side == 0 else S.ai).flanks, S.players[side].upgrades.size(), worst / 1000, lead])
 		S.close()
 
+## Tanklar fraksiyaga qarab farq qiladi; kampaniyada, eski xaritada va eski saqlashda umumiy
+func fraksiya_tanklari() -> void:
+	var S := Sim.new(7, 74, 1, "normal", "", "")
+	for k: String in DB.forks:
+		var a := S.create_unit(0, k, 900, 900)
+		var b := S.create_unit(1, k, 960, 900)
+		ok(a.def == DB.forks[k][1] and b.def == DB.forks[k][0], k + ": fraksiya xossasi")
+		ok(a.def.name != b.def.name and a.max_hp == a.def.hp and a.max_hp > b.max_hp and a.def.speed < b.def.speed and a.weapon.range < b.weapon.range, k + ": farqi")
+		ok(a.def.cost == b.def.cost and a.def.cost == DB.units[k].cost, k + ": narxi")
+		ok(DB.units[k].name != a.def.name, k + ": umumiy xossa o'zgarib ketdi")
+	var d: Dictionary = S.serialize()
+	var S2 := Sim.restore(d)
+	ok(S2.entities.filter(func(e: Ent) -> bool: return e.kind == "htank" and e.owner == 0)[0].def == DB.forks.htank[1], "yuklangach fraksiya tanki")
+	for p: Dictionary in d.players: p.erase("split")
+	var S3 := Sim.restore(d)
+	ok(S3.entities.filter(func(e: Ent) -> bool: return e.kind == "htank")[0].def == DB.units.htank, "eski saqlash: umumiy tank")
+	for q: Sim in [S, S2, S3]: q.close()
+	var old := Sim.new(1, 64, 0, "normal", "", "", true, true, 1)
+	ok(old.create_unit(0, "ltank", 900, 900).def == DB.units.ltank, "gen 1: umumiy tank")
+	old.close()
+
+## Har fraksiya tankining bitta xususiyati
+func tank_xususiyati() -> void:
+	var S := Sim.new(7, 74, 0, "normal", "", "")
+	S.relief = false
+	S.cover.fill(0)
+	var src := S.create_unit(1, "htank", 1200, 900)
+	var hit := func(t: Ent, from: Vector2) -> float:
+		t.hp = t.max_hp
+		Combat.damage(S, t, 20, "shell", null, 1 - t.owner, from)
+		return t.max_hp - t.hp
+	var a := S.create_unit(0, "ltank", 900, 900)
+	var stay: float = hit.call(a, Vector2(1200, 900))
+	a.path = PackedVector2Array([Vector2(1000, 900)])
+	ok(is_equal_approx(hit.call(a, Vector2(1200, 900)), stay * 0.75), "Tezkor tank yurib ketayotganda")
+	var b := S.create_unit(1, "ltank", 900, 1000)
+	b.dir = 0
+	ok(is_equal_approx(hit.call(b, Vector2(1200, 1000)), hit.call(b, Vector2(600, 1000)) * 0.75), "Zirhli tank oldi")
+	var c := S.create_unit(0, "htank", 900, 1100)
+	ok(not Combat.aimed_at(S, c), "yangi kelgan Nişonçi tank")
+	S.time += 2.1
+	ok(Combat.aimed_at(S, c) and not Combat.aimed_at(S, src), "Nişonçi tank mo'ljalga oldi")
+	c.path = PackedVector2Array([Vector2(1000, 1100)])
+	Combat.update_unit(S, c, 0.03)
+	ok(not Combat.aimed_at(S, c), "yurgan Nişonçi tank")
+	var bot := S.create_unit(0, "rifle", 1250, 900)
+	var car := S.create_unit(0, "scout", 1250, 930)
+	for t: Ent in [bot, car]: Combat._quake(S, t, {stun = src.weapon.stun})
+	ok(S.speed_mult(bot) < 0.7 and S.speed_mult(car) == 1.0, "Hujum tanki robotni sekinlashtiradi, mashinani yo'q")
+	S.close()
+
 ## Koloniyalar turniri: turnir=N — N % 25 — juftlik (Shimol x Legion), N / 25 — davra (xarita urug'i). 2 o'yin, tomonlar almashadi.
 ## Natijasini tools/godot-turnir.py yig'adi
 func turnir(p: String) -> void:
@@ -443,12 +496,14 @@ const FIGHTERS: Array[String] = ["rifle", "rocket", "grenad", "sniper", "shadow"
 func _matrix(shard: int, only := PackedStringArray()) -> void:
 	var sims := _duel_sims()
 	var k := 0
-	for i in FIGHTERS.size():
-		for j in range(i + 1, FIGHTERS.size()):
-			if not only.is_empty() and not only.has(FIGHTERS[i]) and not only.has(FIGHTERS[j]): continue
+	var list := FIGHTERS.duplicate()
+	for q in only: if not list.has(q): list.append(q)   # fraksiya tanki: "ltank.0" (Shimol), "htank.1" (Legion)
+	for i in list.size():
+		for j in range(i + 1, list.size()):
+			if not only.is_empty() and not only.has(list[i]) and not only.has(list[j]): continue
 			k += 1
 			if k % 9 != shard: continue
-			print("juft %s %s %.2f" % [FIGHTERS[i], FIGHTERS[j], _duel(sims, FIGHTERS[i], FIGHTERS[j], 6, true)])
+			print("juft %s %s %.2f" % [list[i], list[j], _duel(sims, list[i], list[j], 6, true)])
 	for S in sims: S.close()
 
 ## NOKERAK: brauzer versiyasi balansidagi duellar. Brauzer versiyasi o'chirilgan, jang hisobini `zarar` tekshiradi
@@ -491,8 +546,11 @@ func _duel(sims: Array[Sim], a: String, b: String, times: int, swap := false) ->
 		var c := _open_field(S)
 		var side: Array[Array] = [[], []]
 		for o in 2:
-			var cost: float = DB.units[r[o]].cost
-			for i in maxi(1, U.jround(6000 / cost)): side[o].append(S.create_unit(o, r[o], (c.x + o * 11 + i % 3 * 0.8) * 32, (c.y - 2 + i / 3 * 0.8) * 32))
+			var kind := r[o].get_slice(".", 0)
+			S.players[o].split = "." in r[o]
+			if S.players[o].split: S.players[o].faction = int(r[o].get_slice(".", 1))
+			var cost: float = DB.units[kind].cost
+			for i in maxi(1, U.jround(6000 / cost)): side[o].append(S.create_unit(o, kind, (c.x + o * 11 + i % 3 * 0.8) * 32, (c.y - 2 + i / 3 * 0.8) * 32))
 		S.explored.fill(1)
 		S.vis[0].fill(1)
 		S.vis[1].fill(1)

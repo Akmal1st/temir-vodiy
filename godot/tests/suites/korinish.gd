@@ -68,6 +68,7 @@ func kadrlar() -> void:
 	var S := Sim.new(5, 48, 0, "normal", "", "", false, false)
 	var v := WorldView.new()
 	v.S = S
+	v.clock = 0.0
 	var both: Array = []   # [tur, ega]: umumiy turlar ikkala fraksiya ko'rinishida
 	for kind: String in DB.units: for o in 2: if o == 0 or Sprites.skin(kind, o) != kind: both.append([kind, o])
 	for who: Array in both:
@@ -89,10 +90,10 @@ func kadrlar() -> void:
 		for i in 20:
 			e.x += stride / 20
 			e.lx = e.x
-			OS.delay_usec(300)
+			v.clock += 0.0003
 			ok(v._walk(e)[0] >= 0 or i < 4, "yurgan robot turibdi: " + kind)
 		ok(absf(v._gaits[e.id][1] - was - stride) < 0.1, "qadam masofaga mos emas: " + kind)
-		OS.delay_msec(400)
+		v.clock += 0.4
 		ok(v._walk(e)[0] < 0 or not bot and m.legs == 0, "to'xtagan robot yuryapti: " + kind)
 	# kema va samolyot: og'ish kadrlari bor, burilganda yonga og'adi, qo'nishda balandlik sakramaydi
 	for who: Array in both:
@@ -108,13 +109,13 @@ func kadrlar() -> void:
 				e.dir += turn * 0.01
 				e.x += 0.4
 				e.lx = e.x
-				OS.delay_usec(2000)
+				v.clock += 0.002
 				v._gait(e)
 			ok(v._gaits[e.id][6] == (1 if turn > 0 else 2), "burilishda og'madi: %s %s" % [kind, v._gaits[e.id]])
 		if not e.plane: continue
 		var h: float = v._gait(e)[7]
 		e.landed = true
-		OS.delay_msec(20)
+		v.clock += 0.02
 		var now: float = v._gait(e)[7]
 		ok(now < h and now > h - 8, "qo'nish sakradi: %s %.0f -> %.0f" % [kind, h, now])
 	# silliq harakat: tekis yurishda kadrlar orasidagi siljish bir xil, boshlanishi keskin emas, to'xtagach aniq joyida turadi

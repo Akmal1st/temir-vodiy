@@ -13,6 +13,7 @@ const TESTS := {
 	samolyot_tamiri = KERAK,
 	kema_tamiri = KERAK,
 	koprik_kema = KERAK,
+	suv_qoidasi = KERAK,
 	zarar = KERAK,
 	yurib_otish = KERAK,
 	egallash = KERAK,
@@ -53,7 +54,7 @@ func zarar() -> void:
 		S.give(u, {type = "attack", target = t.id})
 		_run(S, 12)
 		var shots: float = 12.0 / w.rate * w.get("burst", 1) * (2 if w.get("twin", false) else 1) * w.get("volley", 1)
-		var want: float = shots * w.dmg * DB.c.WARHEAD[w.warhead].heavy * Combat.PACE
+		var want: float = shots * w.dmg * DB.c.WARHEAD[w.warhead].heavy * Combat.PACE * (u.def.aim.mult if u.def.has("aim") else 1.0)   # Nişonçi tank joyida turibdi
 		ok(1e6 - t.hp > want * 0.7 and 1e6 - t.hp < want * 1.2, "%s: 12 soniyada %.0f zarar, kutilgani %.0f" % [kind, 1e6 - t.hp, want])
 		ok(U.hyp(u.x - c.x * 32 - 16, u.y - c.y * 32 - 16) < 8, kind + ": masofada turib joyidan siljidi")
 		for e: Ent in [u, t, eye]: e.dead = true
@@ -170,6 +171,7 @@ func joy() -> void:
 	var S: Sim = a[0]
 	var c: Vector2i = a[1]
 	S.relief = true
+	for p in S.players: p.split = false   # ikkala tomonda masofasi bir xil tank
 	# maydonning o'ng yarmi tepalik (x >= c.x + 6)
 	for y in range(c.y - 3, c.y + 4): for x in range(c.x + 6, c.x + 15): S.height[y * S.W + x] = 1
 	S.cover.fill(0)
@@ -776,12 +778,72 @@ func koprik_kema() -> void:
 	for e in S.entities.duplicate():
 		if e.kind != "bridge" or S.terrain[e.tiles[0]] != U.Ter.WATER: continue
 		n += 1
-		S.path._refresh()
-		ok(Array(e.tiles).all(func(i: int) -> bool: return S.path._pass[Pathfinder.LAND][i] == 1 and S.path._pass[Pathfinder.WATER][i] == 0), "butun ko'prik")
+		ok(Array(e.tiles).all(func(i: int) -> bool: return S.path.passable(i, Pathfinder.LAND) and not S.path.passable(i, Pathfinder.WATER) and S.path.passable(i, Pathfinder.SUB)), "butun ko'prik")
 		Combat.kill(S, e, 1, null)
-		S.path._refresh()
-		ok(Array(e.tiles).all(func(i: int) -> bool: return S.path._pass[Pathfinder.LAND][i] == 0 and S.path._pass[Pathfinder.WATER][i] == 1), "buzilgan ko'prik ostidan kema o'tmaydi")
+		ok(Array(e.tiles).all(func(i: int) -> bool: return not S.path.passable(i, Pathfinder.LAND) and S.path.passable(i, Pathfinder.WATER)), "buzilgan ko'prik ostidan kema o'tmaydi")
 	ok(n > 0, "daryo ustida ko'prik yo'q")
+	S.close()
+
+func suv_qoidasi() -> void:
+	# sayoz suvda robot yuradi (sekin, o'rnashmaydi), tank yurmaydi; yirik kema chuqurda qoladi; suvosti kemasi sayozda ko'rinadi
+	var S := Sim.new(11, 96, 0, "normal", "", "", true, true, 3)
+	S.ai.enabled = false
+	for e in S.entities: if e.is_unit: e.dead = true
+	var P := S.path
+	var wade := -1
+	var deep := -1
+	for i in S.terrain.size():
+		var x := i % S.W
+		var y := i / S.W
+		if x < 4 or y < 4 or x > S.W - 5 or y > S.H - 5: continue
+		if wade < 0 and P.passable(i, Pathfinder.FOOT) and not P.passable(i, Pathfinder.LAND): wade = i
+		if deep < 0 and P.passable(i, Pathfinder.DEEP) and P.regions(Pathfinder.DEEP).count(P.regions(Pathfinder.DEEP)[i]) > 60: deep = i
+	ok(wade > 0 and deep > 0, "sayoz yoki chuqur suv topilmadi")
+	var at := func(i: int) -> Vector2: return Vector2(i % S.W, i / S.W) * 32 + Vector2(16, 16)
+	var w: Vector2 = at.call(wade)
+	var bank := P.nearest_free(wade % S.W, wade / S.W, wade % S.W, wade / S.W)
+	var u := S.create_unit(0, "rifle", bank.x * 32 + 16, bank.y * 32 + 16)
+	var tank := S.create_unit(0, "htank", u.x, u.y)
+	S.give(u, {type = "move", x = w.x, y = w.y})
+	S.give(tank, {type = "move", x = w.x, y = w.y})
+	_run(S, 6)
+	ok(S.wading(u) and S.speed_mult(u) == Sim.WADE_SLOW, "robot sayoz suvga kirmadi")
+	ok(P.passable(S.tile_of(tank.x, tank.y), Pathfinder.LAND), "tank suvga kirdi")
+	ok(S.dig_in([u] as Array[Ent]) == 0 and not u.dug, "suvda o'rnashdi")
+	# yirik kema sayoz suvga yuborilsa ham chuqurda qoladi, gavdasi qirg'oqqa chiqmaydi
+	var d: Vector2 = at.call(deep)
+	var ship := S.create_unit(0, "cruiser", d.x, d.y)
+	var sub := S.create_unit(0, "sub", d.x, d.y)
+	var out := 0
+	S.give(ship, {type = "move", x = w.x, y = w.y})
+	for k in 300:
+		S.step(0.05)
+		if S.shoal[S.tile_of(ship.x, ship.y)] > 0: out += 1
+	ok(out == 0, "yirik kema sayoz suvda (%d)" % out)
+	ok(sub.cloaked, "suvosti kemasi chuqurda ko'rinib turibdi")
+	for i in S.terrain.size(): if S.shoal[i] > 0 and P.passable(i, Pathfinder.SUB):
+		sub.x = at.call(i).x; sub.y = at.call(i).y
+		break
+	S.step(0.05)
+	ok(not sub.cloaked, "suvosti kemasi sayozda yashirin")
+	# bino qo'yilganda qatlamlar to'liq hisob bilan bir xil yangilanadi
+	S.create_building(0, "wall", bank.x, bank.y)
+	var full := Pathfinder.new(S)
+	for m: int in Pathfinder.BUILT:
+		var bad := 0
+		for i in S.terrain.size(): if P.passable(i, m) != full.passable(i, m): bad += 1
+		ok(bad == 0 and P._masks(m) == full._masks(m), "%d-qatlam yangilanmadi" % m)
+		for i in S.terrain.size(): if S.wells.has(i) == false and full._pass[m][i] != full._open(i, m): bad += 1
+		ok(bad == 0, "%d-qatlam: _open farq qiladi" % m)
+	# saqlash: yangi jang qoidasi qoladi, eskisida yo'q
+	var data := S.serialize()
+	var S2 := Sim.restore(data)
+	ok(S2.tide and S2.get_ent(ship.id).way == Pathfinder.DEEP, "saqlashdan keyin qoida yo'qoldi")
+	S2.close()
+	data.erase("tide")
+	var S3 := Sim.restore(data)
+	ok(not S3.tide and S3.get_ent(ship.id).way == Pathfinder.WATER, "eski jangda yangi qoida")
+	S3.close()
 	S.close()
 
 func kvadrokopter() -> void:

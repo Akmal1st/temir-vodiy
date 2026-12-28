@@ -72,15 +72,15 @@ func qoidalar() -> void:
 	ok(MapGen2.new(5, 48, true, 2).height != MapGen2.new(5, 48).height and MapGen2.new(5, 64, true, 2).height == MapGen2.new(5, 64).height, "gen 3 faqat kichik xaritani o'zgartiradi")
 
 func qoidalar_toliq() -> void:
-	_rules(20)
+	_rules(20, 5)   # oldingilari `qoidalar` da
 
-func _rules(last: int) -> void:
+func _rules(last: int, first := 1) -> void:
 	for kind: Array in [[48, 3], [64, 3], [80, 3], [48, 4], [64, 4], [48, 5], [64, 5], [48, 6], [64, 6]]:
 		var size: int = kind[0]
 		var gen: int = kind[1]   # 3 — vodiy, 4 — cho'l, 5 — qish, 6 — yarim orol
 		var sum := [0, 0, 0, 0, 0]
 		var slow := 0
-		for seed_ in range(1, last + 1):
+		for seed_ in range(first, last + 1):
 			var t0 := Time.get_ticks_msec()
 			var m := MapGen3.new(seed_ * 37, size, true, gen) if gen == 6 else MapGen2.new(seed_ * 37, size, true, gen)
 			slow = maxi(slow, Time.get_ticks_msec() - t0)
@@ -120,7 +120,7 @@ func _rules(last: int) -> void:
 			ok(got > open * 0.93, n + "yetib bo'lmaydigan yer %d%%" % (100 - got * 100 / open))
 			ok(m.bridges.size() > 0 or size == 48 or gen > 3, n + "ko'prik yo'q")
 		var all: int = sum[0] + sum[1] + sum[2] + sum[4]
-		print("xarita %s: suv %d%%, tepalik %d%%, pastlik %d%%, qiyalik kataklari o'rtacha %d, eng sekin %d ms" % [kind, sum[0] * 100 / all, sum[1] * 100 / all, sum[2] * 100 / all, sum[3] / last, slow])
+		print("xarita %s: suv %d%%, tepalik %d%%, pastlik %d%%, qiyalik kataklari o'rtacha %d, eng sekin %d ms" % [kind, sum[0] * 100 / all, sum[1] * 100 / all, sum[2] * 100 / all, sum[3] / (last - first + 1), slow])
 
 ## Muzdan yuriladi, lekin qurib bo'lmaydi; saqlashdan keyin ham
 func muz() -> void:
@@ -190,7 +190,7 @@ func katta() -> void:
 	_big(1)
 
 func katta_toliq() -> void:
-	_big(5)
+	_big(5, 2)   # birinchisi `katta` da
 
 ## Lobbi ruxsat bergan eng kichik o'lchamda xarita yaroqli; eski (tartib raqamli) tanlov ham o'qiladi
 func olchamlar() -> void:
@@ -204,10 +204,10 @@ func olchamlar() -> void:
 		var got: int = Lobby.SIZES[Lobby.saved_size(q[0])]
 		ok(got == q[1], "tanlangan o'lcham %s -> %d" % [q, got])
 
-func _big(last: int) -> void:
+func _big(last: int, first := 1) -> void:
 	for q: Array in [[64, 4, 3], [96, 2, 3], [96, 6, 3], [128, 8, 3], [160, 8, 3], [64, 4, 4], [96, 6, 4], [160, 8, 4], [64, 4, 5], [96, 6, 5], [160, 8, 5], [96, 4, 6], [96, 6, 6], [128, 8, 6], [160, 8, 6], [128, 2, 6], [74, 4, 3], [124, 8, 3], [196, 8, 3], [74, 4, 4], [124, 8, 5], [74, 2, 6], [124, 8, 6], [196, 8, 6]]:
 		var slow := 0
-		for seed_ in range(1, last + 1):
+		for seed_ in range(first, last + 1):
 			var t0 := Time.get_ticks_msec()
 			var m := MapGen3.new(seed_ * 41, q[0], true, 6, q[1]) if q[2] == 6 else MapGen2.new(seed_ * 41, q[0], true, q[2], q[1])
 			slow = maxi(slow, Time.get_ticks_msec() - t0)

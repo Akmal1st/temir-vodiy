@@ -101,7 +101,7 @@ func _menus() -> void:
 	# missiya g'alabasi
 	for e in S.entities: if e.owner == 1: e.dead = true
 	S.mission.done[0] = true
-	await _wait(1.6)
+	for i in 40: if m.menu.page != "end" or i < 6: await _wait(0.25)   # band kompyuterda sekinroq keladi
 	ok(m.menu.page == "end" and Campaign.progress().stars.has("it1"), "missiya g'alabasi va yulduzlar")
 	_shot("menu_end")
 	await _press("Keyingi missiya")

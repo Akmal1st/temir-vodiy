@@ -55,6 +55,16 @@
   "howitzer": {"req": ["airfield"]},
   "geotherm": {"name": "Geotermal stansiya", "desc": "Geyzerlar vodiysi obyekti. +300 energiya va har 20 soniyada $50. Yer issiği bilan işlaydi.", "w": 2, "h": 2, "hp": 900, "cost": 1600, "power": 300, "armor": "building", "sight": 5, "req": ["airfield"], "faction": 0, "colony": "geyser", "income": {"every": 20, "amount": 50}}
  },
+ "FORKS": {
+  "ltank": [
+   {"name": "Tezkor tank", "desc": "Şimolning yengil tanki: tez yuradi, yurib ketayotganda 25% kam zarar oladi. Zirhi yupqa, töxtab turişi xavfli.", "hp": 370, "speed": 86, "evade": 0.75, "weapon": {"range": 5.5, "dmg": 38}},
+   {"name": "Zirhli tank", "desc": "Legionning yengil tanki: oldi qalqonli, old tomondan 25% kam zarar oladi. Sekinroq, yoni va orqasi oçiq.", "hp": 440, "speed": 62, "frontArmor": 0.75, "weapon": {"range": 4.5, "dmg": 40}}
+  ],
+  "htank": [
+   {"name": "Nişonçi tank", "desc": "Şimolning oğir tanki: uzoqdan zirh teşar öq otadi, 2 soniya joyida tursa, öqi 30% kuçli. Texnikaga kuçli, robotlarga kuçsiz.", "hp": 620, "speed": 48, "aim": {"time": 2, "mult": 1.3}, "sight": 7, "strong": ["cryo", "arty", "scout"], "weak": ["rocket", "rifle", "heli"], "weapon": {"range": 6.5, "dmg": 60, "twin": false, "rate": 1.7, "warhead": "ap"}},
+   {"name": "Hujum tanki", "desc": "Legionning oğir tanki: qalin zirh, portlovçi öqi yonidagilarga ham tegadi va robotlarni 1,5 soniya sekinlaştiradi. Sekin, yaqindan otadi.", "hp": 820, "speed": 40, "strong": ["rifle", "guard", "grenad"], "weak": ["rocket", "laser", "heli"], "weapon": {"range": 5, "dmg": 30, "splash": 0.4, "stun": {"slow": 0.35, "dur": 1.5}}}
+  ]
+ },
  "CREWS": {
   "scout_rifle": {"strong": ["heli", "sniper", "rifle"], "weak": ["htank", "laser", "flame"], "name": "Qöş-pulemyot mex", "desc": "Android boşqaradi: ikki pulemyot, robotlar va vertolyotlarga qarşi.", "hp": 260, "weapon": {"dmg": 20, "range": 5, "rate": 0.3, "warhead": "bullet", "proj": "bullet", "canAir": true}},
   "scout_rocket": {"strong": ["heli", "htank", "arty"], "weak": ["rifle", "guard", "grenad"], "name": "Raketa-mex", "desc": "Kentavr-raketa boşqaradi: tez yuradigan raketa otuvçi, tank va havo nişonlariga qarşi.", "hp": 340, "weapon": {"dmg": 78, "range": 6.5, "rate": 1.8, "warhead": "rocket", "proj": "rocket", "speed": 280, "canAir": true}},
@@ -93,6 +103,7 @@
   "scorpion": {"strong": ["htank", "ltank", "laser"], "weak": ["grenad", "rifle", "heli"], "name": "Çayon-robot", "desc": "Çayon darasi obyekti. Olti oyoqli robot, dumidan zanglatuvçi nur otadi: nişon 8 soniya davomida hammadan 25% köp zarar oladi. Katta, binolarga sığmaydi.", "cat": "infantry", "cost": 500, "hp": 210, "speed": 46, "armor": "robot", "sight": 6, "radius": 6, "infantry": true, "big": true, "faction": 1, "colony": "scorpion", "weapon": {"dmg": 21, "range": 4.5, "rate": 0.7, "warhead": "laser", "proj": "beam", "mark": 8, "col": "a8e05a"}, "req": ["airfield"]}
  },
  "WARHEAD": {
+  "ap": {"none": 0.3, "light": 1, "heavy": 1.15, "building": 0.8, "infheavy": 0.35, "robot": 0.4, "wall": 1},
   "laser": {"robot": 0.65, "none": 0.65},
   "bullet": {"light": 0.5},
   "artillery": {"light": 0.6}

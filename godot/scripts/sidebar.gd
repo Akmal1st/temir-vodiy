@@ -191,6 +191,7 @@ func start(sim: Sim) -> void:
 			if d.has("superweapon") and not S.supers or k in S.players[0].perks.get("ban", []): continue
 			var b := BuildButton.new(k, S.faction)
 			b.cost = Economy.price(S.players[0], k)
+			b.title = S.players[0].def_of(k).name
 			b.set_meta("tab", t)
 			b.set_meta("off", not S.possible(k))
 			b.set_meta("wait", false)
@@ -386,7 +387,7 @@ func refresh(selected: Array[Ent]) -> void:
 		b.stalled = head and not q.ready and p.credits < 1
 		if b.get_meta("why", "-") != why:   # izoh faqat to'siq sababi o'zgarganda qayta yoziladi
 			b.set_meta("why", why)
-			b.tooltip_text = "%s — $%d\n%s%s%s%s" % [b.title, b.cost, DB.def_of(k).desc, _versus(k), _unlocks(k), "\n" + why if why != "" else ""]
+			b.tooltip_text = "%s — $%d\n%s%s%s%s" % [b.title, b.cost, p.def_of(k).desc, _versus(p.def_of(k)), _unlocks(k), "\n" + why if why != "" else ""]
 		b.sync()
 	var compact := size.y < 620   # past oyna
 	mini.custom_minimum_size.y = 84 if compact else 110
@@ -397,8 +398,7 @@ func refresh(selected: Array[Ent]) -> void:
 	_refresh_actions(selected)
 
 ## Kimga qarshi yaxshi va kimdan qo'rqadi (data/balance.json, tools/godot-balance.py tekshiradi)
-static func _versus(k: String) -> String:
-	var d := DB.def_of(k)
+static func _versus(d: Dictionary) -> String:
 	var names := func(a: Array) -> String: return ", ".join(a.map(func(u: String) -> String: return DB.units[u].name))
 	return "\nKuçli: %s\nKuçsiz: %s" % [names.call(d.strong), names.call(d.weak)] if d.has("strong") else ""
 
@@ -520,7 +520,7 @@ func _draw_info() -> void:
 			_str(_info, Vector2(W - 56, 15), "$%d" % up.cost, 12, GOLD, 50, HORIZONTAL_ALIGNMENT_RIGHT)
 			_para(Vector2(6, 33), up.desc, W - 12, 3 if tall else 2, DIM)
 			return
-		var d := DB.def_of(_hover)
+		var d := S.players[0].def_of(_hover)
 		_str(_info, Vector2(9, 15), d.name, 12, TEXT)
 		_str(_info, Vector2(W - 56, 15), "$%d" % Economy.price(S.players[0], _hover), 12, GOLD, 50, HORIZONTAL_ALIGNMENT_RIGHT)
 		var at := Vector2(6, 22)
@@ -639,6 +639,8 @@ func _info_text(sel: Array[Ent]) -> String:
 	if S.in_cover(e): out += "\nÖrmon yonida: 25% kam zarar oladi"
 	elif S.sheltered(e): out += "\nKrater içida: 25% kam zarar oladi"
 	elif e.is_unit and e.mode == Pathfinder.LAND and S.in_crater(e.x, e.y): out += "\nKrater içida: 25% sekin yuradi"
+	if S.wading(e): out += "\nSayoz suvda: 2 baravar sekin yuradi, örnaşa va yaşirina olmaydi"
+	elif e.flag("sub") and S.in_shoal(e) and not S.under_bridge(e): out += "\nSayoz suvda: körinib turibdi"
 	if e.stance: out += "\nHolat: " + ["", "joyida turadi", "öt oçmaydi"][e.stance]
 	if e.patrol: out += "\nPatrulda"
 	elif not e.queue.is_empty(): out += "\nNavbatda: %d buyruq" % e.queue.size()

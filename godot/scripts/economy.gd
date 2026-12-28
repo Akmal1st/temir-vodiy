@@ -348,7 +348,7 @@ static func spawn(S: Sim, owner: int, kind: String) -> Ent:
 		u = S.create_unit(owner, kind, b.x, b.y)
 		if u.plane: u.home = b.id
 	else:
-		var c := S.path.nearest_free(b.tx + b.w / 2, b.ty + b.h, b.tx, b.ty, 6, Pathfinder.WATER if d.get("naval", false) else Pathfinder.LAND)
+		var c := S.path.nearest_free(b.tx + b.w / 2, b.ty + b.h, b.tx, b.ty, 10 if Sim.big_ship(d) else 6, S.way_of(d, Pathfinder.WATER) if d.get("naval", false) else Pathfinder.LAND)
 		if c.x < 0: return null
 		u = S.create_unit(owner, kind, c.x * T + T / 2.0, c.y * T + T / 2.0)
 	if b.plus: u.vet = int(DB.plus[b.kind].get("vet", 0))

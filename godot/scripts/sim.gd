@@ -25,6 +25,8 @@ var rival: AI = null       # sinov: o'yinchi o'rnida o'ynaydigan ikkinchi AI
 var projectiles: Array[Dictionary] = []
 var craters: Array = []                 # katta portlash chuqurlari {x, y, r, t}: t — yo'qoladigan vaqti; eskisi oldinda
 var effects: Array[Dictionary] = []     # {type, x, y, z, t, dur, r, ...}: faqat ko'rinish uchun
+var tide := false                      # suv qoidasi: sayoz va chuqur suv (kampaniya, `gen` 1 va eski saqlashlarda yo'q)
+var shoal := PackedByteArray()           # sayoz suv: SHOAL — qirg'oq yonidagi katak, WADE — robot kecha oladigani; xaritadan hisoblanadi
 var supers := true                      # superqurollar yoqilgan (Tezkor jang sahifasida tanlanadi)
 var strikes: Array[Dictionary] = []     # superqurol zarbalari
 var ruins: Array[Dictionary] = []       # buzilgan ko'priklar
@@ -80,11 +82,14 @@ func _init(p_seed: int, p_size: int, p_faction := 0, p_difficulty := "normal", c
 	relief = p_relief
 	gen = p_gen
 	if gen != 1:
-		for p in players: if p.owner != 2: p.perks = Lobby.colony(p.colony).get("perks", {})
+		for p in players: if p.owner != 2:
+			p.perks = Lobby.colony(p.colony).get("perks", {})
+			p.split = true
 	if gen > 100: size = MapBook.info(gen).size
 	var m := MapGen.new(seed_, size, relief) if gen == 1 else MapBook.new(gen, slots) if gen > 100 else MapGen3.new(seed_, size, relief, gen, slots) if gen == 6 else MapGen2.new(seed_, size, relief, gen, slots)
 	W = m.W; H = m.H
 	terrain = m.terrain; ore = m.ore; height = m.height; ramp = m.ramp; ice = m.ice
+	tide = gen != 1
 	wells = m.wells; starts = _seats(m.starts); rect = m.rect; bridge_spots = m.bridges
 	bld.resize(W * H)
 	brg.resize(W * H)
@@ -96,6 +101,7 @@ func _init(p_seed: int, p_size: int, p_faction := 0, p_difficulty := "normal", c
 	_make_cover()
 	_find_loose()
 	_make_rich(m.rich)
+	if tide: _find_shoal()
 	path = Pathfinder.new(self)
 	if not place: return
 	_place_start()
@@ -192,7 +198,7 @@ static func for_mission(m: Dictionary, p_difficulty: String) -> Sim:
 
 # ---------- Saqlash ----------
 const SAVE_V := 1
-const SAVED: Array[String] = ["felled", "fallen", "wood_hp", "theme", "time", "next_id", "ore", "explored", "mission", "ruins", "strikes", "craters", "projectiles", "last_alert", "_rep_t", "_vis_t", "_well_t", "_win_t", "supers"]
+const SAVED: Array[String] = ["felled", "fallen", "wood_hp", "theme", "time", "next_id", "ore", "explored", "mission", "ruins", "strikes", "craters", "projectiles", "last_alert", "_rep_t", "_vis_t", "_well_t", "_win_t", "supers", "tide"]
 static var _props := {}
 
 static func _prop_names(o: Object, skip: Array) -> Array:
@@ -241,6 +247,7 @@ func serialize_base() -> Dictionary:
 static func restore(d: Dictionary) -> Sim:
 	var S := Sim.new(int(d.seed), int(d.size), int(d.faction), d.difficulty, d.players[0].colony, d.players[1].colony, false, d.relief, int(d.get("gen", 1)), d.get("lobby", []))
 	for n in SAVED: if d.has(n): _put(S, n, d[n])
+	if not d.has("tide"): S.tide = false   # eski jang eski suv qoidasida davom etadi
 	for i: int in S.felled: if S.trees_left(i) == 0: S._clear_wood(i)
 	for i: int in S.fallen: S._clear_wood(i)
 	_unpack(S.ai, d.ai, ["S"])
@@ -249,15 +256,17 @@ static func restore(d: Dictionary) -> Sim:
 		var p: Dictionary = d.players[i]
 		_unpack(S.players[i], p, ["queues"])
 		if not p.has("perks"): S.players[i].perks = {}   # eski jang eski qoidada davom etadi
+		if not p.has("split"): S.players[i].split = false
 		for c: String in p.queues: if S.players[i].queues.has(c): _unpack(S.players[i].queues[c], p.queues[c])
 		Economy.resort(S.players[i])
 	for q: Dictionary in d.entities:
 		if not DB.buildings.has(q.kind) and not DB.units.has(q.kind): continue
 		var e := Ent.new()
 		_unpack(e, q)
+		if e.is_unit and (e.way < 0 or not S.tide): e.way = e.mode
 		if e.rev.size() < Ent.OWNERS: e.rev.resize(Ent.OWNERS)   # eski saqlashlar
 		if e.spot.size() < Ent.OWNERS: e.spot.resize(Ent.OWNERS)
-		e.def = DB.def_of(e.kind)
+		e.def = S.players[e.owner].def_of(e.kind)
 		e.weapon = e.def.dig.weapon if e.dig >= 1 and e.def.has("dig") else e.def.get("weapon", {})
 		Economy.arm(e)
 		S.entities.append(e)
@@ -453,7 +462,7 @@ const HOME_WATER := 14
 func possible(kind: String, owner := 0, b: Ent = null) -> bool:
 	var d := DB.def_of(kind)
 	if d.has("superweapon") and not supers: return false
-	if Economy.cat_of(kind) == "naval": return possible(DB.c.PRODUCER.naval, owner, b)
+	if Economy.cat_of(kind) == "naval": return possible(DB.c.PRODUCER.naval, owner, b) and (not tide or not big_ship(d) or _deep_near(owner, b))
 	var naval: bool = d.get("naval", false)
 	if not naval and not d.get("coastal", false): return true
 	var bw := int(d.w)
@@ -465,6 +474,15 @@ func possible(kind: String, owner := 0, b: Ent = null) -> bool:
 		if b != null and not _near_own_base(owner, x, y, bw, bh, 8): continue
 		if not naval or _open_water(x, y, bw, bh, true) >= YARD_WATER: return true
 	return false
+
+## Bazaning yonida yirik kemalar suza oladigan chuqur suv bormi
+func _deep_near(owner: int, b: Ent = null) -> bool:
+	var c := starts[0 if owner == 0 else sides.find(owner)] if b == null else Vector2i(b.tx, b.ty)
+	var r := HOME_WATER + 2
+	var n := 0
+	for y in range(maxi(0, c.y - r), mini(H, c.y + r + 1)): for x in range(maxi(0, c.x - r), mini(W, c.x + r + 1)):
+		if terrain[y * W + x] == U.Ter.WATER and shoal[y * W + x] == 0: n += 1
+	return n >= YARD_WATER
 
 func _all_water(tx: int, ty: int, bw: int, bh: int) -> bool:
 	for y in range(ty, ty + bh): for x in range(tx, tx + bw): if terrain[y * W + x] != U.Ter.WATER: return false
@@ -562,7 +580,7 @@ func create_bridge(tiles: PackedInt32Array) -> Ent:
 
 func create_unit(owner: int, kind: String, x: float, y: float) -> Ent:
 	var e := Ent.new()
-	var d: Dictionary = DB.units[kind]
+	var d: Dictionary = players[owner].def_of(kind)
 	e.is_unit = true
 	e.def = d
 	e.kind = kind; e.owner = owner
@@ -579,6 +597,7 @@ func create_unit(owner: int, kind: String, x: float, y: float) -> Ent:
 	e.infantry = d.get("infantry", false)
 	e.naval = d.get("naval", false)
 	e.mode = Pathfinder.AIR if d.get("air", false) else Pathfinder.WATER if e.naval else Pathfinder.LAND
+	e.way = way_of(d, e.mode)
 	e.speed = base_speed(e)
 	e.dir = facing(owner)
 	e.tdir = e.dir
@@ -596,6 +615,7 @@ func morph(e: Ent, kind: String) -> void:
 	e.hp = e.max_hp * f
 	e.speed = e.def.speed * sp
 	e.radius = e.def.radius
+	e.way = way_of(e.def, e.mode)
 	e.target = 0
 	e.cool = 0.5
 	e.cloaked = false
@@ -617,6 +637,63 @@ func board(units: Array[Ent], cars: Array[Ent], append := false) -> int:
 		give(best, {type = "enter", target = v.id}, append)
 		n += 1
 	return n
+
+# ---------- Suv: sayoz va chuqur ----------
+const SHOAL := 1        # qirg'oqqa tegib turgan suv: yirik kemalar kirmaydi, suvosti kemasi ko'rinib qoladi
+const WADE := 2         # shundan robot kecha oladigani. Tor daryoda (yonida chuqur suv yo'q) kechib bo'lmaydi: ko'priklar ahamiyati qoladi
+const WADE_SLOW := 0.5
+
+func _find_shoal() -> void:
+	shoal.resize(W * H)
+	for y in range(1, H - 1): for x in range(1, W - 1):
+		var i := y * W + x
+		if terrain[i] != U.Ter.WATER: continue
+		for d: int in [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]:
+			if terrain[i + d] != U.Ter.WATER:
+				shoal[i] = SHOAL
+				break
+	for y in range(1, H - 1): for x in range(1, W - 1):
+		var i := y * W + x
+		if shoal[i] == 0 or height[i] != 0: continue
+		var bank := false
+		for d: int in [-W, -1, 1, W]: bank = bank or terrain[i + d] < 2 and height[i + d] == 0
+		if not bank: continue
+		for d: int in [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]:
+			if terrain[i + d] == U.Ter.WATER and shoal[i + d] == 0:
+				shoal[i] = WADE
+				break
+
+## Birlik turining yo'l qatlami
+func way_of(d: Dictionary, mode: int) -> int:
+	if not tide: return mode
+	if d.get("infantry", false) and mode == Pathfinder.LAND: return Pathfinder.FOOT
+	if mode == Pathfinder.WATER: return Pathfinder.SUB if d.get("sub", false) else Pathfinder.DEEP if big_ship(d) else mode
+	return mode
+
+static func big_ship(d: Dictionary) -> bool:
+	return d.get("naval", false) and d.get("radius", 0) >= 15
+
+## Birga yuradiganlarga umumiy qatlam: hammasi o'ta oladigani
+static func _common_way(units: Array[Ent]) -> int:
+	var w := units[0].way
+	for u in units:
+		if u.way == w or u.is_air(): continue
+		if u.mode == Pathfinder.LAND: w = Pathfinder.LAND
+		else: w = Pathfinder.DEEP if Pathfinder.DEEP in [u.way, w] else Pathfinder.WATER
+	return w
+
+## Suv kechayotgan robot
+func wading(e: Ent) -> bool:
+	if not tide or not e.is_unit or e.way != Pathfinder.FOOT: return false
+	var i := tile_of(e.x, e.y)
+	return shoal[i] > 0 and brg[i] == 0
+
+func in_shoal(e: Ent) -> bool:
+	return tide and shoal[tile_of(e.x, e.y)] > 0
+
+## Ko'prik ostidagi suvosti kemasi
+func under_bridge(e: Ent) -> bool:
+	return e.way == Pathfinder.SUB and brg[tile_of(e.x, e.y)] > 0
 
 # ---------- Harakat ----------
 func tile_of(x: float, y: float) -> int:
@@ -664,7 +741,7 @@ func _seek(u: Ent, px: float, py: float, how: int, again := 0) -> void:
 	var gx := clampi(floori(px / T), 0, W - 1)
 	var gy := clampi(floori(py / T), 0, H - 1)
 	_job = {u = u.id, x = px, y = py, how = how, again = again, avoid = avoid,
-		q = path.start(floori(u.x / T), floori(u.y / T), gx, gy, u.mode, not u.infantry and u.radius >= 11, avoid)}
+		q = path.start(floori(u.x / T), floori(u.y / T), gx, gy, u.way, not u.infantry and u.radius >= 11, avoid)}
 
 func _drop_job() -> void:
 	path.drop(_job.q)
@@ -738,7 +815,7 @@ func set_path(u: Ent, px: float, py: float, avoid := PackedByteArray()) -> bool:
 		u.path = PackedVector2Array([Vector2(clampf(px, 4, W * T - 4), clampf(py, 4, H * T - 4))])
 		return true
 	if avoid.is_empty(): avoid = _parked(u)
-	var p: Variant = path.find(floori(u.x / T), floori(u.y / T), gx, gy, u.mode, not u.infantry and u.radius >= 11, avoid)
+	var p: Variant = path.find(floori(u.x / T), floori(u.y / T), gx, gy, u.way, not u.infantry and u.radius >= 11, avoid)
 	return _take_path(u, p, px, py, avoid)
 
 func _take_path(u: Ent, p: Variant, px: float, py: float, avoid: PackedByteArray) -> bool:
@@ -758,7 +835,7 @@ func _take_path(u: Ent, p: Variant, px: float, py: float, avoid: PackedByteArray
 		if tile_of(u.x, u.y) == gy * W + gx: pts.append(Vector2(px, py))
 	elif tile_of(pts[-1].x, pts[-1].y) == gy * W + gx:
 		pts[-1] = Vector2(px, py)   # oxirgi nuqta aniq maqsad
-	u.path = path.smooth(Vector2(u.x, u.y), pts, 3.0 if u.infantry else u.radius * 0.6, u.mode, avoid)
+	u.path = path.smooth(Vector2(u.x, u.y), pts, 3.0 if u.infantry else u.radius * 0.6, u.way, avoid)
 	return true
 
 var _park := PackedByteArray()
@@ -806,6 +883,7 @@ func speed_mult(u: Ent) -> float:
 	if Support.active(self, players[u.owner], "rush") and Support.rushes(u): k *= Support.info(players[u.owner]).k
 	if u.mode != Pathfinder.LAND: return k
 	if ramp[tile_of(u.x, u.y)]: k *= 0.75
+	if wading(u): k *= WADE_SLOW
 	return k * CRATER_SLOW if not u.infantry and in_crater(u.x, u.y) else k
 
 func _arrive(u: Ent) -> bool:
@@ -866,7 +944,7 @@ func move_along(u: Ent, dt: float) -> bool:
 			route(u, u.path[-1].x, u.path[-1].y)
 			return false
 	# burchakni yumaloq oladi: oraliq nuqtaga yaqinlashganda keyingisi ochiq ko'rinsa, o'shanga buriladi
-	if dist < CORNER and dist > step and u.pi + 1 < u.path.size() and u.mode != Pathfinder.AIR and path.clear_line(Vector2(u.x, u.y), u.path[u.pi + 1], 3.0 if u.infantry else u.radius * 0.6, u.mode):
+	if dist < CORNER and dist > step and u.pi + 1 < u.path.size() and u.mode != Pathfinder.AIR and path.clear_line(Vector2(u.x, u.y), u.path[u.pi + 1], 3.0 if u.infantry else u.radius * 0.6, u.way):
 		u.pi += 1
 		return false
 	if dist <= step:
@@ -878,7 +956,7 @@ func move_along(u: Ent, dt: float) -> bool:
 		var ny := u.y + dy / dist * step
 		var here := tile_of(u.x, u.y)
 		var next := tile_of(nx, ny)
-		if u.mode != Pathfinder.AIR and next != here and path.passable(here, u.mode) and not (path.passable(next, u.mode) and path.step_ok(here, next, u.mode)):
+		if u.mode != Pathfinder.AIR and next != here and path.passable(here, u.way) and not (path.passable(next, u.way) and path.step_ok(here, next, u.way)):
 			# jarlikdan ham sakramasin (yopiq pastlikka tushib qolmaydi)
 			# itarilgan birlik burchakni kesib o'tmasin: katak markazidan qayta yo'l
 			if gen == 1:
@@ -926,7 +1004,7 @@ func order_stop(u: Ent) -> void:
 
 ## Androidlar o'rnashadi, artilleriya o'tiradi; hammasi o'rnashgan bo'lsa, turadi. Nechta birlikka tegishli bo'lganini qaytaradi
 func dig_in(units: Array[Ent]) -> int:
-	var list := units.filter(func(u: Ent) -> bool: return u.def.has("dig") and not u.dead)
+	var list := units.filter(func(u: Ent) -> bool: return u.def.has("dig") and not u.dead and not wading(u))
 	var on := list.any(func(u: Ent) -> bool: return not u.dug)
 	for u: Ent in list:
 		if u.dug == on: continue
@@ -1106,7 +1184,7 @@ func _order_formation(units: Array[Ent], goal: Vector2, attack: bool, append: bo
 
 ## Saf joylari: to'siq ustiga yoki jar orqasiga tushgani yaqindagi bo'sh joyga ko'chadi, oraliq saqlanadi
 func _fit_slots(units: Array[Ent], goal: Vector2, fwd: Vector2, lat: Vector2, off: Dictionary, gap: Dictionary) -> Dictionary:
-	var mode := units[0].mode
+	var mode := _common_way(units)
 	var out := {}
 	var free := func(p: Vector2) -> bool: return p.x > 4 and p.y > 4 and p.x < W * T - 4 and p.y < H * T - 4 and path.passable(tile_of(p.x, p.y), mode)
 	var open: bool = free.call(goal)
@@ -1184,7 +1262,7 @@ func _lead(g: Dictionary, center: Vector2) -> void:
 func _seek_group(g: Dictionary, again := 0) -> void:
 	var at: Vector2 = g.from[g.lead]
 	g.park = _park_map(g.from)
-	_job = {u = 0, g = g, again = again, q = path.start(floori(at.x / T), floori(at.y / T), floori(g.goal.x / T), floori(g.goal.y / T), g.lead.mode, g.wide, g.park)}
+	_job = {u = 0, g = g, again = again, q = path.start(floori(at.x / T), floori(at.y / T), floori(g.goal.x / T), floori(g.goal.y / T), _common_way(g.units), g.wide, g.park)}
 
 func _group_alive(id: int) -> bool:
 	if id == 0: return false
@@ -1237,7 +1315,7 @@ func _lanes(g: Dictionary, found: Variant, tight: Dictionary) -> Dictionary:
 	var lead: Ent = g.lead
 	var at: Vector2 = from[lead]
 	var park: PackedByteArray = g.park
-	var mode := lead.mode
+	var mode := _common_way(units)
 	var pts := PackedVector2Array()
 	for i: int in found: pts.append(Vector2(i % W, i / W) * T + Vector2(T, T) / 2)
 	if tile_of(goal.x, goal.y) != tile_of(pts[-1].x, pts[-1].y): return out
@@ -1317,9 +1395,9 @@ func _try_shift(u: Ent, dx: float, dy: float) -> void:
 	var ny := u.y + dy
 	if nx < 0 or ny < 0 or nx >= W * T or ny >= H * T: return
 	var ni := tile_of(nx, ny)
-	if not path.passable(ni, u.mode): return
+	if not path.passable(ni, u.way): return
 	var ci := tile_of(u.x, u.y)
-	if ci != ni and not path.step_ok(ci, ni, u.mode): return
+	if ci != ni and not path.step_ok(ci, ni, u.way): return
 	u.x = nx; u.y = ny
 
 func _near_goal(m: Ent) -> bool:

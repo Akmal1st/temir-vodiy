@@ -158,23 +158,21 @@ module.exports = (TB) => {
       t.mast(-0.5, 0, 3.5, 3);
       return { hull: q, turret: t, pivot: [0, 0, 14.5] };
     },
-    // Yengil tank: past ponasimon korpus, odamsiz minora, bitta uzun stvol
+    // Tezkor tank: past va tor korpus, o'tkir burun, orqada ikki turbina, minorasi yassi va orqaroqda, bitta ingichka stvol
     ltank(f) {
-      const q = chassis(f, 13, 9, 5); q.box(-12, -8, -8.5, -6, 5.5, 7.5, G); q.sbox(-3, 5, 6.7, 7.2, 5.5, 6, M.teamB);
-      const t = kit(40, 16, 15);
-      t.cylZ(0, 0, 4.5, 0, 1, M.dark); t.fill(-7, 7, -5.5, 5.5, 1, 5, G, (x, y, z) => { const e = (z - 1) / 4; return x + Math.abs(y) * 0.9 <= 8 - e * 2.5 && x >= -7 + e && Math.abs(y) <= 5.5 - e; });
-      t.box(-8, -5, -4, 4, 1.5, 4, M.dark); t.box(4, 7.5, -1.5, 1.5, 1.5, 4.5, M.steel); t.barrel(6, 17, 0, 3, 0.9);
-      t.box(1, 5, 3, 4.5, 2.5, 4, M.dark); t.cylX(4, 8, 3.8, 3.3, 0.5, M.dark); t.mast(-3, 2.5, 5, 1.5); t.sbox(-5, -1, 3, 4, 4.5, 5, M.teamB); t.antenna(-6, -3, 4, 12);
-      return { hull: q, turret: t, pivot: [-1, 0, 7] };
+      const q = chassis(f, 12, 8, 4.2); q.fill(5, 16, -6, 6, 3, 6.4, G, (x, y, z) => x <= 16 - Math.abs(y) * 0.75 - (z - 3) * 1.8); q.dye(8, 16, -6, 6, 3, 7, (x, y) => y > 1.4);
+      for (const s of [1, -1]) { q.cylX(-14.6, -7, s * 3.4, 6.6, 1.9, M.steel); q.cylX(-15.4, -13.4, s * 3.4, 6.6, 2.3, M.dark); q.cylX(-15.6, -15.2, s * 3.4, 6.6, 1.4, M.lightB); q.box(-10, -7.4, s * 3.4 - 2.1, s * 3.4 + 2.1, 5, 8.8, M.teamB); q.fill(-13, -5, s * 7.4 - 0.5, s * 7.4 + 0.5, 4.4, 9.4, M.teamB, (x, y, z) => z <= 9.4 - (x + 13) * 0.62); }
+      const t = kit(44, 16, 12); t.cylZ(0, 0, 4, 0, 0.8, M.dark); t.fill(-6, 7, -4.8, 4.8, 0.8, 3.8, G, (x, y, z) => { const a = Math.abs(y), h = (z - 0.8) / 3; return x + a * 1.1 <= 7.4 - h * 3.4 && x >= -6 + h && a <= 4.8 - h * 1.2; });
+      t.box(3, 7, -1.2, 1.2, 1.2, 3.6, M.steel); t.barrel(6, 19, 0, 2.4, 0.7); t.antenna(-5, -2.4, 3.6, 9);
+      return { hull: q, turret: t, pivot: [-1.6, 0, 6] };
     },
-    // Og'ir tank: keng korpus, qo'sh avtomat to'p, orqasi kamuflyaj mato bilan yopilgan
+    // Nishonchi tank: keng og'ir korpus, qutichasimon baland minora, bitta juda uzun ikki relsli to'p, tepasida katta optika
     htank(f) {
-      const q = chassis(f, 15, 11, 6, 13); q.sbox(-6, 5, 7.5, 10, 6.5, 8.5, M.steel); q.sbox(-5.5, 4.5, 8, 9.5, 8.5, 9, G); q.box(8, 12, -3, 3, 7.5, 8, M.teamB);
-      const t = kit(46, 20, 17);
-      t.cylZ(0, 0, 6, 0, 1, M.dark); t.hullbox(-9, 8, 7, 1, 6, G, 4, 1, 1.5); t.box(4, 9, -4, 4, 1.5, 5, M.dark); t.sbox(5, 10, 1.2, 3.4, 2, 4.6, M.steel);
-      for (const y of [-2.3, 2.3]) t.barrel(9, 20, y, 3.3, 0.9);
-      t.fill(-11, 1, -7.4, 7.4, 2, 7.6, G, (x, y, z) => { const a = Math.abs(y), t = (z - 2) / 5.6; return a <= 7.4 - Math.max(0, t - 0.45) * 5 && x >= -11 + Math.abs(t - 0.4) * 3 && x <= 1 - Math.max(0, t - 0.5) * 3; }); t.paint(-10, 0, -0.5, 0.5, 6.5, 8, M.steel); t.lens(5.5, 5.4, 4.2, 1.2); t.lens(5.5, -5.4, 4.2, 1.2); t.mast(2.5, -3, 6, 2); t.antenna(-7, 5, 6, 13); t.antenna(-7, -5, 6, 7);
-      return { hull: q, turret: t, pivot: [-2, 0, 8] };
+      const q = chassis(f, 15, 11, 6, 13); q.sbox(-6, 5, 7.5, 10, 6.5, 8.5, M.steel); q.sbox(-5.5, 4.5, 8, 9.5, 8.5, 9, G); q.box(8, 12, -3, 3, 7.5, 8, M.teamB); for (const s of [1, -1]) { q.rod(-13, s * 8, 7, -17.4, s * 9.4, 2.4, 0.9, M.steel); q.box(-18.8, -16.2, s * 9.4 - 1.5, s * 9.4 + 1.5, 1, 2.6, M.dark); }
+      const t = kit(74, 20, 20); t.cylZ(0, 0, 6, 0, 1, M.dark); t.hullbox(-11, 6, 6, 1, 6.6, G, 3, 1.5, 1.2); t.box(-13, -9, -4.4, 4.4, 2, 6, M.dark); t.box(-13.4, -12.8, -3.6, 3.6, 2.6, 5.4, M.steel);
+      t.box(3, 11, -2.6, 2.6, 1.6, 6.2, M.steel); t.box(5, 9, -3, 3, 2.4, 5.4, M.teamB); t.cylX(10, 31, 0, 3.9, 0.75, M.dark); for (const z of [2.7, 5.1]) t.box(10, 30, -1, 1, z - 0.55, z + 0.55, G); for (const x of [13, 18, 23]) { t.box(x, x + 1.6, -1.6, 1.6, 1.8, 6, M.steel); t.box(x + 0.5, x + 1.1, -1.8, 1.8, 3.4, 4.4, M.lightB); } t.box(28, 31.6, -1.9, 1.9, 1.6, 6.2, M.dark); t.box(29, 30, -2.1, 2.1, 2.4, 5.4, M.teamB);
+      t.box(-3, 2.4, 1.4, 4.6, 6.4, 9.6, G); t.lens(3.2, 3, 8, 1.4); t.mast(-6, -2.6, 6.4, 3); t.antenna(-9, 4, 6, 12);
+      return { hull: q, turret: t, pivot: [-3, 0, 8] };
     },
     // Yuruvchi to'p (1-namuna): to'rt bo'g'imli oyoq, qora mexanizmli gavda, ustida mato, oldida qo'sh to'p
     // s — o'tirishi (0..1): gavda yerga tushadi, oyoqlari yon tomonga yoyiladi
@@ -343,8 +341,8 @@ module.exports = (TB) => {
   };
   // Har mashinaning o'z jihozi (q — korpus, t — minora)
   const EXTRA = {
-    ltank(q, t) { t.hatch(-2.2, -2.4, 5, 1.7).peri(1.6, -0.8, 5).smoke(2.4, 4.8, 3).roll(-9, 3.4, 3.2).bolts(-5, 1, 5.2, 1.6); t.cylX(9.5, 10.5, 0, 3, 1.4, M.dark); q.links(9.5, 3, 7).hose(M.steel, 0.35, [12, -4, 5.4], [6, -6.6, 6], [-6, -6.8, 6]); },
-    htank(q, t) { t.hatch(0.6, 2.6, 6, 1.6).peri(3.4, 0.6, 6).smoke(6.4, 6.6, 3.4).bolts(-6, 4, 6.8, 1.6).roll(-10.6, 5, 3, 1.3); t.box(6, 10, -0.6, 0.6, 5, 5.6, M.steel); q.links(11, 3.4, 8).crate(-11.5, 8.8, 6.5, 2, 1.5, 2).crate(-11.5, -8.8, 6.5, 2, 1.5, 2); },
+    ltank(q, t) { t.hatch(-2.4, 0.4, 3.8, 1.5).smoke(1.6, 4, 2.4).bolts(-5, 1, 4.2, 1.4); q.links(8, 3, 5.6); },
+    htank(q, t) { t.hatch(-4.4, -0.6, 6.6, 1.6).smoke(3.4, 5.8, 3).bolts(-9, 2, 5.6, 1.6); q.links(11, 3.4, 8).crate(-11.5, 8.8, 6.5, 2, 1.5, 2).crate(-11.5, -8.8, 6.5, 2, 1.5, 2); },
     arty(q, t) { for (const a of [1, -1]) for (const b of [1, -1]) { q.hose(M.dark, 0.4, [a * 3, b * 4.2, 8], [a * 6.4, b * 7.6, 11], [a * 9.4, b * 9.8, 10]); q.rod(a * 4.4, b * 2.6, 5, a * 8, b * 7.2, 9, 0.6, M.steel); } t.bolts(-6, 3, 4.9, 1.6).crate(-8.4, 0, 1, 1.4, 3.4, 3.4).peri(2.2, 0, 7.4); for (const y of [-0.1]) t.rod(2, y, 7, 9, y, 9.4, 0.5, M.steel); t.hose(M.rust, 0.4, [-2, 4.8, 3], [2, 5, 2], [5, 2.6, 4]); },
     laser(q, t) { for (const y of [-6.5, 6.5]) q.hose(M.violet, 0.45, [-9, y, 6], [-3, y * 1.05, 6.2], [7, y, 6]); t.bolts(-5, 3, 5.4, 1).peri(-2.4, 0, 6).hose(M.dark, 0.5, [-6, 2, 4.6], [-3, 4.6, 4.4], [3, 3, 3], [5, 1.4, 3.6]).hose(M.dark, 0.5, [-6, -2, 4.6], [-3, -4.6, 4.4], [3, -3, 3], [5, -1.4, 3.6]); t.sbox(-8.4, -5, 2.6, 3.4, 1.6, 4, M.steel); q.links(10.5, 2.6, 7); },
     flame(q, t) { q.hose(M.rust, 0.55, [-2, 3.2, 9], [0, 3.6, 9], [1, 3, 7.4]).hose(M.rust, 0.55, [-2, -3.2, 9], [0, -3.6, 9], [1, -3, 7.4]); for (const y of [-3.2, 3.2]) { q.cylZ(-7, y, 0.8, 11, 12, M.steel); q.cylZ(-7, y, 1.2, 12, 12.4, M.gold); } q.sbox(-12, -2, 5.4, 5.9, 7.6, 8.2, M.steel); t.smoke(1.4, 3.7, 3).bolts(-3, 2, 3.8, 1.4).peri(1.4, 0, 4.5); for (const y of [-7.4, -4.4, 4.4, 7.4]) q.box(14, 14.6, y - 0.4, y + 0.4, 3.6, 4.4, M.dark); },
@@ -376,8 +374,8 @@ module.exports = (TB) => {
   // Jamoa rangidagi plitalar va qo'shimcha qirrali zirh; EXTRA dan oldin ishlaydi (y — mutlaq qiymat)
   const LIVERY = {
     scout(q, t) { q.dye(-8, 8, -8, 8, 0, 16, (x, y, z) => y > 4.9 && Math.hypot(x, z - 7.5) > 4.2); t.eyes(1.6, 0.5, 2.6, 2.2); t.dye(-2, 2, -3, 3, 1, 4, (x, y) => y > 1.6); },
-    ltank(q, t) { t.cheeks(-5, 3.6, 4.4, 1.2, 5); t.dye(-8, 8, -8, 8, 3, 6, (x, y) => y > 2.4 && x > -4.4); t.eyes(5, 1.8, 3, 3.8); t.facet(5, 9.6, -1.9, 1.9, 1.4, 4.8, G, 2.3); },
-    htank(q, t) { t.cheeks(-4, 6, 5.8, 1.6, 6); t.dye(-12, 1, -8, 8, 2, 9, (x, y, z) => y > 3 && x > -8.4 && z > 3.6); t.dye(0, 9, -9, 9, 3, 7, (x, y) => y > 5); t.eyes(6.6, 3.6, 4.8, 5); },
+    ltank(q, t) { t.dye(-7, 8, -6, 6, 1, 5, (x, y) => y > 2.2 && x < 3); t.eyes(4.2, 1, 2, 2.4); },
+    htank(q, t) { t.cheeks(-8, 2, 5.2, 1.6, 6); t.dye(-10, 3, -8, 8, 2, 9, (x, y, z) => y > 3.4 && x > -7); t.dye(-3, 1, 1, 5, 6, 10); t.eyes(5, 3, 4.4, 4.6); },
     arty(q, t) { t.dye(-9, 8, -7, 7, 3, 9, (x, y) => y > 1.6 && x > -6 && x < 3.4); t.eyes(5.4, 0.8, 2.2, 4.4); },
     laser(q, t) { t.dye(-8, 7, -7, 7, 0, 8, (x, y, z) => x > -4.4 && x < 2.6 && y > 1); t.eyes(5, 2, 3.2, 4); t.sfacet(-4, 3, 4.6, 6.8, 0.8, 3.4, G, 2.3); },
     flame(q, t) { t.cheeks(-3.4, 2.6, 3.4, 1.2, 4.6); t.dye(-5, 4, -6, 6, 3, 6, (x, y) => y > 2); t.eyes(3.4, 1.6, 2.6, 3.6); },
@@ -402,8 +400,8 @@ module.exports = (TB) => {
   const mg = (t, x, y, z) => { t.cylZ(x, y, 0.5, z, z + 1.4, M.steel); t.box(x - 1.6, x + 1, y - 0.5, y + 0.5, z + 1.4, z + 2.4, M.dark); t.cylX(x + 1, x + 5, y, z + 2, 0.35, M.steel); t.cylX(x + 4.2, x + 5.2, y, z + 2, 0.5, M.dark); t.box(x - 0.8, x + 0.4, y + 0.5, y + 1.5, z + 1.3, z + 2.3, G); };
   const tail = (q, L, w, h) => { for (const s of [1, -1]) { q.box(-L - 0.3, -L + 0.4, s * (w - 2) - 0.8, s * (w - 2) + 0.8, h, h + 0.9, M.lightR); q.box(-L - 0.9, -L, s * (w - 5) - 0.4, s * (w - 5) + 0.4, h - 2, h - 0.8, M.steel); } };
   const MORE = {
-    ltank(q, t) { tail(q, 13, 9, 4.6); mg(t, -1.6, -2.4, 6); vent(q, -10, 0, 7.4, 1.6, 2.6); t.sbox(-6.6, -5, 4.2, 4.8, 2.4, 4, M.steel); t.box(4.4, 6.4, -0.3, 0.3, 4.6, 5.2, M.dark); },
-    htank(q, t) { tail(q, 15, 11, 5.4); mg(t, 1, 2.4, 7); t.sbox(-8, -2, 6.6, 7.6, 3.4, 4, M.steel); for (const x of [-7.6, -5.6, -3.6]) t.sbox(x, x + 1, 7.2, 7.9, 3, 4.6, M.dark); },
+    ltank(q, t) { tail(q, 12, 8, 3.6); t.box(2.4, 5.4, -0.3, 0.3, 3.6, 4.2, M.dark); for (const s of [1, -1]) for (const x of [-13, -11.6]) q.cylX(x, x + 0.4, s * 3.4, 6.6, 2.2, M.steel); },
+    htank(q, t) { tail(q, 15, 11, 5.4); t.sbox(-8, -2, 6, 7, 3.4, 4, M.steel); for (const x of [15.6, 20.6, 25.4]) t.box(x, x + 0.4, -1.2, 1.2, 2.1, 5.7, M.dark); t.hose(M.dark, 0.4, [-9, -3, 6], [-2, -4, 7.4], [5, -2.6, 6]); },
     laser(q, t) { tail(q, 13, 9, 4.6); for (const x of [6.4, 8.9, 11.4]) t.cylX(x, x + 0.4, 0, 3.4, 2.3, M.steel); for (const a of [-1.7, 1.7]) t.rod(4, a, 4.8, 13.4, a, 4.8, 0.3, M.steel); },
     flame(q, t) { for (const s of [1, -1]) for (const x of [-11, -6.4, -3]) q.box(x, x + 0.4, s * 3.2 - 2.5, s * 3.2 + 2.5, 8, 9.4, M.steel); q.box(-7.6, -6, -0.7, 0.7, 7, 10, M.steel); t.cylX(3.4, 9, 1.5, 3.6, 0.35, M.gold); q.sbox(13.6, 14.2, 6.4, 8, 5, 6.2, M.lightB); },
     cryo(q, t) { tail(q, 13, 9, 4.6); for (const s of [1, -1]) for (const x of [-8, -4, 1.6]) q.box(x, x + 0.4, s * 7.4 - 1.7, s * 7.4 + 1.7, 7, 8.8, M.steel); for (const x of [3.4, 6.6, 8.8]) t.cylX(x, x + 0.4, 0, 3, 1.6, M.dark); },

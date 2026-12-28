@@ -738,11 +738,13 @@ func _part(it: Item, key: String, pos: Vector2, a := 1.0) -> void:
 func _put(it: Item, p: Array, pos: Vector2, a := 1.0) -> void:
 	it.parts.append([p[0], p[1], pos, a])
 
+var clock := -1.0   # sinov soatni o'zi suradi: haqiqiy vaqtni kutib o'tirmaydi
+
 ## Birlikning ekranda ko'rsatilgan harakati (kadrlar vaqtdan emas, shundan olinadi):
 ## [joyi, bosgan masofasi, tezligi, yo'nalishi, vaqti, burilish tezligi, og'ish kadri, balandligi, minora yo'nalishi, og'ishi, og'ish nishoni, kuzov ko'tarilishi]
 func _gait(e: Ent) -> Array:
 	var at := U.to_world(ent_pos(e))
-	var t := Time.get_ticks_usec() / 1e6
+	var t := clock if clock >= 0 else Time.get_ticks_usec() / 1e6
 	var g: Array = _gaits.get(e.id, [])
 	if g.is_empty() or t - g[4] > 0.5 or at.distance_squared_to(g[0]) > 900:
 		g = [at, float(e.id * 7 % 40), 0.0, e.dir, t, 0.0, 0, e.alt(), e.tdir, Vector2.ZERO, 0, 0.0]
@@ -799,16 +801,32 @@ func _walk(e: Ent) -> Array:
 	var stand: bool = g[2] <= 6 and (e.infantry or m.legs > 0)
 	return [fposmod(g[1] / m.stride, 1.0) if m.stride > 0 and not stand else -1.0, g[3]]
 
+## Suvdagi robot: gavdasi DIP pikselga cho'kadi, suv ostidagi qismi kesiladi, soyasi yo'q
+const DIP := 8
+var _dips := {}
+func _dipped(p: Array) -> Array:
+	var s: Sprites.Spr = p[0]
+	if not _dips.has(s):
+		var o := Sprites.Spr.new()
+		o.page = s.page
+		o.off = s.off
+		o.src = Rect2(s.src.position, Vector2(s.src.size.x, minf(s.src.size.y, 1 - s.off.y)))   # oyog'i turgan nuqtadan DIP piksel yuqorida kesiladi
+		o.src.size.y = maxf(4, minf(o.src.size.y, s.src.size.y - DIP))
+		_dips[s] = [o, null]
+	return _dips[s]
+
 const LOW := 6.0   # shundan pastda samolyot yerda turgan sprite bilan chiziladi
 
 func _unit_parts(it: Item) -> void:
 	var e := it.e
 	if e.naval: it.pos.y += sin(clk * 2 + e.id) * 0.8
-	var al := 0.4 if e.cloaked else 1.0
+	var al := 0.2 if S.under_bridge(e) else 0.4 if e.cloaked else 1.0   # ko'prik ostidagisi ustidan bilinar-bilinmas ko'rinadi
 	if e.infantry:
 		if e.is_air(): it.pos.y += sin(clk * 3 + e.id) * 1.2
 		var w := _walk(e)
-		_put(it, Sprites.unit_pair(e, clk, w[0], w[1]), it.pos, al)
+		var pic: Array = Sprites.unit_pair(e, clk, w[0], w[1])
+		if S.wading(e): _put(it, _dipped(pic), it.pos + Vector2(0, DIP), al)
+		else: _put(it, pic, it.pos, al)
 		return
 	var m: Dictionary = Sprites.models[Sprites.look(e)]
 	var pos := it.pos
@@ -880,6 +898,13 @@ func _draw_wakes(n: Node2D) -> void:
 			if age < 1.1:   # vint ortidagi ko'pik
 				mid.append_array([U.to_screen(a[1].x, a[1].y), U.to_screen(b[1].x, b[1].y)])
 				mid_cols.append(Color(foam, 0.5 * (1 - age / 1.1) * b[4]))
+	# suv kechayotgan robot atrofidagi halqa
+	for it in _ground:
+		if it.e == null or not it.e.infantry or not S.wading(it.e): continue
+		var p := it.pos + Vector2(0, 2)
+		var w := 8.0 + sin(clk * 4 + it.e.id) * 1.0
+		pts.append_array([p + Vector2(-w, 0), p + Vector2(-2, 2), p + Vector2(w, 0), p + Vector2(2, 2)])
+		cols.append_array([Color(foam, 0.8), Color(foam, 0.8)])
 	# tumshuqdagi to'lqin
 	for it in _ground:
 		if it.e == null or not it.e.naval or not it.e.is_unit: continue

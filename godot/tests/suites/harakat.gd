@@ -155,6 +155,7 @@ func holatlar() -> void:
 	var near := func(u: Ent, p: Vector2) -> bool: return Vector2(u.x, u.y).distance_to(p) < 32
 	var mk := func(o: int, k: String, x: float, y: float) -> Ent: return S.create_unit(o, k, at.call(x, y).x, at.call(x, y).y)
 	# holatlar: nishon ko'rinadi, lekin otish masofasidan tashqarida (5.5 < 5.9)
+	for p in S.players: p.split = false   # umumiy tank: masofasi 5.5
 	for e in S.entities: if e.is_unit: e.dead = true
 	S.step(U.TICK)
 	var res := {}

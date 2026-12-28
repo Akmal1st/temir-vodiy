@@ -172,6 +172,10 @@ static func _engage(S: Sim, u: Ent, t: Ent, dt: float) -> void:
 		else: S.route(u, t.x, t.y)
 	S.move_along(u, dt)
 
+## Nishonchi tank: shuncha soniya qimirlamay turgan bo'lsa, o'qi kuchliroq (def.aim)
+static func aimed_at(S: Sim, u: Ent) -> bool:
+	return u.is_unit and u.def.has("aim") and S.time - u.still_t >= u.def.aim.time
+
 ## who — otayotgan obyekt turi (binodagi robot bo'lsa — o'sha robot): ovozi shunga qarab
 static func fire(S: Sim, src: Ent, t: Ent, w: Dictionary, from := Vector2.INF, who := "") -> void:
 	if who == "": who = src.kind
@@ -182,6 +186,8 @@ static func fire(S: Sim, src: Ent, t: Ent, w: Dictionary, from := Vector2.INF, w
 	var my := p.y + sin(ang) * r
 	var dmg: float = w.dmg * (1 + 0.25 * src.rank())
 	if src.is_unit: dmg *= S.players[src.owner].up("ammo")
+	var aimed := aimed_at(S, src)
+	if aimed: dmg *= src.def.aim.mult
 	if src.cloaked and ambusher(S, src):
 		dmg *= src.def.ambush.mult
 		var bot := S.bot_of(t.owner)
@@ -259,6 +265,8 @@ static func fire(S: Sim, src: Ent, t: Ent, w: Dictionary, from := Vector2.INF, w
 					dur = maxf(0.08, U.hyp(tx - mx, ty - my) / w.speed), dmg = dmg, warhead = w.warhead, splash = w.get("splash", 0.0),
 					owner = src.owner, src = src.id, z0 = mz, z1 = tz})
 				if w.has("quake"): S.projectiles[-1].quake = w.quake
+				if w.has("stun"): S.projectiles[-1].stun = w.stun
+			if aimed: S.fx("beam", mx, my, 0.18, 0, mz).merge({src = tip, x2 = t.x, y2 = t.y, z2 = tz, col = Color("bfefff")})   # aniq o'q izi
 			S.sound("shot_" + who, src.x, src.y)
 
 static func update_projectiles(S: Sim, dt: float) -> void:
@@ -301,6 +309,9 @@ static func update_projectiles(S: Sim, dt: float) -> void:
 
 ## Seysmik zarba yerdagi birliklarni sekinlashtiradi
 static func _quake(S: Sim, e: Ent, p: Dictionary) -> void:
+	if p.has("stun") and e.infantry and not e.is_air():   # Hujum tanki: robot dovdiraydi
+		e.slow_k = maxf(p.stun.slow, e.slow_k if e.slow_t > S.time else 0.0)
+		e.slow_t = maxf(e.slow_t, S.time + p.stun.dur)
 	if not p.has("quake") or not e.is_unit or e.mode != Pathfinder.LAND: return
 	e.slow_k = maxf(p.quake.slow, e.slow_k if e.slow_t > S.time else 0.0)
 	e.slow_t = maxf(e.slow_t, S.time + p.quake.dur)
@@ -355,6 +366,7 @@ static func damage(S: Sim, t: Ent, raw: float, warhead: String, src: Ent, p_owne
 	if amt <= 0: return
 	if t.is_unit: amt *= (1.0 if warhead == "super" else PACE) * (1 - 0.1 * t.rank()) * (minf(S.players[t.owner].up("armor"), S.players[t.owner].up("body")) if t.infantry else S.players[t.owner].up("armor"))
 	if t.mark_t > S.time: amt *= 1.25
+	if t.is_unit and t.def.has("evade") and t.moving() and warhead != "super": amt *= t.def.evade   # Tezkor tank: yurib ketayotganda
 	if t.dig >= 1:   # qalqon oldindan saqlaydi, tepadan tushgan snaryad esa qimirlamay turganga to'liq tegadi; olovga ta'siri yo'q
 		if warhead == "artillery": amt *= t.def.dig.shell
 		elif warhead != "fire" and warhead != "super": amt *= t.def.dig.armor
@@ -407,7 +419,8 @@ static func kill(S: Sim, e: Ent, killer: int, src: Ent) -> void:
 				src.kills += 1
 				if src.owner == 0 and src.rank() > was: S.sound("rank", src.x, src.y)
 		if e.infantry:
-			S.fx("corpse", e.x, e.y, 6).merge({team = e.owner, kind = e.kind, dir = e.dir})
+			if S.wading(e): S.fx("exp", e.x, e.y, 0.5, 9)   # suvga yiqilgani cho'kadi
+			else: S.fx("corpse", e.x, e.y, 6).merge({team = e.owner, kind = e.kind, dir = e.dir})
 			S.sound("botdie", e.x, e.y)
 		elif e.is_air() and not e.landed:
 			# urilgan samolyot alanga ichida qulaydi, yerga tekkanda portlaydi (faqat ko'rinish: hisobda u shu zahoti yo'q)
@@ -637,7 +650,7 @@ static func update_ruins(S: Sim, dt: float) -> void:
 			r.rep = 0.0
 			continue
 		# ostidan kema o'tayotgan bo'lsa, u chiqib ketguncha kutiladi
-		if r.rep + dt >= 20 and S.entities.any(func(u: Ent) -> bool: return u.is_unit and u.naval and not u.dead and r.tiles.has(S.tile_of(u.x, u.y))): continue
+		if r.rep + dt >= 20 and S.entities.any(func(u: Ent) -> bool: return u.is_unit and u.naval and u.way != Pathfinder.SUB and not u.dead and r.tiles.has(S.tile_of(u.x, u.y))): continue
 		r.rep += dt
 		if r.rep >= 20:
 			S.create_bridge(r.tiles).seen = true
@@ -654,6 +667,7 @@ static func update_unit(S: Sim, u: Ent, dt: float) -> void:
 	if u.rank() >= 2 and u.hp < u.max_hp: u.hp = minf(u.max_hp, u.hp + u.max_hp * 0.02 * dt)
 	if d.has("shield") and S.time - u.hit_t >= d.shield.delay: u.shield = minf(d.shield.max, u.shield + d.shield.regen * dt)
 	if d.has("cloak") or d.has("sub") or ambusher(S, u) or u.infantry and S.players[u.owner].perks.has("ambush"): _cloak(S, u)
+	if d.has("aim") and u.moving(): u.still_t = S.time
 	if d.has("ram") and S.time >= u.ram_t and (u.stance != Ent.CEASE or u.order == "attack"): _try_ram(S, u)
 	# Bo'sh birlik navbatdagi buyruqqa o'tadi; o'q-dorisiz samolyot avval qayta qurollanadi
 	if u.order == "idle" and not u.queue.is_empty() and not (u.plane and u.ammo <= 0): S.next_order(u)
@@ -774,12 +788,12 @@ static func _cloak(S: Sim, u: Ent) -> void:
 	var lurker := ambusher(S, u)
 	var sub := u.flag("sub")
 	var before := u.cloaked
-	if sub: u.cloaked = S.time - u.fired_t >= 3
+	if sub: u.cloaked = S.time - u.fired_t >= 3 and (not S.in_shoal(u) or S.under_bridge(u))   # sayoz suvda yashirina olmaydi
 	else:
 		var p := Vector2(u.x, u.y)
 		if u.still_pos == Vector2.INF or absf(p.x - u.still_pos.x) + absf(p.y - u.still_pos.y) > 0.3: u.still_t = S.time
 		u.still_pos = p
-		u.cloaked = S.time - u.still_t >= 2 and S.time - u.fired_t >= ((u.def.ambush.wood if S.in_cover(u) else u.def.ambush.hide) if lurker else 2) and (lurker or u.def.has("cloak") or S.in_cover(u))   # Chayon darasi robotlari faqat o'rmonda
+		u.cloaked = not S.wading(u) and S.time - u.still_t >= 2 and S.time - u.fired_t >= ((u.def.ambush.wood if S.in_cover(u) else u.def.ambush.hide) if lurker else 2) and (lurker or u.def.has("cloak") or S.in_cover(u))   # Chayon darasi robotlari faqat o'rmonda
 	u.rev.fill(false)
 	if not u.cloaked and not lurker: return
 	var near := 2 if sub or lurker and S.in_cover(u) else 3

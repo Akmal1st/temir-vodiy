@@ -21,6 +21,7 @@ const PAGES: Array[Array] = [
 	["Quriş", "building", [
 		["building", "Bino va qöşin", ["Ikonkani bosing (Shift: 5 ta), öng tugma: bekor qiliş.", "Bino tayyor bölgaç, ikonkani yana bosib yoki oçiq bölim harfi bilan xaritaga joylang.", "Zavod tanlansa, uning bölimi özi oçiladi."]],
 		["defense", "Devor", ["Navbatsiz, bölagi $25: xaritada sudrab çiziq torting, Shift bilan törtburçak halqa.", "Öng tugma yoki Esc tugatadi. Töp va raketa devorni buzadi, öq va olov buzmaydi."]],
+		["airsea", "Suv", ["Qirğoqqa tegib turgan suv sayoz, qolgani çuqur.", "Robotlar sayoz suvdan 2 baravar sekin keçadi. Tor daryoni keçib bölmaydi, köprik kerak.", "Esminets va Radar kreyseri faqat çuqur suvda suzadi, Patrul kemasi hamma suvda.", "Suvosti kemasi butun köprik ostidan ötadi, sayoz suvda esa körinib qoladi."]],
 		["airsea", "Suvga quriş", ["Kema zavodi faqat suvga quriladi va oçiq suv kerak.", "Elektr stansiyasi va köp minoralar suvda ponton ustida turadi. Ponton quriliş maydonini kengaytirmaydi."]],
 		["repair", "Ta'mir va sotiş", ["Kalit yoki yorliq tugmasini, keyin binoni bosing. Xira kursor: bu yerda bölmaydi.", "Ustaxona yonidagi birliklar tez, Texnika zavodi yonidagi texnika sekinroq tiklanadi: ozroq pul ketadi."]],
 		["boost", "Kuçaytiriş", ["Tadqiqot markazidan keyin U ni, keyin binoni bosing. Narxi binonikidan 2 baravar, bino 20-40 soniya işlamaydi.", "Robot va Texnika zavodidan çiqqanlar Veteran böladi, stansiya 3 baravar köp energiya beradi.", "Minoralar kuçliroq va uzoqroq otadi. Ştab, superqurol va devor kuçaytirilmaydi."]],

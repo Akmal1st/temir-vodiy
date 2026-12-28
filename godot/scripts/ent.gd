@@ -38,6 +38,7 @@ var mark_t := 0.0         # Soya-android belgisi
 var radius := 0.0
 var speed := 0.0
 var mode := 0             # Pathfinder.LAND / WATER / AIR
+var way := -1             # yo'l qatlami: mode yoki FOOT / DEEP / SUB (Sim.way_of)
 var infantry := false
 var naval := false
 var plane := false

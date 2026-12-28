@@ -303,7 +303,9 @@ vec3 ground(vec2 s, ivec2 p, int m, float pick, inout float sea) {
 		sea = 0.35 + 0.6 * d / 32.0;
 		col = water[0] * (v < 0.4 ? 0.91 : v > 0.6 ? 1.07 : 1.0);
 		if (!plain) {
-			if (near_land(w, 26.0)) col = mix(water[0], water[1], near_land(w, 21.0) ? 1.0 : 0.55);
+			// sayoz suv (qirg'oqdan bir katak, `Sim.shoal`) chuqurdan ochroq: robot kecha oladigan joy bilinib tursin
+			if (near_land(w, 31.0)) col = mix(water[0], water[1], near_land(w, 26.0) ? 1.0 : 0.6);
+			if (near_land(w, 22.0)) col = mix(water[1], water[2], 0.2);
 			if (near_land(w, 14.0)) col = mix(water[1], water[2], 0.45);
 			// sayoz tub: qum, mayda tosh va suv o'ti
 			if (d < 26.0) { float hs = hash(p.x / 2, p.y, 57); if (hs > 0.94) col = mix(col, sand[2], 0.3); else if (hs < 0.07) col *= 0.86; if (b.g > 0.6 && d > 11.0 && (p.x + p.y) % 3 == 0) col = mix(col, forest[0], 0.35); }

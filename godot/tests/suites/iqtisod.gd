@@ -115,7 +115,7 @@ func yaxshilash() -> void:
 	p.research_p = DB.upgrades.engine.cost - 1
 	_run(S, 1)
 	ok(p.upgrades.has("engine") and is_equal_approx(tank.speed, speed * 1.15), "motor")
-	ok(is_equal_approx(S.create_unit(0, "ltank", hq.x, hq.y + 150).speed, DB.units.ltank.speed * 1.15) and bot.speed == DB.units.rifle.speed, "yangi birlik tezligi")
+	ok(is_equal_approx(S.create_unit(0, "ltank", hq.x, hq.y + 150).speed, p.def_of("ltank").speed * 1.15) and bot.speed == DB.units.rifle.speed, "yangi birlik tezligi")
 	# ta'sirlar
 	var hurt := func(u: Ent) -> float:
 		u.hp = u.max_hp
@@ -523,7 +523,7 @@ func koloniya_afzallik() -> void:
 		var tank := S.create_unit(0, "ltank", 900, 900)
 		var bot := S.create_unit(0, "rifle", 900, 950)
 		var truck := S.create_unit(0, "harvester", 900, 990)
-		ok(is_equal_approx(tank.speed, DB.units.ltank.speed * float(p.perks.get("speed", 1.0))), "%s: tank tezligi %f" % [id, tank.speed])
+		ok(is_equal_approx(tank.speed, tank.def.speed * float(p.perks.get("speed", 1.0))), "%s: tank tezligi %f" % [id, tank.speed])
 		ok(is_equal_approx(bot.speed, DB.units.rifle.speed) and is_equal_approx(truck.speed, DB.units.harvester.speed), id + ": robot yoki yig'uvchi tezligi o'zgargan")
 		S.close()
 	var F := Sim.new(77, 74, 1, "normal", "fort")

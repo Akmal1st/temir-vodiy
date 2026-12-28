@@ -1,7 +1,7 @@
 extends Node
 ## Oynasiz sinovlarni yurgizuvchi. Sinovlar tests/suites/*.gd da, umumiy asosi tests/suite.gd.
 ## godot --headless --path godot res://tests/tests.tscn -- <nom>...
-## nom: to'plam (jang — hamma KERAK sinovi), sinov (jang.minoralar yoki minoralar), parametrli (koloniya=arctic, match=3:x-wall), royxat
+## nom: to'plam yoki uning bo'lagi (jang, jang+1+3 — uchdan birinchi bo'lagi: parallel yurgizish uchun), sinov (jang — hamma KERAK sinovi), sinov (jang.minoralar yoki minoralar), parametrli (koloniya=arctic, match=3:x-wall), royxat
 
 const SUITES: Array[String] = ["xarita", "harakat", "iqtisod", "jang", "saqlash", "kampaniya", "raqib", "korinish"]
 
@@ -17,6 +17,14 @@ func _ready() -> void:
 	get_tree().quit(1 if fails else 0)
 
 func _pick(name_: String) -> void:
+	if name_.count("+") == 2:   # to'plam bo'lagi
+		var part := name_.split("+")
+		var n := 0
+		for t: String in load("res://tests/suites/%s.gd" % part[0]).TESTS:
+			if load("res://tests/suites/%s.gd" % part[0]).TESTS[t] != "kerak": continue
+			if n % int(part[2]) == int(part[1]) - 1: _one(part[0], t, "")
+			n += 1
+		return
 	var id := name_.get_slice("=", 0)
 	var arg := name_.substr(id.length() + 1)
 	var found := false

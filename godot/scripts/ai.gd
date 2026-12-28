@@ -185,7 +185,7 @@ func _pick(opts: Array[String]) -> String:
 	var w: Array[float] = []
 	var sum := 0.0
 	for o in opts:
-		var d: Dictionary = DB.units[o]
+		var d := S.players[me].def_of(o)
 		var v := 1.0
 		if total > 0:
 			for k: String in enemy:
@@ -633,8 +633,9 @@ func _train(p: Player, harvesters: int) -> void:
 		if p.queues.naval.list.is_empty() and p.credits > 500 + reserve: _sea_ship(p, c)
 	elif c.has("shipyard") and p.queues.naval.list.is_empty() and p.credits > 1200 and randf() < 0.4:
 		var ships: Array[String] = ["gunboat"]
-		if Economy.has(p, "airfield"): ships.append("destroyer")
-		if _can("cruiser" if f == 0 else "sub"): ships.append("cruiser" if f == 0 else "sub")
+		var deep := not S.tide or S._deep_near(me)
+		if deep and Economy.has(p, "airfield"): ships.append("destroyer")
+		if (deep or f == 1) and _can("cruiser" if f == 0 else "sub"): ships.append("cruiser" if f == 0 else "sub")
 		var ship: String = ships.pick_random()
 		if smart() and ships[-1] in ["cruiser", "sub"] and not made.has(ships[-1]): ship = ships[-1]
 		if Economy.enqueue(S, me, ship): made[ship] = true
@@ -653,9 +654,10 @@ func _fleet() -> Array[Ent]:
 
 func _sea_ship(p: Player, c: Dictionary) -> void:
 	var ships: Array[String] = ["gunboat"]
-	if _can("destroyer"): ships.append_array(["destroyer", "destroyer"])   # qirg'oqdagi binolarni uzoqdan uradi
+	var deep := not S.tide or S._deep_near(me)   # sayoz ko'lda yirik kema suza olmaydi
+	if deep and _can("destroyer"): ships.append_array(["destroyer", "destroyer"])   # qirg'oqdagi binolarni uzoqdan uradi
 	var own := "cruiser" if p.faction == 0 else "sub"
-	if _can(own) and (own == "sub" or enemy.keys().any(func(k: String) -> bool: return DB.units[k].get("air", false))): ships.append(own)
+	if _can(own) and (deep or own == "sub") and (own == "sub" or enemy.keys().any(func(k: String) -> bool: return DB.units[k].get("air", false))): ships.append(own)
 	var ship := _pick(ships)
 	if Economy.enqueue(S, me, ship):
 		made[ship] = true
@@ -686,7 +688,7 @@ func _sail(base: Vector2) -> void:
 		if u.wave:
 			if u.hp < u.max_hp * 0.35 and yard:
 				u.wave = false
-				var back := S.path.nearest_free(int(yard.x / T), int(yard.y / T), int(u.x / T), int(u.y / T), 8, Pathfinder.WATER)
+				var back := S.path.nearest_free(int(yard.x / T), int(yard.y / T), int(u.x / T), int(u.y / T), 8, u.way)
 				if back.x >= 0: S.order_move(u, back.x * T + T / 2.0, back.y * T + T / 2.0)
 			else: strike.append(u)
 		elif u.hp >= u.max_hp * (0.9 if yard and S.players[me].credits > 300 else 0.35) and u.order == "idle" and u.target == 0: ready_.append(u)
