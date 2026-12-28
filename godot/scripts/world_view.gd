@@ -1358,6 +1358,13 @@ func _draw_marks() -> void:
 	var v := view.grow(40)
 	for i in 3: if not _track_lines[i].is_empty(): n.draw_multiline(_track_lines[i], Color(look.track, [0.24, 0.16, 0.08][i]), 2)
 	_draw_wakes(n)
+	for k in S.strikes:
+		if k.kind == "tremor": _draw_cracks(n, k.x, k.y, k.radius * T, minf(1, k.t / k.delay), 1.0)
+		elif k.kind == "frost":
+			var at := U.to_screen(k.x, k.y)
+			var ice := minf(1, k.t / k.delay)
+			for i in 3: _pix_disc(n, at, k.radius * T * 1.414 * ice * (1 - i * 0.14), Color(0.72, 0.9, 1, 0.16))
+	for f in S.effects: if f.type == "crack": _draw_cracks(n, f.x, f.y, f.r, 1.0, minf(1, (f.dur - f.t) / 3.0))
 	for k in S.strikes: if k.kind == "tunnel" and k.t < k.delay: _pit(n, U.to_screen(k.x, k.y), 6 + 20 * minf(1, k.t / k.delay), int(k.x) & 3, 1.0, true)
 	for c: Dictionary in S.craters:
 		var at := U.to_screen(c.x, c.y)
@@ -1410,7 +1417,7 @@ func _draw_decals() -> void:
 var _glints := {}   # suv katagi -> yaltirashning tasodifiy sonlari
 var _round := PackedVector2Array()
 func _ellipse(n: Node2D, c: Vector2, rx: float, col: Color) -> void:
-	if _round.is_empty(): for k in 25: _round.append(Vector2(cos(k / 24.0 * TAU), sin(k / 24.0 * TAU) / 2))
+	if _round.is_empty(): for k in 73: _round.append(Vector2(cos(k / 72.0 * TAU), sin(k / 72.0 * TAU) / 2))
 	n.draw_polyline(Transform2D(0, Vector2(rx, rx), 0, c) * _round, col, 1.0)
 
 func _draw_item(n: Node2D, it: Item) -> void:
@@ -1626,6 +1633,7 @@ func _draw_shot(p: Dictionary) -> void:
 ## Otilib chiqqan parchalar: yoy bo'ylab uchib, yerga tushadi. Tartibi v dan, shuning uchun har kadrda bir xil yo'l
 func _debris(x: float, y: float, z: float, r: float, k: float, v: int, n: int, wet := false) -> void:
 	for i in n:
+		if k < 0.08 and i % 2 == 0 and not wet: continue   # chaqnash ichida qora nuqta bo'lib ko'rinmasin
 		var h := U.hash2(v, i, 41)
 		var dir := Vector2.from_angle(U.hash2(v, i, 42) * TAU) * r * (0.8 + h * 2.4)
 		var top := r * (0.9 + U.hash2(v, i, 43) * 1.9)
@@ -1633,6 +1641,7 @@ func _debris(x: float, y: float, z: float, r: float, k: float, v: int, n: int, w
 		for s: float in [maxf(0, k - 0.07), k]:
 			var o := dir * (1 - (1 - s) * (1 - s))
 			q.append(U.to_screen(x + o.x, y + o.y, z * (1 - s * s) + top * 4 * s * (1 - s)))
+		q[0] = q[1] - (q[1] - q[0]).limit_length(6.0 if i % 2 or wet else 2.0)   # qora parchalar — bo'lak, nina emas
 		var c := Color(0.85, 0.94, 1, 0.9 * (1 - k)) if wet else Color(1, 0.86 - k * 0.55, 0.45 - k * 0.4, 1 - k * k) if i % 2 else Color(0.13, 0.12, 0.12, 1 - k * k * k)
 		_bit(q[0], q[1] + Vector2(1, 0), c)
 
@@ -2174,25 +2183,22 @@ func _draw_strike(st: Dictionary) -> void:
 	_ellipse(_over, p, r, c)
 	_ellipse(_over, p, r * (1 - k), c)
 	if st.kind == "frost":
-		# ayoz: markazga yig'ilayotgan qor uchqunlari
-		_disc(p, r, Color(0.65, 0.89, 1, 0.22 * k))
-		for i in 26:
+		# ayoz: markazga yog'ilayotgan qor (yerdagi qirov _draw_marks da, birliklar ostida)
+		for i in 44:
 			var a := i * 2.4
-			var q := p + Vector2(cos(a), sin(a) * 0.5) * r * (0.25 + 0.75 * U.hash2(i, 7)) - Vector2(0, 150 * (1 - k) * (0.4 + U.hash2(i, 3)))
-			_over.draw_rect(Rect2(q, Vector2(2, 2)), Color(0.9, 0.98, 1, 0.9))
+			var fall := fposmod(U.hash2(i, 3) + clk * 0.9, 1)
+			var q := p + Vector2(cos(a), sin(a) * 0.5) * r * sqrt(U.hash2(i, 7)) + Vector2(sin(clk * 3 + i) * 4, -70 * (1 - fall))
+			_flake(q.round(), i % 3 == 0, minf(1, k * 3) * minf(1, fall * 5))
 		return
 	if st.kind == "tremor":
-		# yer yorilib boradi: markazdan tarqaladigan siniq yoriqlar
-		for i in 9:
-			var q := p
-			var a := i * TAU / 9 + U.hash2(i, 5) * 0.5
-			for j in 6:
-				if j / 6.0 > k: break
-				a += (U.hash2(i, j + 11) - 0.5) * 1.1
-				var to := q + Vector2(cos(a), sin(a) * 0.5) * r / 6
-				_over.draw_line(q, to, Color("1b130c"), 4 - j * 0.5)
-				_over.draw_line(q + Vector2(0, 1), to + Vector2(0, 1), Color(0.88, 0.55, 0.25, 0.7), 1)
-				q = to
+		# yoriqlarning o'zi yerda (_draw_marks): bu yerda faqat ulardan otilgan tuproq
+		for w: Array in _cracks(st.x, st.y, st.radius * T):
+			for i in range(0, w[0].size(), 5):
+				var born: float = w[1] + float(i) / w[0].size() * (1 - w[1])
+				var u := (k - born) * 2.6
+				if u <= 0 or u >= 1: continue
+				var h := U.hash2(i, int(w[0][0].x), 9)
+				_over.draw_rect(Rect2((w[0][i] + Vector2((h - 0.5) * 18 * u, -4 * u * (1 - u) * (8 + h * 14))).round(), Vector2(2, 2)), Color("a07a4c") if i % 2 else Color("5a4128"))
 		return
 	if st.kind == "tunnel":
 		# tuproq ko'tarilib, o'rtasida tuynuk ochiladi
@@ -2226,17 +2232,178 @@ func _draw_strike(st: Dictionary) -> void:
 	if st.kind == "orbital":
 		var a := maxf(0, (k - 0.55) / 0.45)
 		if a > 0:
-			var w := 4 + a * 22
-			# yerdagi yorug'lik, keyin tagi yumaloq nur (tepasi ekrandan chiqib ketadi)
-			for i in 4: _disc(p, w * (3.4 - i * 0.7), Color(0.47, 0.86, 1, 0.13 * a))
-			_beam(p, w * 1.5, Color(0.47, 0.86, 1, 0.14 * a))
-			_beam(p, w, Color(0.47, 0.86, 1, 0.3 * a))
-			_beam(p, w * 0.4, Color(0.94, 1, 1, 0.4 + a * 0.6))
-	elif k > 0.5:
-		var m := p - Vector2(0, 700 * (1 - (k - 0.5) / 0.5))
-		_over.draw_rect(Rect2(m + Vector2(-3, -50), Vector2(6, 28)), Color(1, 0.7, 0.3, 0.7))
-		_over.draw_rect(Rect2(m + Vector2(-3, -22), Vector2(6, 22)), Color("dddddd"))
-		_over.draw_colored_polygon(PackedVector2Array([m + Vector2(-3, 0), m + Vector2(3, 0), m + Vector2(0, 7)]), Color("cc3333"))
+			if not st.done: _ray(p, 3 + a * 15, a)
+	elif k > 0.5 and not st.done:
+		var m := (p - Vector2(0, 700 * (1 - (k - 0.5) / 0.5))).round()
+		if _rocket == null: _rocket = _art(ROCKET, ROCKET_COL)
+		# dumidagi alanga va siyraklashadigan tutun
+		var tail := m - Vector2(0, _rocket.get_height() - 4)
+		for i in range(9, -1, -1):
+			var q := Sprites.fx_rect("fire" if i < 4 else "smoke", i + int(clk * 16) if i < 4 else i, 16 - i * 1.6 if i < 4 else 8 + i * 1.8, 0 if i < 6 else 1 if i < 8 else 2)
+			_over.draw_texture_rect_region(Sprites.fx_tex, Rect2((tail - Vector2(sin(i * 2.1) * i * 0.5, 2 + i * 9) - q.size / 2).round(), q.size), q)
+		_over.draw_texture(_rocket, m - Vector2(_rocket.get_width() / 2.0, _rocket.get_height()))
+
+## Legion raketasi: uchi pastda
+const ROCKET: Array[String] = [
+	"aaa.aeeeffgga.aaa",
+	"arraaeeeffggaarda",
+	"arraaeeeffggaarda",
+	"arrraeeeffggarrda",
+	"arrraeeeffggarrda",
+	".arraeeeffggarda.",
+	"..araeeeffggada..",
+	"...aaeeeffggaa...",
+	"....aeeeffgga....",
+	"....aeeeffgga....",
+	"....ayyyyyyya....",
+	"....aYYYYYYYa....",
+	"....aeeeffgga....",
+	"....aeeeffgga....",
+	"....aeeeffgga....",
+	"....aeekkkgga....",
+	"....aeeeffgga....",
+	"....aeeeffgga....",
+	"....aeeeffgga....",
+	"....aeekkkgga....",
+	"....aeeeffgga....",
+	"....aeeeffgga....",
+	"....ayyyyyyya....",
+	"....aYYYYYYYa....",
+	"....aeeeffgga....",
+	"....aeeeffgga....",
+	"....aeeeffgga....",
+	"....aRRrrrrda....",
+	"....aRRrrrrda....",
+	"....aRRrrrrda....",
+	".....aRrrrda.....",
+	".....aRrrrda.....",
+	"......aRrda......",
+	"......aRrda......",
+	".......ara.......",
+	"........a........",
+]
+const ROCKET_COL := {a = "14131a", e = "f2f0e4", f = "b9bcc0", g = "7d828c", d = "7a2018", R = "f0705a", r = "cc3828", y = "ffc04a", Y = "b07818", k = "3a3f4a"}
+var _rocket: ImageTexture = null
+
+func _art(rows: Array[String], pal: Dictionary) -> ImageTexture:
+	var wide := 0
+	for q in rows: wide = maxi(wide, q.length())
+	var im := Image.create(wide, rows.size(), false, Image.FORMAT_RGBA8)
+	for y in rows.size(): for x in rows[y].length(): if rows[y][x] != ".": im.set_pixel(x, y, Color(pal[rows[y][x]]))
+	return ImageTexture.create_from_image(im)
+
+func _flake(q: Vector2, big: bool, a: float) -> void:
+	_over.draw_rect(Rect2(q, Vector2(2, 2)), Color(0.94, 0.99, 1, a))
+	if big:
+		_over.draw_rect(Rect2(q + Vector2(-2, 0), Vector2(6, 1)), Color(0.75, 0.92, 1, a * 0.8))
+		_over.draw_rect(Rect2(q + Vector2(0, -2), Vector2(1, 6)), Color(0.75, 0.92, 1, a * 0.8))
+
+## Piksel-art doira: 2 pikselli qatorlardan, cheti zinapoya
+func _pix_disc(n: Node2D, p: Vector2, r: float, c: Color) -> void:
+	var o := (p / 2).round() * 2
+	var h := int(r / 4)
+	for y in range(-h, h + 1):
+		var w := roundf(sqrt(maxf(0, r * r - 16.0 * y * y)) / 2) * 2
+		if w > 0: n.draw_rect(Rect2(o + Vector2(-w, y * 2), Vector2(w * 2, 2)), c)
+
+## Orbital nur: bir necha tusli ustun, chetlari titraydi, ichida pastga oqayotgan yorug' bo'laklar
+func _ray(p: Vector2, w: float, a: float) -> void:
+	var o := (p / 2).round() * 2
+	var top := minf(view.position.y, o.y) - 20
+	var tick := int(clk * 24)
+	for i in 3: _pix_disc(_over, p, w * (3.4 - i * 0.8), Color(0.35, 0.78, 1, 0.16 * a))
+	var bands := [[1.7, Color(0.16, 0.45, 0.86, 0.35 * a)], [1.2, Color(0.24, 0.66, 0.98, 0.6 * a)], [0.8, Color(0.55, 0.9, 1, 0.85 * a)], [0.42, Color(0.96, 1, 1, a)]]
+	for b in 4:
+		var c: Color = bands[b][1]
+		var y := o.y
+		var j := 0
+		while y > top:
+			var half := maxf(1, roundf((w * bands[b][0] + (U.hash2(j, tick, b) - 0.5) * (6 if b < 3 else 2)) / 2)) * 2
+			_over.draw_rect(Rect2(o.x - half, y - 12, half * 2, 12), c)
+			y -= 12
+			j += 1
+		var foot := roundf(w * bands[b][0] / 2) * 2
+		for q in range(0, int(foot / 2), 2):   # tagi yumaloq
+			var half := roundf(sqrt(foot * foot - 4.0 * q * q) / 2) * 2
+			_over.draw_rect(Rect2(o.x - half, o.y + q, half * 2, 2), c)
+	for i in 12:
+		var x := roundf((U.hash2(i, 5) - 0.5) * w * 2.6 / 2) * 2
+		var y := lerpf(top, o.y, fposmod(U.hash2(i, 6) + clk * (1.6 + U.hash2(i, 7)), 1))
+		_over.draw_rect(Rect2(o.x + x, roundf(y / 2) * 2, 2, minf(16, o.y - y)), Color(0.9, 1, 1, 0.8 * a))
+	for i in 10:   # tagidan sachragan uchqunlar
+		var u := fposmod(U.hash2(i, 8) + clk * 2.2, 1)
+		var dir := i * 2.4
+		_over.draw_rect(Rect2((p + Vector2(cos(dir) * w * (1 + u * 3), sin(dir) * w * (0.5 + u * 1.5) - 36 * u * (1 - u))).round(), Vector2(2, 2)), Color(0.8, 0.97, 1, a * (1 - u)))
+
+## Yer silkinishi yoriqlari: bir-biriga bog'liq bo'lmagan qiya siniq chiziqlar va ularning shoxlari.
+## Har biri [ekrandagi nuqtalar (2 piksel oraliqda), ochila boshlaydigan payti 0..1, eng katta kengligi]
+var _crack_got := {}
+func _cracks(x: float, y: float, r: float) -> Array:
+	var id := Vector2(x, y)
+	if _crack_got.has(id): return _crack_got[id]
+	if _crack_got.size() > 12: _crack_got.clear()
+	var v := int(x * 3 + y * 7)
+	var out := []
+	var walk := func(from: Vector2, way: float, long: float, born: float, wide: float, s: int) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		var at := from
+		var gone := 0.0
+		var j := 0
+		while gone < long:
+			var a := way + (U.hash2(s, j, 31) - 0.5) * 1.9   # keskin burilishlar, umumiy yo'nalish saqlanadi
+			var step := 9 + U.hash2(s, j, 32) * 15
+			var to := at + Vector2(cos(a), sin(a) * 0.55) * step
+			for q in range(0, int(step), 2): pts.append(at.lerp(to, q / step))
+			at = to
+			gone += step
+			j += 1
+		out.append([pts, born, wide])
+		return pts
+	var base := U.hash2(v, 1, 30) * PI
+	var mid := U.to_screen(x, y)
+	for i in 4:
+		var way := base + i * 0.85 + U.hash2(v, i, 33) * 0.5
+		var side := way + PI / 2
+		var long := r * (1.5 + U.hash2(v, i, 34) * 0.6)
+		var off := (i - 1.5) * r * 0.42
+		var c := mid + Vector2(cos(side) * off, sin(side) * off * 0.55)
+		var pts: PackedVector2Array = walk.call(c - Vector2(cos(way), sin(way) * 0.55) * long / 2, way, long, i * 0.12, 7.0 - i, v + i * 17)
+		for j in 3:   # shoxlari
+			var n := int(pts.size() * (0.25 + j * 0.24))
+			walk.call(pts[n], way + (0.9 if (i + j) % 2 else -0.9), r * (0.24 + U.hash2(v, i * 3 + j, 35) * 0.3), i * 0.12 + 0.35, 3.0, v + i * 17 + j + 5)
+	_crack_got[id] = out
+	return out
+
+## k — ochilish ulushi, a — ko'rinishi (keyin asta bitib ketadi). To'liq ochilgani bir marta rasmga chiziladi
+var _crack_tex := {}
+func _draw_cracks(n: Node2D, x: float, y: float, r: float, k: float, a: float) -> void:
+	if k < 1:
+		_crack_rects(x, y, r, k, func(q: Rect2i, c: Color) -> void: n.draw_rect(q, c))
+		return
+	var id := Vector2(x, y)
+	if not _crack_tex.has(id):
+		if _crack_tex.size() > 6: _crack_tex.clear()
+		var list := []
+		var box := Rect2i()
+		_crack_rects(x, y, r, 1.0, func(q: Rect2i, c: Color) -> void: list.append([q, c]))
+		box = list[0][0]
+		for q: Array in list: box = box.merge(q[0])
+		var im := Image.create(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
+		for q: Array in list: im.fill_rect(Rect2i(q[0].position - box.position, q[0].size), q[1])
+		_crack_tex[id] = [ImageTexture.create_from_image(im), Vector2(box.position)]
+	n.draw_texture(_crack_tex[id][0], _crack_tex[id][1], Color(1, 1, 1, a))
+
+func _crack_rects(x: float, y: float, r: float, k: float, put: Callable) -> void:
+	for layer in 3:   # tuproq cheti, yorug' lab, qora tubi
+		for w: Array in _cracks(x, y, r):
+			var pts: PackedVector2Array = w[0]
+			var till := int(pts.size() * clampf((k - w[1]) / (1 - w[1]) * 1.15, 0, 1))
+			for i in till:
+				var half := maxi(1, roundi(w[2] * minf(1, minf(i, till - i) / 14.0) * (0.75 + U.hash2(i / 4, pts.size(), 36) * 0.5) / 2))
+				var q := Vector2i((pts[i] / 2).round()) * 2
+				if layer == 0: put.call(Rect2i(q.x - half - 2, q.y - half / 2 - 2, half * 2 + 4, half + 4), Color("6b4a2a"))
+				elif layer == 1: put.call(Rect2i(q.x - half, q.y - half / 2, half * 2, half + 2), Color("a87a48"))
+				else: put.call(Rect2i(q.x - half, q.y - half / 2, half * 2, half), Color("160e0a"))
 
 ## Yuk kemasi (havo yostig'ida): qal'adan qirg'oqqa tank olib keladi
 func _barge(p: Vector2, team: Color) -> void:
@@ -2261,12 +2428,6 @@ func _disc(p: Vector2, r: float, c: Color) -> void:
 	_over.draw_set_transform(Vector2.ZERO)
 
 ## Osmondan tushgan nur: yerga ellips bo'lib tegadi
-func _beam(p: Vector2, w: float, c: Color) -> void:
-	var top := minf(view.position.y, p.y) - 20
-	var pts := PackedVector2Array([Vector2(p.x - w, top), Vector2(p.x + w, top)])
-	for i in 13: pts.append(p + Vector2(cos(i * PI / 12) * w, sin(i * PI / 12) * w / 2))
-	_over.draw_colored_polygon(pts, c)
-
 func _tile_poly(x: int, y: int, c: Color) -> void:
 	_over.draw_colored_polygon(PackedVector2Array([U.to_screen(x * T + 1, y * T + 1), U.to_screen(x * T + 31, y * T + 1), U.to_screen(x * T + 31, y * T + 31), U.to_screen(x * T + 1, y * T + 31)]), c)
 

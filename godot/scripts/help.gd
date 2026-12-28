@@ -9,7 +9,7 @@ const KEYS := "keys"
 const PAGES: Array[Array] = [
 	["Boşlaş", "flag", [
 		["flag", "Maqsad", ["Duşmanning barça binolari va köçma ştabini yöq qiling.", "Kampaniyada vazifalar çap yuqori burçakda turadi."]],
-		["building", "Birinçi qadamlar", ["Avval Elektr stansiyasi, keyin Ruda zavodi quring.", "Söng Kazarma, Texnika zavodi va Aerodrom: keyingi binolarga yöl oçadi."]],
+		["building", "Birinçi qadamlar", ["Avval Elektr stansiyasi, keyin Ruda zavodi quring.", "Söng Robot zavodi, Texnika zavodi va Aerodrom: keyingi binolarga yöl oçadi."]],
 		["ore", "Iqtisod", ["Yiğuvçi rudani yiğadi, zavod uni pulga aylantiradi. Oltinrang ruda 1,5 baravar qimmat.", "Energiya yetmasa, quriliş sekinlaşadi, radar öçadi. Minoralar 8 soniya batareyada işlaydi, keyin butunlay öçadi.", "Şikastlangan stansiya kam energiya beradi. Duşman stansiyalarini buzsangiz, uning minoralari ham öçadi.", "Yiğuvçi ham, pul ham qolmasa, Ştab 30 soniyada bitta zaxira yiğuvçi yuboradi: öyinda bir marta, raqibga ham."]],
 		["battle", "Tezkor jang", ["8 tagaça öyinçi: siz va 7 tagaça kompyuter.", "Bir xil raqamli jamoalar ittifoqçi: hujum qilmaydi, körganini bölişadi.", "Joyni köçiriş uçun öyinçini tanlab, xarita sxemasini bosing.", "Bazangiz yöq qilinsa, ittifoqçingiz tirik bölsa ham mağlub bölasiz."]]]],
 	["Boşqaruv", "mouse", [
@@ -31,7 +31,7 @@ const PAGES: Array[Array] = [
 		["move", "Joy taktikasi", ["Tepadan pastga 1 katak uzoqroq va 15% kuçliroq otiladi. Pastdan tepalik usti körinmaydi.", "Tepadan otgan birlik 2 soniya özini foş qiladi.", "Örmon yonidagi piyoda 25% kam zarar oladi, olovdan himoya yöq.", "Texnika yondan +15%, orqadan +30% zarar oladi."]],
 		["select", "Otiş doirasi", ["Birlik yoki minora tanlansa çiqadi, duşmannikida ham.", "Uzuq içki doira: undan yaqinga ota olmaydi. Havorang: havoga otiş yoki kuç maydoni. Yaşil: ta'mirlaş."]],
 		["star", "Veteranlik", ["3 ta yöq qiliş: +25% zarar, 10% himoya.", "7 ta: +50% zarar, 20% himoya, özini tiklaydi."]],
-		["armor", "Kraterlar", ["Superqurol va Töp zarbasi yerda 2 daqiqa turadigan krater qoldiradi.", "İçidagi piyoda 25% kam zarar oladi, olovdan himoya yöq. Texnika esa 25% sekin yuradi.", "Ustiga bino qurilsa, krater tekislanadi."]],
+		["armor", "Kraterlar", ["Superqurol va Töp zarbasi yerda 2 daqiqa turadigan krater qoldiradi.", "Içidagi piyoda 25% kam zarar oladi, olovdan himoya yöq. Texnika esa 25% sekin yuradi.", "Ustiga bino qurilsa, krater tekislanadi."]],
 		["strike", "Omonat qoyalar", ["Jar labidagi qoyani tank, raketa yoki artilleriya bilan ursangiz, u pastga ağdariladi: A ni, keyin qoyani bosing.", "Ostidagi hamma zarar oladi, öz birliklaringiz ham. Portlaş va Yer silkinişi ham qoyani qulatadi.", "Qulagan qoya örnidan yuriş mumkin böladi."]],
 		["strike", "Buziş", ["Har bir daraxt va neytral bino buziladi: A ni, keyin nişonni bosing.", "Katakdagi hamma daraxt yiqilsa, u yerdan yuriş va quriş mumkin, örmon himoyasi esa yöqoladi."]]]],
 	["Birliklar", "vehicle", [

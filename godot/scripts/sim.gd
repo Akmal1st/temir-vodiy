@@ -1917,7 +1917,7 @@ func _defeat(o: int) -> void:
 		else: Combat.kill(self, e, -1, null)
 
 func player_name(o: int) -> String:
-	return "Siz" if o == 0 else "%s %d" % ["İttifoqçi" if friends(o, 0) else "Raqib", sides.find(o)]
+	return "Siz" if o == 0 else "%s %d" % ["Ittifoqçi" if friends(o, 0) else "Raqib", sides.find(o)]
 
 func _building_fx(dt: float) -> void:
 	for e in entities:

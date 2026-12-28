@@ -155,7 +155,7 @@ static func use(S: Sim, owner: int, x := 0.0, y := 0.0) -> String:
 			for e in S.entities: if e.owner == owner and not e.dead and not e.is_unit and (e.kind == d.from or DB.c.PRODUCER.values().has(e.kind)): S.fx("pulse", e.x, e.y, 0.9, e.radius * 1.4)
 			S.sound("surge", objects(S, owner)[0].x, objects(S, owner)[0].y)
 	if owner != 0 and (d.aim or S.is_enemy(owner, 0)):
-		var text := "%s: %s!" % ["Duşman" if S.is_enemy(owner, 0) else "İttifoqçi", d.name]
+		var text := "%s: %s!" % ["Duşman" if S.is_enemy(owner, 0) else "Ittifoqçi", d.name]
 		if d.aim: S.alert(text, x, y)
 		else: S.alert(text)
 	return ""
@@ -177,6 +177,7 @@ static func land(S: Sim, k: Dictionary) -> void:
 	if k.kind == "tremor":
 		var r: float = k.radius * T
 		S.fx("shock", k.x, k.y, 1.0, r)
+		S.fx("crack", k.x, k.y, 12, r)
 		for i in 10: S.fx("dust", k.x + cos(i * 2.4) * r * 0.25 * (i % 4), k.y + sin(i * 2.4) * r * 0.25 * (i % 4), 1.4, 0, 0, -0.05 * i)
 		for e: Ent in S.entities.duplicate():
 			if e.is_unit or e.dead or e.owner == 2 or not S.is_enemy(e.owner, k.owner) or Combat._blast_dist(k.x, k.y, e) > r: continue

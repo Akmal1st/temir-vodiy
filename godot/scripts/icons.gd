@@ -62,6 +62,7 @@ load = "............ .yyyy....... yyyyyy...... yyyyyyyyyyy. ywwwwwwwwwy. ywwwwww
 save = "bbbbbbbbbbb. bbsssssdsbbb bbsssssdsbbb bbsssssssbbb bbbbbbbbbbbb bbbbbbbbbbbb bbwwwwwwwwbb bbwddddddwbb bbwwwwwwwwbb bbwddddwwwbb bbwwwwwwwwbb bbbbbbbbbbbb",
 stats = ".........gg. .........gg. .....yy..gg. .....yy..gg. .....yy..gg. .rr..yy..gg. .rr..yy..gg. .rr..yy..gg. .rr..yy..gg. .rr..yy..gg. ssssssssssss ............",
 help = "...bbbbbb... ..bbbbbbbb.. .bbbwwwwbbb. bbbwwbbwwbbb bbbbbbbwwbbb bbbbbbwwbbbb bbbbbwwbbbbb bbbbbwwbbbbb bbbbbbbbbbbb .bbbbwwbbbb. ..bbbwwbbb.. ...bbbbbb...",
+film = "............ dwddwddwddwd dddddddddddd dbbbbddccccb dbbbyddccccb dbbbbddccccb dggbbddcggcb dgggbddggggb dddddddddddd dwddwddwddwd ............ ............",
 exit = "nnnnnnnn.... noooooon.... noooooon.r.. noooooon.rr. noooooorrrrr noooooorrrrr noooooon.rr. nooooyon.r.. noooooon.... noooooon.... nnnnnnnn.... ............",
 play = "............ ..gg........ ..gggg...... ..gggggg.... ..gggggggg.. ..gggggggggg ..gggggggggg ..gggggggg.. ..gggggg.... ..gggg...... ..gg........ ............",
 home = ".....rr..... ....rrrr.... ...rrrrrr... ..rrrrrrrr.. .rrrrrrrrrr. rrrrrrrrrrrr .wwwwwwwwww. .wccwwwnnww. .wccwwwnnww. .wwwwwwnnww. .wwwwwwnnww. ............",

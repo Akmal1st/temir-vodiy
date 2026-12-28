@@ -151,9 +151,10 @@ func _text(t: String, col := Color("c6bdcd"), size := 14, width := 0, parent: Co
 const ICON := {"Kampaniya": "flag", "Tezkor jang": "battle", "Yangi jang": "battle", "Oxirgi öyinni davom ettiriş": "play", "Davom etiş": "play", "Boşlaş": "play",
 	"Yuklaş": "load", "Saqlaş": "save", "Statistika": "stats", "Sozlamalar": "gear", "Qöllanma": "help", "Çiqiş": "exit", "Orqaga": "back", "Asosiy menyu": "home",
 	"Taslim böliş": "surrender", "Öçiriş": "trash", "Statistikani tozalaş": "trash", "Kampaniyani qaytadan boşlaş": "retry", "Qayta öynaş": "retry",
-	"Şu xaritada qayta": "retry", "Keyingi missiya": "next", "Ha": "check", "Yöq": "back"}
+	"Şu xaritada qayta": "retry", "Rolik": "film", "Keyingi missiya": "next", "Ha": "check", "Yöq": "back"}
 
 func _button(t: String, act: Callable, parent: Control = _box, primary := false) -> Button:
+	if t == "Orqaga" and parent == _box: parent = _row()   # hamma sahifada bir xil: o'rtada
 	var b := Button.new()
 	b.text = t
 	b.custom_minimum_size = Vector2(120, 36)

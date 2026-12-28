@@ -770,7 +770,7 @@ func _run(dt: float) -> void:
 		if ev.type == "say":
 			talk.say(ev.who, ev.text)
 			continue
-		notify(ev.text, Color("ff8a6a") if ev.type == "alert" else Color("9cff9c") if ev.type == "ready" else Color("f1e7da"), Vector2(ev.get("x", INF), ev.get("y", INF)))
+		notify(ev.text, Color("ff8a6a") if ev.type == "alert" or ev.get("snd", "") == "blackout" else Color("9cff9c") if ev.type == "ready" else Color("f1e7da"), Vector2(ev.get("x", INF), ev.get("y", INF)))
 		if ev.get("x", INF) != INF:
 			last_event = Vector2(ev.x, ev.y)
 			side.mini.ping(last_event)

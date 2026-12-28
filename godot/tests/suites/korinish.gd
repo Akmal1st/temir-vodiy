@@ -219,6 +219,17 @@ func effektlar() -> void:
 	S.effects.clear()
 	Combat.kill(S, S.create_building(0, "hq", 20, 20), 1, null)
 	ok(types.call().has("ruin"), "bino qulash effekti yo'q")
+	# yer silkinishi: yoriq yerda qoladi, radiusidan chiqib ketmaydi, bitta markazdan tarqalmaydi
+	S.effects.clear()
+	Support.land(S, {kind = "tremor", x = 700.0, y = 700.0, radius = 4.0, dmg = 1.0, owner = 0})
+	ok(types.call().has("crack"), "yer yorig'i qolmadi")
+	var cw := WorldView.new()
+	var lines := cw._cracks(700, 700, 128)
+	ok(lines.size() == 16, "yoriqlar soni: %d" % lines.size())
+	for w: Array in lines: for q: Vector2 in w[0]:
+		if absf(q.x - U.to_screen(700, 700).x) > 128 * 2.2: ok(false, "yoriq hududdan chiqib ketdi"); break
+	for q in WorldView.ROCKET: ok(q.length() == 17, "raketa rasmi qiyshiq")
+	cw.free()
 	# bino yerga botmaydi: hamma parchasi pastga tushib, bino maydoniga sochiladi
 	var view := WorldView.new()
 	for k: String in DB.buildings:

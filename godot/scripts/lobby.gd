@@ -55,7 +55,7 @@ func _init(last: Dictionary) -> void:
 	_add.icon = Icons.tex("plus")
 	_btn("Har kim özi uçun", func() -> void: for i in rows.size(): rows[i].team = i, tools).tooltip_text = "Hamma bir-biriga duşman"
 	_btn("Hamma sizga qarşi", func() -> void: for i in rows.size(): rows[i].team = mini(i, 1), tools).tooltip_text = "Barça raqiblar bitta jamoada"
-	_btn("İkki jamoa", func() -> void: for i in rows.size(): rows[i].team = i % 2, tools).tooltip_text = "Öyinçilar teng ikkiga bölinadi"
+	_btn("Ikki jamoa", func() -> void: for i in rows.size(): rows[i].team = i % 2, tools).tooltip_text = "Öyinçilar teng ikkiga bölinadi"
 	var sup := CheckBox.new()
 	sup.name = "Super"
 	sup.text = "Superqurollar"
@@ -289,7 +289,7 @@ func _row(i: int) -> void:
 	c.pressed.connect(func() -> void: next_color(i); _refresh())
 	r.add_child(c)
 	var n := Label.new()
-	n.text = name_of(i) if i == 0 or q.team != rows[0].team else "İttifoqçi"
+	n.text = name_of(i) if i == 0 or q.team != rows[0].team else "Ittifoqçi"
 	n.custom_minimum_size.x = 62
 	UiTheme.type(n, 13)
 	n.add_theme_color_override("font_color", GOLD if i == sel else Color("f1e7da"))

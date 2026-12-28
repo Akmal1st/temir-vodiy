@@ -593,7 +593,7 @@ static func fire_super(S: Sim, b: Ent, x: float, y: float) -> bool:
 	b.charge = 0
 	S.sound("launch" if b.kind == "missile" else "orbital")
 	S.strikes.append({kind = b.kind, x = x, y = y, t = 0.0, delay = sw.delay, dmg = sw.dmg, radius = sw.radius, owner = b.owner, done = false})
-	if b.owner != 0: S.alert("%s: %s uçirdi!" % ["Duşman" if S.is_enemy(b.owner, 0) else "İttifoqçi", sw.name.to_lower()], x, y)
+	if b.owner != 0: S.alert("%s: %s uçirdi!" % ["Duşman" if S.is_enemy(b.owner, 0) else "Ittifoqçi", sw.name.to_lower()], x, y)
 	return true
 
 static func update_strikes(S: Sim, dt: float) -> void:
