@@ -785,6 +785,7 @@ func _support(army: Array[Ent]) -> void:
 		if sc > top or best == null and sc == top:
 			top = sc
 			best = c
+	if best == null and d.id == "drop": best = _hard_fight(army)
 	if best == null: return
 	var at := Vector2(best.x, best.y)
 	if d.id == "drop":
@@ -792,6 +793,19 @@ func _support(army: Array[Ent]) -> void:
 		if c.x < 0: return
 		at = (Vector2(c) + Vector2(0.5, 0.5)) * T
 	if Support.use(S, me, at.x, at.y) == "": _use("support")
+
+## Himoyasiz joy topilmasa, desant otishayotgan o'z qo'shiniga (hujumda ham, bazada ham) yordamga tushadi: eng ko'pi jang qilayotgan joy
+func _hard_fight(army: Array[Ent]) -> Ent:
+	var hot := army.filter(func(u: Ent) -> bool: return not u.is_air() and not u.naval and u.hit_t > 0 and S.time - u.hit_t < 3)
+	var best: Ent = null
+	var top := 2
+	for u: Ent in hot:
+		var n := 0
+		for e: Ent in hot: n += 1 if U.hyp(e.x - u.x, e.y - u.y) < T * 4 else 0
+		if n > top:
+			top = n
+			best = u
+	return best
 
 ## Desantdagi robot darhol hujumga o'tadi
 func dropped(u: Ent, x: float, y: float) -> void:

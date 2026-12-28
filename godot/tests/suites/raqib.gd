@@ -4,6 +4,7 @@ extends "res://tests/suite.gd"
 const TESTS := {
 	kuchaytirish = KERAK,
 	pistirma = KERAK,
+	desant = KERAK,
 	snayper_soni = KERAK,
 	ittifoq = KERAK,
 	devorni_yorish = KERAK,
@@ -211,6 +212,7 @@ func imkoniyatlar() -> void:
 	ok(lab[a.y * S.W + a.x] == lab[b.y * S.W + b.x], "raqib o'z yo'lini to'sib qo'ydi")
 	# ponton: Kema zavodi bor, suvda uchtadan kam minora
 	ok(ai._find("shipyard") != null, "raqib Kema zavodi qurmadi")
+	for e in S.entities: if e.owner == 1 and e.afloat and Combat.role(e.def) != "": Combat.kill(S, e, 0, null)   # raqib uchtasini o'zi qurib bo'lgan bo'lishi mumkin
 	var wet := Vector2i(-1, -1)
 	for i in 8: if wet.x < 0: wet = ai._water_spot("cannon", bpos, Vector2(S.starts[0]) * 32)
 	ok(wet.x >= 0 and S.terrain[wet.y * S.W + wet.x] == U.Ter.WATER and S.can_place("cannon", wet.x, wet.y, 1, true), "ponton joyi")
@@ -346,6 +348,31 @@ func koloniya(colony: String) -> void:
 	ok(tech > 0, colony + ": Tadqiqot markazi qurilmadi")
 	ok(lab.size() >= 2, colony + ": laboratoriya obyektlari kam")
 	ok(own == "seafort" or kinds.has(own), colony + ": koloniya obyekti yo'q")
+	S.close()
+
+## Himoyasiz joy bo'lmasa, desant jang qilayotgan qo'shin yoniga tushadi; tinch paytda sarflanmaydi
+func desant() -> void:
+	var S := Sim.new(77, 74, 0, "normal", "", "")
+	var ai: AI = S.ai
+	var p := S.players[1]
+	p.perks = Lobby.colony("sky").perks
+	var hq := S.starts[1]
+	S.create_building(1, "power", hq.x + 4, hq.y - 4)
+	S.create_building(1, "airfield", hq.x - 6, hq.y - 3)
+	var army: Array[Ent] = []
+	for i in 4: army.append(S.create_unit(1, "ltank", (hq.x + i % 2) * 32.0, (hq.y - 6 + i / 2) * 32.0))
+	S.create_unit(1, "drone", hq.x * 32.0, hq.y * 32.0)
+	Economy.count_and_power(S)
+	S.compute_visibility()
+	Support.update(S)
+	p.sup = Support.info(p).full
+	ok(Support.ready(p), "desant tayyor emas: " + Support.why(S, 1))
+	ai._support(army)
+	ok(S.strikes.is_empty(), "tinch paytda desant sarflandi")
+	S.time = 100.0
+	for u in army: u.hit_t = 99.0
+	ai._support(army)
+	ok(S.strikes.size() == 1 and S.strikes[0].kind == "drop", "jangdagi qo'shinga desant tushmadi")
 	S.close()
 
 func match(p: String) -> void:

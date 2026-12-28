@@ -40,7 +40,7 @@ Har koloniya olti savolga javob beradi, uçala imkoniyat şu javoblardan kelib �
 | Koloniya | Tabiati va uslubi | Boşlanğiç → Obyekt → Yordam | Kuçsiz tomoni |
 |---|---|---|---|
 | **Muzli Şimol** | Sovuq. "Töxtat, keyin ur" | minora öqi nişonni sekinlaştiradi → Kriyo tank sekinlaşgan nişonni tezroq muzlatadi (3 örniga 2 s) → **Ayoz:** 3 katakdagi duşmanlar 3 s muzlaydi | yaqin masofa: uzoqdan otadiganlar (gaubitsa, raketa) |
-| **Osmon porti** | Baland, oçiq osmon. "Yerdan emas, havodan" | Aerodrom 30%, dronlar 20% arzon → Dron tödasi yölni oçadi → **Desant:** oçilgan joyga 4 ta Android tuşadi | zenit minoralari |
+| **Osmon porti** | Baland, oçiq osmon. "Yerdan emas, havodan" | Aerodrom 30%, dronlar 20% arzon → Dron tödasi yölni oçadi → **Desant:** oçilgan joyga 5 ta Android tuşadi | zenit minoralari |
 | **Port bandargohi** | Dengiz va savdo. "Suv orqali boyi" | ruda 5% köp pul beradi → Dengiz qal'asi qirğoq va savdoni qöriqlaydi → **Yuk:** qal'a yoniga kemada tekin Yengil tank keladi | qal'a qimirlamaydi; hujum quruqlikdan kelsa, himoya öz kuçiga qoladi |
 | **Qutb yoğdusi** | Magnit maydoni. "Yöqotmay yutiş" | binolar 15% mustahkam → Gumbaz maşinasi qöşinni yopadi → **Quvvat pardasi:** gumbaz 8 s ikki baravar kuçayadi | hujumi oddiy, sekin; gumbazning özi himoyasiz |
 | **Geyzerlar vodiysi** | Yer issiği. "Energiyani kuçga aylantir" | stansiya 25% köp energiya, Geotermal stansiya 25% arzon → u katta ortiqça beradi → **Töliq quvvat:** ortiqça energiya sarflanib, navbatlar 25 s 2 baravar tez va 25% arzon | jangçi obyekti yöq; stansiya buzilsa, hammasi töxtaydi |
@@ -73,7 +73,7 @@ Kuçsiz tomon faqat sözda qolmasin: har koloniya öz uslubiga zid narsani qura 
 |---|---|---|
 | Muzli Şimol | Artilleriya yöq | yaqindan muzlatadi, uzoq masofa begona |
 | Osmon porti | Oğir tank yöq | kuçi havoda |
-| Port bandargohi | yer texnikasi 10% qimmat | puli dengizdan, zavodi kiçik |
+| Port bandargohi | yer texnikasi 15% qimmat | puli dengizdan, zavodi kiçik |
 | Qutb yoğdusi | reaktiv samolyot yöq | himoya uslubi, zarba berolmaydi |
 | Geyzerlar vodiysi | minoralar 10% qimmat | erta hujumga zaif bölsin |
 | Vohalar | texnika 15% qimmat | kuçi robotlarda |

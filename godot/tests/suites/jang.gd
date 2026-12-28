@@ -26,6 +26,7 @@ const TESTS := {
 	pistirma = KERAK,
 	minoralar = KERAK,
 	robotli_mashina = KERAK,
+	mashinaga_chiqish = KERAK,
 	koloniya_qurollari = KERAK,
 	sekinlashtirish = KERAK,
 	buzish = KERAK,
@@ -247,6 +248,20 @@ func minoralar() -> void:
 		S.close()
 
 ## Chiqish, tushish, omon qolish, ta'mir, taqsimlash, saqlash
+func mashinaga_chiqish() -> void:
+	var a := _arena()
+	var S: Sim = a[0]
+	var c: Vector2i = a[1]
+	var v := S.create_unit(0, "scout", c.x * 32 + 16, c.y * 32 + 16)
+	var near := S.create_unit(0, "engineer", v.x, v.y - 40)
+	var far := S.create_unit(0, "engineer", v.x + 90, v.y)
+	for u: Ent in [near, far]: S.order_enter(u, v)
+	Combat._enter_or_capture(S, far, 0.03)
+	ok(v.kind == "scout" and not far.dead, "uzoqdan chiqib oldi")
+	Combat._enter_or_capture(S, near, 0.03)
+	ok(v.kind == "scout_engineer" and near.dead, "yonida turgan robot mashinaga chiqmadi")
+	S.close()
+
 func robotli_mashina() -> void:
 	var a := _arena()
 	var S: Sim = a[0]

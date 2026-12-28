@@ -2212,10 +2212,10 @@ func _draw_strike(st: Dictionary) -> void:
 		_barge(U.to_screen(st.fx, st.fy).lerp(p, smoothstep(0.0, 0.85, k)), Color(DB.teams[st.owner].color))
 		return
 	if st.kind == "drop":
-		# to'rtta quti parashyutda tushadi, yerda soyasi yig'iladi
+		# qutilar parashyutda tushadi, yerda soyasi yig'iladi
 		var mine := Color(DB.teams[st.owner].color)
-		for i in 4:
-			var spot := p + Vector2((i % 2) * 44 - 22 + (i / 2) * 14 - 7, (i / 2) * 24 - 12)
+		for i in Support.DROP:
+			var spot := p + (Vector2.ZERO if i == 4 else Vector2((i % 2) * 44 - 22 + (i / 2) * 14 - 7, (i / 2) * 24 - 12))
 			_disc(spot, 7 + 5 * k, Color(0, 0, 0, 0.12 + 0.22 * k))
 			var q := (spot + Vector2(sin(clk * 2.4 + i * 1.7) * 5 * (1 - k), -(260 + i * 30) * (1 - k))).round()
 			for x: int in [-14, -5, 5, 14]: _over.draw_line(q + Vector2(x, -32), q + Vector2(signi(x) * 3, -11), Color("2a2730"), 1)

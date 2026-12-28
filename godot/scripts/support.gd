@@ -4,7 +4,7 @@ class_name Support
 ## (jang boshida Player.perks ga olinadi; kampaniya va eski saqlashlarda bo'sh, ya'ni hech narsa o'zgarmaydi).
 
 const T := U.TILE
-const DROP := 4            # desantdagi robotlar soni
+const DROP := 5            # desantdagi robotlar soni
 const SQUAD := 5           # yer osti yo'lidan chiqadigan robotlar
 const GUNS := 4            # zarbada qatnashadigan bunkerlar (har biri 2 tadan snaryad)
 
@@ -213,7 +213,7 @@ static func land(S: Sim, k: Dictionary) -> void:
 		S.sound("leave", u.x, u.y)
 		return
 	for i in DROP:
-		var u := S.create_unit(k.owner, "rifle", (tx + 0.3 + 0.4 * (i % 2)) * T, (ty + 0.3 + 0.4 * (i / 2)) * T)
+		var u := S.create_unit(k.owner, "rifle", (tx + (0.5 if i == 4 else 0.3 + 0.4 * (i % 2))) * T, (ty + (0.5 if i == 4 else 0.3 + 0.4 * (i / 2))) * T)
 		u.dir = i * TAU / DROP
 		S.fx("smoke", u.x, u.y, 0.8, 6)
 		var bot := S.bot_of(k.owner)

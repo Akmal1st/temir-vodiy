@@ -720,7 +720,7 @@ func koloniya_yordam() -> void:
 		for i in 60: Combat.update_strikes(S, 0.1)
 		match d.id:
 			"frost": ok(foe.frozen_t > S.time and own.frozen_t == 0, "ayoz")
-			"drop": ok(S.entities.size() == n + 4 and S.entities[-1].kind == "rifle" and S.entities[-1].owner == 0, "desant")
+			"drop": ok(S.entities.size() == n + Support.DROP and S.entities[-1].kind == "rifle" and S.entities[-1].owner == 0, "desant")
 			"cargo": ok(S.entities.size() == n + 1 and S.entities[-1].kind == "ltank" and S.entities[-1].owner == 0, "yuk")
 			"tunnel": eq(S.entities.filter(func(e: Ent) -> bool: return e.kind == "rifle" and U.hyp(e.x - x, e.y - y) < 32 * 5).size(), Support.SQUAD, "yer osti yo'li")
 			"barrage": ok(foe.hp < hp and own.hp == own.max_hp, "zarba: %f -> %f" % [hp, foe.hp])

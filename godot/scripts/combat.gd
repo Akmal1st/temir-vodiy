@@ -553,7 +553,9 @@ static func _enter_or_capture(S: Sim, u: Ent, dt: float) -> void:
 	if not _enter_ok(S, u, b):
 		S.go_idle(u)
 		return
-	if dist_to(u, b) >= T * 0.7:
+	# mashina atrofi band bo'lsa, robot markaziga yetolmay aylanib qolardi: yonida, to'siqsiz tursa, chiqaveradi
+	var far := dist_to(u, b)
+	if far >= T * 0.7 and not (b.is_unit and far < T * 1.5 and S.path.clear_line(Vector2(u.x, u.y), Vector2(b.x, b.y), 0, Pathfinder.LAND)):
 		u.repath_t -= dt
 		if u.repath_t <= 0 or not u.moving():
 			u.repath_t = 1
