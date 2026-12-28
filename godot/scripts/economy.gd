@@ -36,6 +36,8 @@ static func reserve(S: Sim, p: Player, dt: float) -> void:
 static func count_and_power(S: Sim) -> void:
 	for p in S.players:
 		p.counts = {}
+		p.plus = {}
+		p.idle = {}
 		p.power = 0
 		p.power_used = 0
 	var prod: Array[float] = []
@@ -47,7 +49,9 @@ static func count_and_power(S: Sim) -> void:
 		if e.is_unit or e.dead: continue
 		var p := S.players[e.owner]
 		p.counts[e.kind] = p.counts.get(e.kind, 0) + 1
-		var pw: float = e.def.power
+		if e.plus: p.plus[e.kind] = p.plus.get(e.kind, 0) + 1
+		elif e.plus_p >= 0: p.idle[e.kind] = p.idle.get(e.kind, 0) + 1
+		var pw: float = e.def.power * (DB.plus[e.kind].get("power", 1.0) if e.plus else 1.0)
 		# Qurilayotgan bino energiya bermaydi, lekin iste'moli darhol hisobga olinadi
 		if pw > 0:
 			if e.built >= 1: prod[e.owner] += pw * (p.perks.get("power", 1.0) if e.kind == "power" else 1.0) * (0.5 + 0.5 * e.hp / e.max_hp)
@@ -96,8 +100,10 @@ static func plane_room(S: Sim, owner: int, producing := false) -> int:
 
 static func build_time(S: Sim, owner: int, kind: String) -> float:
 	var p := S.players[owner]
-	var n: int = p.counts.get(DB.c.PRODUCER[cat_of(kind)], 1)
-	var t := price(p, kind) / 75.0 / (1 + 0.4 * (n - 1)) / p.build_mult / (2.0 if Support.active(S, p, "surge") else 1.0)
+	var prod: String = DB.c.PRODUCER[cat_of(kind)]
+	var n := maxi(1, p.counts.get(prod, 1) - p.idle.get(prod, 0))
+	var fast: float = DB.plus[prod].get("fast", 0.0) if p.plus.get(prod, 0) > 0 else 0.0
+	var t := price(p, kind) / 75.0 / (1 + 0.4 * (n - 1) + fast) / p.build_mult / (2.0 if Support.active(S, p, "surge") else 1.0)
 	return maxf(1.5, t * 2 if p.low_power else t)
 
 static func enqueue(S: Sim, owner: int, kind: String, count := 1) -> bool:
@@ -182,6 +188,7 @@ static func production(S: Sim, owner: int, dt: float) -> void:
 				q.warned = true
 				S.alert(DB.units[kind].name + ": çiqiş joyi yöq")
 			continue
+		if p.idle.get(DB.c.PRODUCER[cat], 0) >= p.counts.get(DB.c.PRODUCER[cat], 1): continue   # yagona zavodi kuchaytirilyapti
 		var spend := minf(minf(cost / build_time(S, owner, kind) * dt, cost - q.progress), p.credits)
 		if spend > 0:
 			p.credits -= spend
@@ -198,19 +205,31 @@ static func research_blocked(S: Sim, owner: int, id: String) -> String:
 	var p := S.players[owner]
 	if DB.upgrades[id].has("old"): return "-"   # faqat eski saqlashlarda
 	if p.upgrades.has(id): return "Ötkazib bölingan"
-	if p.research != "": return "Bir vaqtda faqat bitta yaxşilaş"
+	if p.research == id or p.research2 == id: return "Ötkazilmoqda"
+	if p.research != "" and (p.research2 != "" or p.plus.get("tech", 0) == 0): return "Bir vaqtda faqat %s yaxşilaş" % ("ikkita" if p.research2 != "" else "bitta")
+	if p.idle.get("tech", 0) >= p.counts.get("tech", 1): return "Tadqiqot markazi kuçaytirilmoqda"
 	if not has_tech(S, owner): return "Kerak: " + DB.buildings.tech.name
 	var need: String = DB.upgrades[id].get("need", "")
 	return "" if need == "" or has(p, need) else "Kerak: " + DB.buildings[need].name
 
 static func start_research(S: Sim, owner: int, id: String) -> bool:
 	if research_blocked(S, owner, id) != "": return false
-	S.players[owner].research = id
-	S.players[owner].research_p = 0.0
+	var p := S.players[owner]
+	if p.research == "":
+		p.research = id
+		p.research_p = 0.0
+	else:
+		p.research2 = id
+		p.research2_p = 0.0
 	return true
 
-static func cancel_research(S: Sim, owner: int) -> void:
+static func cancel_research(S: Sim, owner: int, id := "") -> void:
 	var p := S.players[owner]
+	if id != "" and p.research2 == id:
+		p.credits += p.research2_p
+		p.research2 = ""
+		p.research2_p = 0.0
+		return
 	p.credits += p.research_p
 	p.research = ""
 	p.research_p = 0.0
@@ -218,31 +237,108 @@ static func cancel_research(S: Sim, owner: int) -> void:
 ## Pul asta-sekin sarflanadi; markaz yo'qolsa to'xtab turadi, energiya yetmasa ikki baravar sekin
 static func research(S: Sim, owner: int, dt: float) -> void:
 	var p := S.players[owner]
-	if p.research == "" or not has_tech(S, owner): return
-	var d: Dictionary = DB.upgrades[p.research]
-	var spend := minf(minf(d.cost / d.time * dt * (0.5 if p.low_power else 1.0), d.cost - p.research_p), p.credits)
+	if p.research == "" and p.research2 == "" or not has_tech(S, owner) or p.idle.get("tech", 0) >= p.counts.get("tech", 1): return
+	if p.research != "":
+		p.research_p += _study(S, p, p.research, p.research_p, dt)
+		if p.research_p >= DB.upgrades[p.research].cost - 0.01:
+			var id := p.research
+			p.research = ""
+			p.research_p = 0.0
+			_learned(S, p, id)
+	if p.research2 != "" and p.plus.get("tech", 0) > 0:
+		p.research2_p += _study(S, p, p.research2, p.research2_p, dt)
+		if p.research2_p >= DB.upgrades[p.research2].cost - 0.01:
+			var id := p.research2
+			p.research2 = ""
+			p.research2_p = 0.0
+			_learned(S, p, id)
+
+static func _study(_S: Sim, p: Player, id: String, done: float, dt: float) -> float:
+	var d: Dictionary = DB.upgrades[id]
+	var spend := minf(minf(d.cost / d.time * dt * (0.5 if p.low_power else 1.0), d.cost - done), p.credits)
 	p.credits -= spend
-	p.research_p += spend
-	if p.research_p < d.cost - 0.01: return
-	p.upgrades[p.research] = true
-	if p.research == "engine":
+	return spend
+
+static func _learned(S: Sim, p: Player, id: String) -> void:
+	var owner := p.owner
+	p.upgrades[id] = true
+	if id == "engine":
 		for e in S.entities: if e.is_unit and e.owner == owner and not e.infantry: e.speed = S.base_speed(e)
-	if p.research == "sat" and owner == 0: S.explored.fill(1)   # qora parda ko'tariladi, dushman esa faqat ko'rinib turgan joyda bilinadi
-	p.research = ""
-	p.research_p = 0.0
-	if owner == 0: S.notify("ready", d.name + ": yaxşilaş tayyor", "upgrade")
+	if id == "sat" and owner == 0: S.explored.fill(1)   # qora parda ko'tariladi, dushman esa faqat ko'rinib turgan joyda bilinadi
+	if owner == 0: S.notify("ready", DB.upgrades[id].name + ": yaxşilaş tayyor", "upgrade")
+
+# ---------- Binolarni kuchaytirish (docs/bino-kuchaytirish-rejasi.md) ----------
+## Sababi yoki "" (mumkin). Faqat Tadqiqot markazi bor paytda; shtab, superqurol, devor va neytral binolar kirmaydi
+static func plus_why(S: Sim, b: Ent) -> String:
+	if b == null or b.dead or b.is_unit: return "Öz binongiz ustiga bosing"
+	if not DB.plus.has(b.kind): return "Bu bino kuçaytirilmaydi"
+	if not S.mission.is_empty(): return "Missiyalarda kuçaytiriş yöq"
+	if b.plus: return "Bu bino allaqaçon kuçaytirilgan"
+	if b.built < 1: return "Bino hali qurilyapti"
+	return "" if has_tech(S, b.owner) else "Kerak: " + DB.buildings.tech.name
+
+static func plus_price(S: Sim, b: Ent) -> int:
+	return price(S.players[b.owner], b.kind) * 2
+
+static func plus_time(cost: float) -> float: return clampf(cost / 100, 20, 40)
+
+static func start_plus(S: Sim, b: Ent) -> bool:
+	if b.plus_p >= 0 or plus_why(S, b) != "": return false
+	b.plus_p = 0.0
+	b.target = 0
+	b.lock = 0
+	S.sound("boost", b.x, b.y)
+	return true
+
+static func cancel_plus(S: Sim, b: Ent) -> void:
+	if b.plus_p < 0: return
+	S.players[b.owner].credits += b.plus_p
+	b.plus_p = -1.0
+
+## Pul asta sarflanadi, bino bu payt ishlamaydi (elektr stansiyasidan tashqari). Markaz yo'q yoki pul tugasa kutib turadi
+static func plus_step(S: Sim, p: Player, b: Ent, dt: float) -> void:
+	if not p.counts.has("tech"): return
+	var cost := float(plus_price(S, b))
+	var spend := minf(minf(cost / plus_time(cost) * dt * (0.5 if p.low_power else 1.0), cost - b.plus_p), p.credits)
+	p.credits -= spend
+	b.plus_p += spend
+	if b.plus_p < cost - 0.01: return
+	b.plus_p = -1.0
+	b.plus = true
+	var k: float = DB.plus[b.kind].hp
+	b.max_hp *= k
+	b.hp *= k
+	arm(b)
+	S.fx("pulse", b.x, b.y, 0.6, b.w * T)
+	if b.owner == 0: S.notify("ready", b.def.name + " kuçaytirildi", "upgrade")
+
+## Kuchaytirilgan minoraning quroli: zarari ko'p, masofasi uzoqroq
+static func arm(b: Ent) -> void:
+	var d: Dictionary = DB.plus.get(b.kind, {})
+	if not b.plus or not d.has("dmg") or not b.def.has("weapon"): return
+	b.weapon = b.def.weapon.duplicate()
+	b.weapon.dmg *= d.dmg
+	b.weapon.range += d.reach
+
+static func pulse_of(b: Ent) -> Dictionary:
+	var pl: Dictionary = b.def.pulse
+	if not b.plus: return pl
+	pl = pl.duplicate()
+	pl.dmg *= DB.plus[b.kind].dmg
+	pl.radius += DB.plus[b.kind].reach
+	return pl
 
 static func spawn(S: Sim, owner: int, kind: String) -> Ent:
 	var d: Dictionary = DB.units[kind]
 	var prod: String = DB.c.PRODUCER[d.cat]
 	var p := S.players[owner]
 	var b := S.get_ent(p.primary.get(d.cat, 0))
-	if b == null or b.dead or b.kind != prod or b.owner != owner or b.built < 1:
+	if b == null or b.dead or b.kind != prod or b.owner != owner or b.built < 1 or b.plus_p >= 0:
 		b = null
 		for e in S.entities:
-			if e.kind == prod and e.owner == owner and not e.dead and e.built >= 1:
-				b = e
-				break
+			if e.kind == prod and e.owner == owner and not e.dead and e.built >= 1 and e.plus_p < 0:
+				if b == null or e.plus: b = e
+				if b.plus: break   # asosiy bino tanlanmagan bo'lsa, kuchaytirilganidan chiqadi
 	if b == null: return null
 	var u: Ent
 	if d.get("air", false):
@@ -255,6 +351,7 @@ static func spawn(S: Sim, owner: int, kind: String) -> Ent:
 		var c := S.path.nearest_free(b.tx + b.w / 2, b.ty + b.h, b.tx, b.ty, 6, Pathfinder.WATER if d.get("naval", false) else Pathfinder.LAND)
 		if c.x < 0: return null
 		u = S.create_unit(owner, kind, c.x * T + T / 2.0, c.y * T + T / 2.0)
+	if b.plus: u.vet = int(DB.plus[b.kind].get("vet", 0))
 	p.stats.units_built += 1
 	if b.rally != Vector2.INF and kind != "harvester" and not u.plane: S.order_move(u, b.rally.x, b.rally.y)
 	if owner == 0:
@@ -331,6 +428,8 @@ static func default_face(S: Sim, owner: int, x: float, y: float) -> float:
 static func sell(S: Sim, b: Ent) -> int:
 	if b.dead or b.is_unit or b.kind == "house" or b.kind == "bridge" or b.def.has("point"): return -1
 	var refund := int(b.def.get("sellValue", price(S.players[b.owner], b.kind)) * 0.5 * (b.hp / b.max_hp))
+	if b.plus: refund += int(plus_price(S, b) * 0.5 * (b.hp / b.max_hp))
+	cancel_plus(S, b)
 	var crew := b.built >= 1 and refund >= 200
 	if crew: refund -= cost_of("rifle")
 	S.players[b.owner].credits += refund
@@ -403,7 +502,7 @@ static func repair_arm(S: Sim, b: Ent, dt: float) -> void:
 	if b.arm_t > 0: return
 	b.arm_t = 0.5
 	var best: Ent = null
-	var bd: float = b.def.repairArm.radius * T
+	var bd: float = b.def.repairArm.radius * T * (2.0 if b.plus else 1.0)
 	for u in S.entities:
 		if not u.is_unit or u.dead or u.owner != b.owner or u.mode != Pathfinder.LAND or u.hp >= u.max_hp: continue
 		var d := Combat.dist_to(u, b)
@@ -411,11 +510,11 @@ static func repair_arm(S: Sim, b: Ent, dt: float) -> void:
 			bd = d
 			best = u
 	if best == null: return
-	best.hp = minf(best.max_hp, best.hp + best.max_hp * b.def.repairArm.rate * 0.5)
+	best.hp = minf(best.max_hp, best.hp + best.max_hp * b.def.repairArm.rate * (1.0 if b.plus else 0.5))
 	b.tdir = atan2(best.y - b.y, best.x - b.x)
 	S.fx("spark", best.x, best.y, 0.3, 3, 8)
 
-## Har soniyada: ustaxona (3 katak, 12%, narxning 15%) va zavod yonidagi dala ta'miri (4.5 katak, 4%, 30%)
+## Har soniyada: ustaxona (3 katak, 12%, narxning 15%), Aerodrom (qo'ngan samolyot) va Kema zavodi (yonidagi kema): 8%, 15% va zavod yonidagi dala ta'miri (4.5 katak, 4%, 30%)
 static func field_repair(S: Sim) -> void:
 	for p in S.players:
 		var k := p.up("nano", 0.0)
@@ -424,19 +523,31 @@ static func field_repair(S: Sim) -> void:
 			if u.is_unit and u.owner == p.owner and not u.dead and u.hp < u.max_hp and S.time - u.hit_t > 8: u.hp = minf(u.max_hp, u.hp + u.max_hp * k)
 	var shops: Array[Ent] = []
 	for e in S.entities:
-		if (e.kind == "depot" or e.kind == "factory") and not e.dead and e.built >= 1 and e.owner != 2: shops.append(e)
+		if (e.kind == "depot" or e.kind == "factory" or e.kind == "airfield" or e.kind == "shipyard") and not e.dead and e.built >= 1 and e.owner != 2 and e.plus_p < 0: shops.append(e)
 	if shops.is_empty(): return
 	for u in S.entities:
-		if not u.is_unit or u.dead or u.owner == 2 or u.hp >= u.max_hp or u.naval: continue
+		if not u.is_unit or u.dead or u.owner == 2 or u.hp >= u.max_hp: continue
 		var depot := false
 		var shop := false
+		var best := false  # kuchaytirilgan ustaxona yoki maydoncha: ikki baravar tez, ustaxonada tekin
+		var pad := false   # Aerodromda qo'nib turgan samolyot, ustida kutayotgan vertolyot
 		for b in shops:
 			if b.owner != u.owner: continue
 			var d := U.hyp(u.x - b.x, u.y - b.y)
-			if b.kind == "depot": depot = depot or d < T * (4 if u.is_air() else 3)
+			var here := false
+			if u.naval or b.kind == "shipyard": here = u.naval and b.kind == "shipyard" and d < T * (8.0 if b.plus else 5.5)   # Kema zavodi faqat kemalarni
+			elif b.kind == "airfield": here = u.landed and (u.home == b.id or d < T * 3) or (u.is_air() and not u.plane and not u.infantry and u.target == 0 and not u.moving() and d < T * 3.5)
+			elif b.kind == "depot":
+				if d < T * (4 if u.is_air() else 3) * (2 if b.plus else 1):
+					depot = true
+					best = best or b.plus
 			else: shop = shop or d < T * 4.5
+			if here:
+				pad = true
+				best = best or b.plus
 		var p := S.players[u.owner]
-		if depot and _pay_repair(p, u, 0.12, 0.15):
+		var fast := 2.0 if best else 1.0
+		if (depot and _pay_repair(p, u, 0.12 * fast, 0.0 if best else 0.15)) or (pad and not depot and _pay_repair(p, u, 0.08 * fast, 0.15)):
 			if randf() < 0.6: S.fx("spark", u.x, u.y, 0.3, 3, maxf(8, u.alt()))
 		elif shop and not u.infantry and not u.is_air() and u.target == 0 and not u.moving() and _pay_repair(p, u, 0.04, 0.3):
 			if randf() < 0.5: S.fx("spark", u.x, u.y, 0.3, 3, 8)
@@ -493,7 +604,7 @@ static func _nearest_ref(S: Sim, u: Ent) -> Ent:
 	var bd := 1e9
 	for e in S.entities:
 		if e.is_unit or e.dead or e.owner != u.owner or e.built < 1 or not (e.kind == "refinery" or e.def.has("dock")): continue
-		var d := U.hyp(e.x - u.x, e.y - u.y)
+		var d := U.hyp(e.x - u.x, e.y - u.y) + (1e5 if e.plus_p >= 0 else 0.0)   # kuchaytirilayotgani eng oxirida
 		if d < bd:
 			bd = d
 			best = e
@@ -582,7 +693,7 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 				u.ore_tile = -1
 		"return":
 			var r := S.get_ent(u.ref_id)
-			if r == null or r.dead or r.owner != u.owner: r = _nearest_ref(S, u)
+			if r == null or r.dead or r.owner != u.owner or r.plus_p >= 0: r = _nearest_ref(S, u)
 			if r == null:
 				u.hs = "wait"
 				u.htimer = 3
@@ -617,15 +728,16 @@ static func harvester(S: Sim, u: Ent, dt: float) -> void:
 				u.hs = "return"
 				return
 			u.dir = U.turn(u.dir, 0.0 if u.x > r.x + r.w * T / 2.0 else -PI / 2, dt * 3)   # qabul joyida oldi tashqariga
+			if r.plus_p >= 0: return   # zavod kuchaytirilyapti: kutib turadi
 			u.htimer -= dt
 			if u.htimer <= 0:
 				u.htimer = 0.15
-				var amt := minf(UNLOAD, u.cargo)
+				var amt := minf(UNLOAD * (2.0 if r.plus else 1.0), u.cargo)
 				var extra := u.bonus * amt / u.cargo if u.cargo > 0 else 0.0
 				u.bonus -= extra
 				u.cargo -= amt
 				var p := S.players[u.owner]
-				var gain: float = (amt + extra) * p.income_mult * float(p.perks.get("ore", 1.0)) * r.def.get("dock", 1.0) * p.up("mining")
+				var gain: float = (amt + extra) * p.income_mult * float(p.perks.get("ore", 1.0)) * r.def.get("dock", 1.0) * p.up("mining") * (DB.plus[r.kind].get("ore", 1.0) if r.plus else 1.0)
 				p.credits += gain
 				p.stats.harvested += gain
 				if u.owner == 0: S.sound("unload", u.x, u.y)

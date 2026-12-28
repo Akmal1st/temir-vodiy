@@ -259,6 +259,7 @@ static func restore(d: Dictionary) -> Sim:
 		if e.spot.size() < Ent.OWNERS: e.spot.resize(Ent.OWNERS)
 		e.def = DB.def_of(e.kind)
 		e.weapon = e.def.dig.weapon if e.dig >= 1 and e.def.has("dig") else e.def.get("weapon", {})
+		Economy.arm(e)
 		S.entities.append(e)
 		S.by_id[e.id] = e
 		if not e.is_unit: S.mark_bld(e, e.id)
@@ -429,7 +430,7 @@ func why_not(kind: String, tx: int, ty: int, owner := 2, near_base := false, ign
 		for x in range(tx, tx + bw):
 			var i := y * W + x
 			if owner == 0 and not explored[i]: return "Bu joy hali oçilmagan"
-			if bld[i]: return "Joy band"
+			if bld[i] or brg[i]: return "Joy band"
 			if ore[i] > 0 or wells.has(i): return "Ruda ustiga qurib bölmaydi"
 			if on_water:
 				if terrain[i] != U.Ter.WATER: return "Butunlay suvda bölişi kerak"
@@ -1850,7 +1851,7 @@ func _slice() -> void:
 				_at += 1
 				if e.dead: continue
 				if e.is_unit: Combat.update_unit(self, e, dt)
-				elif e.built < 1 or e.repairing or not _calm(e) or not e.garrison.is_empty(): Combat.update_building(self, e, dt)
+				elif e.built < 1 or e.repairing or e.plus_p >= 0 or not _calm(e) or not e.garrison.is_empty(): Combat.update_building(self, e, dt)
 			if _at >= entities.size(): _next_stage()
 		3:
 			separate()

@@ -5,6 +5,7 @@ extends Node
 var c: Dictionary
 var units: Dictionary
 var buildings: Dictionary
+var plus: Dictionary       # binolarni kuchaytirish (balance.json dagi PLUS)
 var upgrades: Dictionary   # faqat balance.json da
 var teams: Array   # egasi bo'yicha: 0 o'yinchi, 1 AI, 2 neytral, 3.. qo'shimcha kompyuterlar
 var colors: Array[Dictionary] = []   # 8 ta o'yinchi rangi: 0 va 1 — fraksiyalarniki
@@ -66,6 +67,7 @@ func load_data(own: bool) -> void:
 	units = c.UNITS
 	buildings = c.BUILDINGS
 	upgrades = c.get("UPGRADES", {})
+	plus = c.get("PLUS", {})
 	# Robot boshqaradigan mashinalar: "scout_rifle" = Razvedka mashinasi + Android. Narxi ikkalasining yig'indisi
 	for k: String in c.get("CREWS", {}):
 		var hull := k.get_slice("_", 0)

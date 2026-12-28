@@ -28,6 +28,7 @@ var cool := 0.0
 var target := 0
 var scan_t := 0.0
 var kills := 0
+var vet := 0              # kuchaytirilgan zavoddan tajribali chiqqan: shuncha dushman yo'q qilgandek
 var hit_t := -99.0
 var fired_t := -99.0
 var waiting := false      # uzoq yo'li navbatda (Sim.route), hozircha joyida turadi
@@ -114,6 +115,8 @@ var built := 1.0
 var floors := 1
 var seen := false         # o'yinchi ko'rgan
 var coast := false
+var plus := false         # kuchaytirilgan (Economy, DB.plus)
+var plus_p := -1.0        # kuchaytirishga sarflangan pul (-1: kuchaytirilmayapti)
 var side := -1            # egallangan binoning asl fraksiyasi: ko'rinishi o'zgarmaydi (-1 — eganiki)
 var afloat := false       # suv ustida, ponton ustiga qurilgan
 var repairing := false
@@ -143,7 +146,8 @@ func alt() -> float:
 	return 0.0 if not is_air() else 3.0 if landed else def.get("hover", 40.0)
 
 func rank() -> int:
-	return 2 if kills >= 7 else 1 if kills >= 3 else 0
+	var n := kills + vet
+	return 2 if n >= 7 else 1 if n >= 3 else 0
 
 func gar_cap() -> int:
 	return int(def.get("garrison", 0)) * floors

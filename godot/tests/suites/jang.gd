@@ -8,6 +8,11 @@ const TESTS := {
 	relsli_top = KERAK,
 	aerodromlar = KERAK,
 	kvadrokopter = KERAK,
+	kvadrokopter_xavf = KERAK,
+	zalp = KERAK,
+	samolyot_tamiri = KERAK,
+	kema_tamiri = KERAK,
+	koprik_kema = KERAK,
 	zarar = KERAK,
 	yurib_otish = KERAK,
 	egallash = KERAK,
@@ -46,7 +51,7 @@ func zarar() -> void:
 		S.compute_visibility()
 		S.give(u, {type = "attack", target = t.id})
 		_run(S, 12)
-		var shots: float = 12.0 / w.rate * w.get("burst", 1) * (2 if w.get("twin", false) else 1)
+		var shots: float = 12.0 / w.rate * w.get("burst", 1) * (2 if w.get("twin", false) else 1) * w.get("volley", 1)
 		var want: float = shots * w.dmg * DB.c.WARHEAD[w.warhead].heavy * Combat.PACE
 		ok(1e6 - t.hp > want * 0.7 and 1e6 - t.hp < want * 1.2, "%s: 12 soniyada %.0f zarar, kutilgani %.0f" % [kind, 1e6 - t.hp, want])
 		ok(U.hyp(u.x - c.x * 32 - 16, u.y - c.y * 32 - 16) < 8, kind + ": masofada turib joyidan siljidi")
@@ -674,6 +679,96 @@ func relsli_top() -> void:
 	S.close()
 
 ## Kvadrokopter: yaradorni o'zi topadi, bo'lishib oladi, qaytadi, jangchilardan oldinga o'tib ketmaydi
+func kvadrokopter_xavf() -> void:
+	# hamrohlari yo'q bo'lgan Kvadrokopter dushmanga uchib bormaydi
+	var S := _yard()
+	var c := _open_field(S)
+	var mk := func(o: int, k: String, dx: float) -> Ent: return S.create_unit(o, k, c.x * 32 + 16 + dx * 32, c.y * 32 + 16)
+	var pal: Ent = mk.call(0, "rifle", -9)
+	pal.stance = Ent.CEASE
+	var m: Ent = mk.call(0, "medic", -2)
+	var foe: Ent = mk.call(1, "htank", 6)
+	foe.stance = Ent.CEASE
+	foe.hp = foe.max_hp
+	S.order_move(m, foe.x, foe.y, true)
+	var near := INF
+	for i in 300:
+		S.step(U.TICK)
+		near = minf(near, U.hyp(m.x - foe.x, m.y - foe.y) / 32)
+	ok(near > 4 and not m.dead, "dushmanga %.1f katakkacha uchib bordi" % near)
+	# qurollilardan oldinga o'tmaydi
+	foe.dead = true
+	pal.x = c.x * 32 + 16; m.x = pal.x + 40; m.hp = m.max_hp
+	S.order_group([pal, m] as Array[Ent], pal.x - 320, pal.y, true)
+	var ahead := 0.0
+	for i in 150:
+		S.step(U.TICK)
+		if i > 60: ahead = maxf(ahead, pal.x - m.x)
+	ok(ahead < 40, "robotlardan %d piksel oldinda" % ahead)
+	S.close()
+
+func zalp() -> void:
+	# Temir qalqon: bir otishda to'rtta raketa, ketma-ket chiqadi
+	var S := _yard()
+	var c := _open_field(S)
+	for i in 3: S.create_building(0, "power", S.starts[0].x - 6 + i * 3, S.starts[0].y - 6)
+	var b := S.create_building(0, "ironshield", c.x, c.y)
+	var h := S.create_unit(1, "bomber", b.x + 120, b.y)
+	h.hp = 5000; h.max_hp = 5000
+	S.players[0].low_power = false
+	Combat.fire(S, b, h, b.weapon)
+	ok(S.projectiles.size() == 4 and S.projectiles.map(func(p: Dictionary) -> float: return p.t).min() < -0.3, "raketalar soni %d" % S.projectiles.size())
+	S.close()
+
+func samolyot_tamiri() -> void:
+	# qo'ngan samolyot Aerodromda, ustida turgan vertolyot ham pulga ta'mirlanadi
+	var S := _yard()
+	var c := _open_field(S)
+	var af := S.create_building(0, "airfield", c.x, c.y - 2)
+	var j := S.create_unit(0, "jet", af.x, af.y)
+	j.home = af.id
+	var h := S.create_unit(0, "heli", af.x + 40, af.y + 40)
+	j.hp = 60; h.hp = 60
+	var was := S.players[0].credits
+	_run(S, 20)
+	ok(j.landed and j.hp == j.max_hp and h.hp == h.max_hp, "ta'mir: samolyot %d/%d, vertolyot %d/%d" % [j.hp, j.max_hp, h.hp, h.max_hp])
+	ok(S.players[0].credits != was, "ta'mir puli olinmadi")
+	S.close()
+
+func kema_tamiri() -> void:
+	# Kema zavodi yonidagi kema ta'mirlanadi, uzoqdagisi yo'q
+	var S := _yard()
+	var a := Vector2i(-1, -1)
+	for y in range(3, S.H - 6): for x in range(3, S.W - 6): if a.x < 0 and S.why_not("shipyard", x, y, 0, false) == "": a = Vector2i(x, y)
+	ok(a.x >= 0, "kema zavodiga joy yo'q")
+	var y := S.create_building(0, "shipyard", a.x, a.y)
+	var p := S.path.nearest_free(int(y.x / 32), int(y.y / 32), int(y.x / 32), int(y.y / 32), 8, Pathfinder.WATER)
+	var k := S.create_unit(0, "gunboat", p.x * 32 + 16, p.y * 32 + 16)
+	var far := S.create_unit(0, "gunboat", k.x, k.y)
+	far.x += 640
+	for u: Ent in [k, far]:
+		u.stance = Ent.CEASE
+		u.hp = 50
+	for i in 20: Economy.field_repair(S)
+	ok(k.hp == k.max_hp and far.hp == 50, "kema %d/%d, uzoqdagisi %d" % [k.hp, k.max_hp, far.hp])
+	S.close()
+
+func koprik_kema() -> void:
+	# daryo ustidagi ko'prik: butunligida ustidan yuriladi, ostidan o'tilmaydi; buzilsa kemalar o'tadi
+	var S := Sim.new(1, 112, 0, "normal", "", "", true, true, 101)
+	S.ai.enabled = false
+	var n := 0
+	for e in S.entities.duplicate():
+		if e.kind != "bridge" or S.terrain[e.tiles[0]] != U.Ter.WATER: continue
+		n += 1
+		S.path._refresh()
+		ok(Array(e.tiles).all(func(i: int) -> bool: return S.path._pass[Pathfinder.LAND][i] == 1 and S.path._pass[Pathfinder.WATER][i] == 0), "butun ko'prik")
+		Combat.kill(S, e, 1, null)
+		S.path._refresh()
+		ok(Array(e.tiles).all(func(i: int) -> bool: return S.path._pass[Pathfinder.LAND][i] == 0 and S.path._pass[Pathfinder.WATER][i] == 1), "buzilgan ko'prik ostidan kema o'tmaydi")
+	ok(n > 0, "daryo ustida ko'prik yo'q")
+	S.close()
+
 func kvadrokopter() -> void:
 	var a := _arena()
 	var S: Sim = a[0]

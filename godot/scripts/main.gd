@@ -18,9 +18,9 @@ var super_mode := false
 var support_mode := false    # koloniya yordami uchun joy tanlanyapti
 var attack_mode := false
 var patrol_mode := false
-var tool := ""                   # "repair" yoki "sell": bosilgan o'z binosiga shu amal qo'llanadi (G, Y)
+var tool := ""                   # "repair", "sell" yoki "boost": bosilgan o'z binosiga shu amal qo'llanadi (G, Y, U)
 ## Rejimdagi kursorlar: [nishon to'g'ri, xira]. Tizimning ishlatilmaydigan shakllari o'rniga ikonkalar qo'yiladi
-const TOOL_CURSOR := {repair = [Input.CURSOR_DRAG, Input.CURSOR_FDIAGSIZE], sell = [Input.CURSOR_CAN_DROP, Input.CURSOR_BDIAGSIZE]}
+const TOOL_CURSOR := {repair = [Input.CURSOR_DRAG, Input.CURSOR_FDIAGSIZE], sell = [Input.CURSOR_CAN_DROP, Input.CURSOR_BDIAGSIZE], boost = [Input.CURSOR_MOVE, Input.CURSOR_HELP]}
 var edge_scroll := true         # sinovda o'chiriladi (haqiqiy sichqoncha xalaqit bermasin)
 ## Tanlangan birlik nishonning ichiga kira oladi (yoki joy yo'q: xira); muhandis o'z binosini ta'mirlaydi
 const ENTER_CURSOR := {enter = Input.CURSOR_VSPLIT, full = Input.CURSOR_HSPLIT, repair = Input.CURSOR_DRAG}
@@ -32,6 +32,7 @@ var _last_group := [0, 0]
 var _drag := Vector2.INF          # ramka boshi (ekran)
 var _pan := Vector2.INF           # o'ng/o'rta tugma bosilgan joy
 var _panned := false
+var _pan_t := 0                   # tugma bosilgan vaqt (ms)
 var world := WorldView.new()
 var side := Sidebar.new()
 var _box := Control.new()
@@ -169,7 +170,7 @@ func _notification(what: int) -> void:
 		NOTIFICATION_EXIT_TREE:
 			_stop_demo()
 			# dastur yopilishidan oldin umumiy rasmlar bo'shatiladi, aks holda jurnalga "leaked" xatosi yoziladi
-			for shape: int in TOOL_CURSOR.repair + TOOL_CURSOR.sell + ENTER_CURSOR.values(): Input.set_custom_mouse_cursor(null, shape)
+			for shape: int in TOOL_CURSOR.repair + TOOL_CURSOR.sell + TOOL_CURSOR.boost + ENTER_CURSOR.values(): Input.set_custom_mouse_cursor(null, shape)
 			Icons._cache.clear()
 			Icons._hi.clear()
 			WorldView._glow_tex = null
@@ -616,6 +617,8 @@ func _process(dt: float) -> void:
 		side.march = settings.march
 		side.speed = settings.speed
 		side.tool = tool
+		world.tool = tool
+		side.aim = "amove" if attack_mode else "patrol" if patrol_mode else ""
 		side.refresh(selected())
 	elif _ui_rest:   # ikkinchi yarmi keyingi kadrda
 		_ui_rest = false
@@ -1047,8 +1050,8 @@ func do_action(a: String) -> void:
 	if a.begins_with("up:"):
 		var id := a.substr(3)
 		var p := S.players[0]
-		if p.research == id:
-			Economy.cancel_research(S, 0)
+		if p.research == id or p.research2 == id:
+			Economy.cancel_research(S, 0, id)
 			Snd.play("cancel")
 			notify(DB.upgrades[id].name + " bekor qilindi, pul qaytdi")
 		elif Economy.start_research(S, 0, id):
@@ -1060,6 +1063,19 @@ func do_action(a: String) -> void:
 	match a:
 		"miner": _idle_miner()
 		"kind": select_kind()
+		"home":
+			# bazaga qaytish: samolyot Aerodromiga, qolganlari Shtab (bo'lmasa istalgan bino) yoniga
+			var own := _own_units()
+			if own.is_empty(): return
+			var to: Ent = null
+			for b in S.entities: if b.owner == 0 and not b.is_unit and not b.dead and b.kind != "wall" and (to == null or b.kind == "hq"): to = b
+			var walk: Array[Ent] = []
+			for u in own:
+				if u.plane: S.order_stop(u)
+				elif not u.naval: walk.append(u)
+			if to and not walk.is_empty(): S.order_group(walk, to.x, to.y + (to.h / 2.0 + 2) * U.TILE, false, false, false, settings.march)
+			_cancel_modes()
+			Snd.play("plan")
 		"stop":
 			if not _own_units().is_empty(): Snd.play("stop")
 			for u in _own_units(): S.order_stop(u)
@@ -1121,6 +1137,9 @@ func _sell_building(b: Ent) -> void:
 ## Ta'mirlash yoki sotish rejimi: qayta bosilsa o'chadi
 func set_tool(k: String) -> void:
 	if S == null or menu.visible: return
+	if k == "boost" and not Economy.has_tech(S, 0):
+		_warn("Kuçaytiriş uçun kerak: " + DB.buildings.tech.name)
+		return
 	var on := tool != k
 	_cancel_modes()
 	tool = k if on else ""
@@ -1135,6 +1154,7 @@ func _tool_target(m: Vector2) -> Ent:
 func _tool_why(b: Ent) -> String:
 	if b == null or b.owner != 0: return "Öz binongiz ustiga bosing"
 	if tool == "sell": return "Bu binoni sotib bölmaydi" if b.kind in ["house", "bridge"] or b.def.has("point") else ""
+	if tool == "boost": return "" if b.plus_p >= 0 else Economy.plus_why(S, b)
 	if b.kind in ["house", "bridge"] or b.def.has("hold"): return "Bu binoni ta'mirlab bölmaydi"
 	return "Bino butun, ta'mir kerak emas" if b.hp >= b.max_hp and not b.repairing else ""
 
@@ -1144,6 +1164,12 @@ func _tool_click(m: Vector2) -> void:
 	var why := _tool_why(b)
 	if why != "": _warn(why)
 	elif tool == "sell": _sell_building(b)
+	elif tool == "boost":
+		if b.plus_p >= 0:
+			notify("%s: kuçaytiriş bekor, +$%d qaytdi" % [b.def.name, b.plus_p])
+			Economy.cancel_plus(S, b)
+			Snd.play("cancel")
+		elif Economy.start_plus(S, b): notify("%s kuçaytirilyapti: $%d, şu payt işlamaydi" % [b.def.name, Economy.plus_price(S, b)] if b.kind != "power" else "%s kuçaytirilyapti: $%d" % [b.def.name, Economy.plus_price(S, b)])
 	else:
 		b.repairing = not b.repairing
 		Snd.play("repair" if b.repairing else "cancel")
@@ -1244,7 +1270,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if S == null or menu.visible: return
 	if ev is InputEventMouseButton: _mouse_button(ev)
 	elif ev is InputEventMouseMotion and _pan != Vector2.INF:
-		if ev.position.distance_to(_pan) > 10: _panned = true
+		if ev.position.distance_to(_pan) > 6: _panned = true
 		if ev.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 			cam -= ev.relative
 			_clamp_cam()
@@ -1335,6 +1361,7 @@ func _box_select(a: Vector2, b: Vector2, add: bool) -> void:
 	var combat := list.filter(func(e: Ent) -> bool: return e.kind != "harvester" and e.kind != "mcv")
 	_select(list if combat.is_empty() else combat, add)
 
+const HOLD_MS := 350   # shundan uzoq bosib turilgan o'ng tugma bekor qilmaydi
 func _mouse_button(ev: InputEventMouseButton) -> void:
 	match ev.button_index:
 		MOUSE_BUTTON_LEFT:
@@ -1342,12 +1369,14 @@ func _mouse_button(ev: InputEventMouseButton) -> void:
 			else: _left_up(ev)
 		MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
 			if ev.pressed:
-				if ev.button_index == MOUSE_BUTTON_RIGHT and _cancel_modes(): return
+				# bosib surilsa faqat xarita suriladi, tez bosib qo'yilsa faqat bekor qiladi: qaysi biri ekani qo'yib yuborilganda bilinadi
 				_pan = ev.position
 				_panned = false
+				_pan_t = Time.get_ticks_msec()
 			else:
 				if not _panned and ev.button_index == MOUSE_BUTTON_RIGHT and _pan != Vector2.INF:
-					if settings.classic: _select([])
+					if Time.get_ticks_msec() - _pan_t > HOLD_MS or _cancel_modes(): pass
+					elif settings.classic: _select([])
 					else: command(ev.position, ev.ctrl_pressed, ev.shift_pressed)
 				_pan = Vector2.INF
 				_panned = false
@@ -1366,8 +1395,10 @@ func _key(ev: InputEventKey) -> void:
 		KEY_F: do_action("march")
 		KEY_G: set_tool("repair")
 		KEY_Y: set_tool("sell")
+		KEY_U: set_tool("boost")
 		KEY_DELETE: do_action("sell")
 		KEY_H: home()
+		KEY_J: do_action("home")
 		KEY_M: toggle_radar()
 		KEY_N: _idle_miner()
 		KEY_B: do_action("board")

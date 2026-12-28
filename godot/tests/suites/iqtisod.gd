@@ -12,6 +12,7 @@ const TESTS := {
 	qurilish = KERAK,
 	zavod_egasi = KERAK,
 	yaxshilash = KERAK,
+	kuchaytirish = KERAK,
 	zaxira = KERAK,
 	nuqtalar = KERAK,
 	egallangan_joy = KERAK,
@@ -727,6 +728,110 @@ func koloniya_yordam() -> void:
 		Support.update(S)
 		ok(not p.sup_on, id + ": obyekt yo'qoldi, yordam to'lyapti")
 		S.close()
+
+## Kuchaytirish: faqat Tadqiqot markazi bilan, 2 baravar narxga; bu payt bino ishlamaydi; zavoddan veteran chiqadi
+func kuchaytirish() -> void:
+	var S := Sim.new(12345, 64)
+	S.ai.enabled = false
+	var p := S.players[0]
+	p.credits = 100000
+	var hq: Ent = S.entities.filter(func(e: Ent) -> bool: return e.kind == "hq" and e.owner == 0)[0]
+	var put := func(k: String, dx: int, dy: int) -> Ent: return S.create_building(0, k, hq.tx + dx, hq.ty + dy)
+	var fac: Ent = put.call("factory", 4, 0)
+	var bar: Ent = put.call("barracks", 8, 0)
+	var pw: Ent = put.call("power", 4, 5)
+	for i in 4: put.call("power", 7 + i * 2, 5)
+	var ref: Ent = put.call("refinery", 0, 5)
+	var gun: Ent = put.call("cannon", 11, 1)
+	Economy.count_and_power(S)
+	ok(Economy.plus_why(S, fac) == "Kerak: " + DB.buildings.tech.name and not Economy.start_plus(S, fac), "markazsiz boshlandi")
+	var tech: Ent = put.call("tech", 11, 8)
+	Economy.count_and_power(S)
+	for b: Ent in [hq, put.call("wall", 0, 10), put.call("orbital", 14, 8)]: ok(Economy.plus_why(S, b) != "", "kuchaytirilmasin: " + b.kind)
+	var run := func(b: Ent, sec: float) -> void:
+		for i in int(sec * 10):
+			Economy.count_and_power(S)
+			Combat.update_building(S, b, 0.1)
+	# puli asta ketadi, bekor qilinsa hammasi qaytadi
+	var was := p.credits
+	ok(Economy.start_plus(S, fac), "boshlanmadi: " + Economy.plus_why(S, fac))
+	run.call(fac, 5)
+	ok(fac.plus_p > 0 and absf(was - p.credits - fac.plus_p) < 0.1, "pul hisobi: %f" % fac.plus_p)
+	# yagona zavod kuchaytirilayotganda ishlab chiqarmaydi
+	Economy.enqueue(S, 0, "scout")
+	Economy.production(S, 0, 1)
+	ok(p.queues.vehicle.progress == 0 and Economy.spawn(S, 0, "scout") == null, "kuchaytirilayotgan zavod ishladi")
+	Economy.cancel_plus(S, fac)
+	ok(absf(p.credits - was) < 0.1 and fac.plus_p < 0, "pul qaytmadi")
+	ok(Economy.spawn(S, 0, "scout").rank() == 0, "oddiy zavoddan veteran chiqdi")
+	var slow := Economy.build_time(S, 0, "ltank")
+	# markaz yo'qolsa to'xtab turadi
+	Economy.start_plus(S, fac)
+	tech.dead = true
+	run.call(fac, 5)
+	ok(fac.plus_p == 0, "markazsiz davom etdi")
+	tech.dead = false
+	run.call(fac, 41)
+	ok(fac.plus and absf(was - p.credits - DB.buildings.factory.cost * 2) < 1, "narxi 2 baravar emas: %f" % (was - p.credits))
+	ok(is_equal_approx(fac.max_hp, DB.buildings.factory.hp * 1.5) and is_equal_approx(fac.hp, fac.max_hp), "HP")
+	ok(Economy.build_time(S, 0, "ltank") < slow * 0.7, "tezlik")
+	var tank := Economy.spawn(S, 0, "ltank")
+	ok(tank.rank() == 1 and tank.kills == 0, "texnika veteran emas")
+	tank.kills = 4
+	ok(tank.rank() == 2, "elita")
+	Economy.start_plus(S, bar)
+	run.call(bar, 21)
+	var man := Economy.spawn(S, 0, "rifle")
+	ok(bar.plus and man.rank() == 1, "robot veteran emas")
+	# veteranlik garnizonda ham saqlanadi
+	var house := S.create_building(2, "house", hq.tx + 4, hq.ty + 10)
+	house.garrison.append({kind = "rifle", owner = 0, hp = 50.0, kills = man.kills, vet = man.vet, cool = 0.0})
+	house.owner = 0
+	Combat.evacuate(S, house)
+	ok(S.entities[-1].kind == "rifle" and S.entities[-1].rank() == 1, "garnizonda veteranlik yo'qoldi")
+	# stansiya: o'zi ishlab turadi, keyin uch baravar
+	Economy.count_and_power(S)
+	var e0 := p.power
+	Economy.start_plus(S, pw)
+	run.call(pw, 1)
+	eq(p.power, e0, "kuchaytirilayotgan stansiya")
+	run.call(pw, 21)
+	Economy.count_and_power(S)
+	eq(p.power, e0 + 200, "stansiya energiyasi")
+	# minora: qurol, saqlash
+	Economy.start_plus(S, gun)
+	run.call(gun, 1)
+	ok(gun.target == 0, "kuchaytirilayotgan minora")
+	run.call(gun, 21)
+	var w: Dictionary = DB.buildings.cannon.weapon
+	ok(gun.weapon.dmg == w.dmg * 2 and gun.weapon.range == w.range + 1, "minora quroli")
+	Economy.start_plus(S, ref)
+	run.call(ref, 3)
+	var R := Sim.restore(bytes_to_var(var_to_bytes(S.serialize())))
+	var g2 := R.get_ent(gun.id)
+	ok(g2.plus and g2.weapon.dmg == w.dmg * 2 and g2.max_hp == gun.max_hp and is_equal_approx(R.get_ent(ref.id).plus_p, ref.plus_p) and R.get_ent(man.id).rank() == 1, "saqlash")
+	ok(DB.buildings.cannon.weapon.dmg == w.dmg and w.dmg != gun.weapon.dmg, "umumiy balans o'zgardi")
+	R.close()
+	# egallansa: chala kuchaytirish bekor, tayyori saqlanadi
+	Combat.take(ref, 1)
+	Combat.take(gun, 1)
+	ok(ref.plus_p < 0 and gun.plus, "egallash")
+	# markaz: ikkita yaxshilash birga
+	ok(Economy.start_research(S, 0, "mining") and not Economy.start_research(S, 0, "ammo"), "bittadan ortiq yaxshilash")
+	Economy.start_plus(S, tech)
+	run.call(tech, 1)
+	var r0 := p.research_p
+	Economy.research(S, 0, 1)
+	eq(p.research_p, r0, "kuchaytirilayotgan markaz tadqiq qildi")
+	run.call(tech, 31)
+	ok(tech.plus and Economy.start_research(S, 0, "ammo") and not Economy.start_research(S, 0, "armor"), "ikkinchi yaxshilash")
+	for i in 2000: Economy.research(S, 0, 0.1)
+	ok(p.upgrades.has("mining") and p.upgrades.has("ammo") and p.research2 == "", "ikkalasi tugamadi")
+	# sotish: kuchaytirish pulining ham yarmi qaytadi
+	was = p.credits
+	Economy.sell(S, fac)
+	ok(absf(p.credits - was - DB.buildings.factory.cost * 1.5) < 101, "sotish: %f" % (p.credits - was))
+	S.close()
 
 func eq(got: Variant, want: Variant, what: String) -> void:
 	ok(got == want, "%s: %s, kutilgan %s" % [what, got, want])

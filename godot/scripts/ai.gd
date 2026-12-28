@@ -201,6 +201,19 @@ func _pick(opts: Array[String]) -> String:
 		if r <= 0: return opts[i]
 	return opts[-1]
 
+const SNIPE := 1200.0   # ko'rilgan dushman robotlarining shuncha puliga yana bitta snayper
+const SCOUTS := 1       # robot ko'rinmasa ham pistirma uchun saqlanadigan snayperlar
+
+## Yana snayper kerakmi: cheklov yo'q, soni ko'rilgan dushman robotlariga qarab o'sadi. U qimmat va texnikaga kuchsiz:
+## hisobsiz olinsa, qo'shin puli unga ketib qoladi (turnirda Shimol shu sabab yutqazardi)
+func _wants_sniper() -> bool:
+	if not smart() or not tactics or "sniper" in off: return true
+	var bots := 0.0
+	for k: String in enemy: if DB.units[k].get("infantry", false): bots += enemy[k] * DB.units[k].cost
+	var have: int = S.players[me].queues.infantry.list.count("sniper")
+	for e in S.entities: if e.owner == me and not e.dead and (e.kind == "sniper" or e.kind == "scout_sniper"): have += 1
+	return have < SCOUTS + int(bots / SNIPE)
+
 func _worth(e: Ent) -> float:
 	return e.def.cost * e.hp / e.max_hp
 
@@ -295,7 +308,13 @@ func begin(dt: float) -> void:
 	for e in S.entities:
 		if not e.is_unit or e.owner != me or e.dead: continue
 		if e.kind == "harvester": harvesters += 1
-		elif not e.weapon.is_empty() or e.def.has("healer"): army.append(e)
+		elif not e.weapon.is_empty(): army.append(e)
+		elif e.def.has("healer"):
+			# Kvadrokopter to'lqin bilan boradi, hamrohlari yo'qolsa keyingisini uyda kutadi
+			if e.wave and not S.entities.any(func(o: Ent) -> bool: return o.is_unit and o.owner == me and not o.dead and o.wave and not o.weapon.is_empty() and U.hyp(o.x - e.x, o.y - e.y) < T * 14):
+				e.wave = false
+				S.order_move(e, home.x, home.y)
+			army.append(e)
 	if smart():
 		# robot chiqayotgan mashina uni kutib turadi, shu payt jangga jo'natilmaydi
 		var booked := {}
@@ -367,11 +386,13 @@ func _think_last(p: Player, hq: Ent) -> void:
 		vq.list.push_front("mcv")
 		vq.progress = 0
 	_repair(p)
+	_boost(p)
 
 const SPARE: Array[String] = ["cannon", "turret", "depot", "barracks", "radar", "airfield"]
 
 static func _refund(b: Ent) -> float:
 	var back: float = b.def.get("sellValue", b.def.cost) * 0.5 * b.hp / b.max_hp
+	if b.plus: back += b.def.cost * b.hp / b.max_hp
 	return back - (Economy.cost_of("rifle") if back >= 200 else 0)
 
 func _resale(kinds: Array) -> float:
@@ -426,6 +447,28 @@ func _rescue(p: Player) -> bool:
 			sum += _refund(b)
 	if sum >= need: for b in list: Economy.sell(S, b)   # baribir yetmasa, bekorga sotilmaydi
 	return true
+
+const BOOST: Array[String] = ["power", "geotherm", "factory", "refinery", "barracks", "cannon", "turret", "airfield"]   # foydasi bo'yicha
+
+## Binolarni kuchaytirish: ortiqcha puli bo'lsa, bir vaqtda bittasini va faqat baza tinch paytda (bino to'xtab turadi)
+func _boost(p: Player) -> void:
+	if _broke or p.credits < 1800 or S.time - attacked_t < 15 or not _can_use("plus") or not Economy.has_tech(S, me): return
+	var best: Ent = null
+	var bs := 0.0
+	var tight := p.power - p.power_used < 60
+	for b in S.entities:
+		if b.is_unit or b.owner != me or b.dead: continue
+		if b.plus_p >= 0: return
+		if not b.kind in BOOST or b.hp < b.max_hp * 0.7 or Economy.plus_why(S, b) != "": continue
+		var v: float = 10.0 - BOOST.find(b.kind)
+		if b.kind in ["power", "geotherm"]: v = 12.0 if tight else 1.5
+		elif Combat.role(b.def) != "": v = 4.0 if attacked != Vector2.INF and U.hyp(b.x - attacked.x, b.y - attacked.y) < T * 9 else 2.0
+		if p.plus.has(b.kind): v *= 0.4   # avval har xilidan bittadan
+		if Economy.plus_price(S, b) > p.credits * 1.6: continue
+		if v > bs:
+			bs = v
+			best = b
+	if best and Economy.start_plus(S, best): _use("plus")
 
 func _repair(p: Player) -> void:
 	for e in S.entities:
@@ -517,7 +560,7 @@ func _uncovered(base: Vector2) -> Vector2:
 
 ## Yaxshilash: avval ruda, keyin qo'shin tarkibiga qarab
 func _research(p: Player, army: Array[Ent]) -> void:
-	if p.research != "" or p.credits < 700 or not Economy.has_tech(S, me): return
+	if p.research != "" and (p.research2 != "" or p.plus.get("tech", 0) == 0) or p.credits < 700 or not Economy.has_tech(S, me): return
 	var w := {mining = 5.0, ammo = 1.0, armor = 2.0, nano = 0.6, sat = 0.0}   # tuman pardasi raqibga xalaqit bermaydi
 	var best := ""
 	var bs := 0.0
@@ -553,9 +596,10 @@ func _train(p: Player, harvesters: int) -> void:
 	if c.has("barracks") and iq.list.size() < 2 and p.credits > 300 + reserve:
 		var inf: Array[String] = ["rifle", "rifle", "rocket"]
 		if f == 1: inf.append_array(["grenad", "grenad"])
-		elif Economy.has(p, "airfield"): inf.append("sniper")
+		elif Economy.has(p, "airfield") and _wants_sniper(): inf.append("sniper")
 		var sig := "sniper" if f == 0 else "guard"
-		if tech or f == 1 and _can(sig): inf.append_array([sig, "rifle" if f == 0 else "guard"])
+		if sig == "sniper" and not _wants_sniper(): inf.append("rifle")
+		elif tech or f == 1 and _can(sig): inf.append_array([sig, "rifle" if f == 0 else "guard"])
 		var medics := 0
 		for e in S.entities: medics += 1 if e.kind == "medic" and e.owner == me and not e.dead else 0
 		if own and medics < 2 and _can("medic"): inf.append("medic")
@@ -645,7 +689,7 @@ func _sail(base: Vector2) -> void:
 				var back := S.path.nearest_free(int(yard.x / T), int(yard.y / T), int(u.x / T), int(u.y / T), 8, Pathfinder.WATER)
 				if back.x >= 0: S.order_move(u, back.x * T + T / 2.0, back.y * T + T / 2.0)
 			else: strike.append(u)
-		elif u.hp >= u.max_hp * 0.35 and u.order == "idle" and u.target == 0: ready_.append(u)
+		elif u.hp >= u.max_hp * (0.9 if yard and S.players[me].credits > 300 else 0.35) and u.order == "idle" and u.target == 0: ready_.append(u)
 	if S.time - attacked_t < 4 and _near_water(attacked.x, attacked.y, 6):
 		for u in ready_: if U.hyp(u.x - attacked.x, u.y - attacked.y) < T * 26: S.order_move(u, attacked.x, attacked.y, true)
 		return

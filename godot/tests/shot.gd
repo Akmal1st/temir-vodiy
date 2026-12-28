@@ -1112,6 +1112,30 @@ func _mouse(S: Sim, units: Array[Ent]) -> void:
 	ok(m.world.selected.is_empty(), "o'ng tugma tanlovni bekor qildi")
 	await _click(MOUSE_BUTTON_LEFT, scr.call(u))
 	ok(m._own_units().size() == 1, "chap tugma birlikni tanladi")
+	# o'ng tugma: surilsa faqat xarita, tez bosilsa faqat bekor qiladi
+	m.attack_mode = true
+	var c0: Vector2 = m.cam
+	var rb := InputEventMouseButton.new()
+	rb.button_index = MOUSE_BUTTON_RIGHT
+	rb.position = Vector2(600, 300)
+	rb.pressed = true
+	m._unhandled_input(rb)
+	var mv := InputEventMouseMotion.new()
+	mv.position = Vector2(640, 320)
+	mv.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	m._unhandled_input(mv)
+	ok(m._panned, "o'ng tugma bilan surish boshlanmadi")
+	var up: InputEventMouseButton = rb.duplicate()
+	up.pressed = false
+	up.position = mv.position
+	m._unhandled_input(up)
+	ok(m.attack_mode and m._own_units().size() == 1, "surish rejim yoki tanlovni bekor qildi")
+	m.cam = c0
+	m._unhandled_input(rb)
+	ok(m.attack_mode, "rejim qo'yib yuborilmasdan bekor bo'ldi")
+	up.position = rb.position
+	m._unhandled_input(up)
+	ok(not m.attack_mode and m._own_units().size() == 1, "tez bosish faqat rejimni bekor qiladi")
 	# Tab: bitta vertolyotdan butun xaritadagi hamma vertolyotga
 	var birds: Array[Ent] = []
 	for i in 3: birds.append(S.create_unit(0, "heli", u.x + i * 900, u.y + 60))

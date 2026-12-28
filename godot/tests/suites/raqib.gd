@@ -2,7 +2,9 @@ extends "res://tests/suite.gd"
 ## Kompyuter raqib: ittifoqlar, imkoniyatlar, tiklanish, uzoq o'yinlar va o'lchovlar
 
 const TESTS := {
+	kuchaytirish = KERAK,
 	pistirma = KERAK,
+	snayper_soni = KERAK,
 	ittifoq = KERAK,
 	devorni_yorish = KERAK,
 	otirish = KERAK,
@@ -534,4 +536,39 @@ func pistirma() -> void:
 	var S2 := _reload(S, "pistirma")
 	ok(S2.ai.lurk.size() == ai.lurk.size(), "saqlangan pistirma")
 	S2.close()
+	S.close()
+
+## Snayper soni cheklanmagan, ko'rilgan dushman robotlariga qarab o'sadi: texnikaga qarshi bittasi yetadi
+func snayper_soni() -> void:
+	var S := Sim.new(777, 64, 1, "normal", "", "")
+	var ai := S.ai
+	var c := Vector2(S.starts[1]) * 32
+	var many := func() -> int:   # shu ko'ringan qo'shinga nechta olinadi
+		var got: Array[Ent] = []
+		while ai._wants_sniper() and got.size() < 20: got.append(S.create_unit(1, "sniper", c.x, c.y + 96))
+		for e in got: S.kill(e) if S.has_method("kill") else e.set("dead", true)
+		return got.size()
+	ai.enemy = {htank = 10.0}
+	ok(many.call() == 1, "faqat texnikaga qarshi bitta snayper")
+	ai.enemy = {rifle = 24.0, guard = 8.0}
+	var n: int = many.call()
+	ok(n >= 5, "ko'p robotga qarshi ko'p snayper: %d" % n)
+	S.close()
+
+## Raqib puli ortsa binosini kuchaytiradi: hujum paytida emas, bir vaqtda bittasini
+func kuchaytirish() -> void:
+	var S := Sim.new(12345, 64, 0, "hard")
+	var p := S.players[1]
+	var hq: Ent = S.entities.filter(func(e: Ent) -> bool: return e.kind == "hq" and e.owner == 1)[0]
+	for q: Array in [["power", -5, 0], ["power", -5, 3], ["factory", -5, 6], ["tech", 0, 5]]: S.create_building(1, q[0], hq.tx + q[1], hq.ty + q[2])
+	S.time = 600
+	p.credits = 5000
+	Economy.count_and_power(S)
+	var busy := func() -> Array: return S.entities.filter(func(e: Ent) -> bool: return e.owner == 1 and e.plus_p >= 0)
+	S.ai.attacked_t = S.time - 5
+	S.ai._boost(p)
+	ok(busy.call().is_empty(), "hujum paytida boshladi")
+	S.ai.attacked_t = -99
+	for i in 3: S.ai._boost(p)
+	ok(busy.call().size() == 1 and S.ai.used.get("plus", 0) == 1, "kuchaytirmadi: %s %s" % [busy.call().size(), S.ai.used])
 	S.close()

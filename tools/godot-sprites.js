@@ -266,7 +266,7 @@ function list(ctx) {
   const put = (key, make, ang, o) => J.push([key, make, ang, o]);
   const hue = hues;
   for (const [kind, d] of Object.entries(U)) {
-    if (d.infantry) { models[kind] = { stride: V.stride(kind) }; for (let q = 0; q < 16; q++) for (const f of [0, 4, 5, ...Array.from({ length: kind.startsWith('rifle') ? 20 : 16 }, (_, i) => 6 + i)]) put(`i|${kind}|0|${q}|${f}`, () => V.inf(kind, f), q / 16 * TAU, { ...botO(kind), scale: 0.475, lift: f === 5 ? 0 : TB.alt(d) }); continue; }
+    if (d.infantry) { models[kind] = { stride: V.stride(kind) }; for (let q = 0; q < 16; q++) for (const f of [0, 4, 5, ...Array.from({ length: kind.startsWith('rifle') ? 20 : 16 }, (_, i) => 6 + i)]) put(`i|${kind}|0|${q}|${f}`, () => V.inf(kind, f), q / 16 * TAU, { ...botO(kind), scale: kind === 'medic' ? 0.62 : 0.475, lift: f === 5 ? 0 : TB.alt(d) }); continue; }
     const land = !d.air && !d.naval, m0 = CARS3.get(kind), [stride, frames] = land ? CARS3.drive(kind) : [0, 1], legs = kind === 'arty' ? 1 : 0; models[kind] = { frames, stride, legs, turret: m0.turret ? m0.pivot : null }; if (m0.turret) models[kind].muzzle = tip(m0.turret); if (m0.rotors) models[kind].rotors = m0.rotors; if (CARS3.TIP[kind]) models[kind].tip = CARS3.TIPS; if (kind in CARS3.SINK) models[kind].sit = [CARS3.SINK[kind] / 2, CARS3.SINK[kind]];
     const tilts = CARS3.LEAN[kind], spin = kind === 'drone' ? 4 : 1; if (tilts) Object.assign(models[kind], { tilts, spin }); if (CARS3.JETS[kind]) models[kind].jets = CARS3.JETS[kind]; if (CARS3.WAKE[kind]) models[kind].wake = CARS3.WAKE[kind];
     for (const [fly, lift] of d.plane ? [[1, TB.alt(d)], [0, 3]] : [[1, TB.alt(d)]]) for (let q = 0; q < QN; q++) {
@@ -283,7 +283,7 @@ function list(ctx) {
     }
   }
   for (const [kind, make] of Object.entries(CARS3.crews)) { const leg = legion(kind), hull = leg ? 'scout_l' : 'scout', p = CARS3.get(hull).pivot, m = make(); models[kind] = { ...models[hull], turret: p, muzzle: tip(m) }; for (let q = 0; q < QN; q++) put(`ut|${kind}|0|${q}|1`, () => m, q / QN * TAU, { lift: TB.alt(U.scout) + p[2], car: 1, leg, mud: 0.5 }); }
-  for (let f = 0; f < 4; f++) put('rotor|' + f, () => CARS3.rotor(f), 0, { car: 1, lift: TB.alt(U.heli) + CARS3.get('heli').rotors[0][2], noShadow: true });
+  for (const [key, src, big] of [['rotor', 'heli_l', 0], ['rotorb', 'heli', 1]]) for (let f = 0; f < 4; f++) put(`${key}|${f}`, () => CARS3.rotor(f, big), 0, { car: 1, lift: TB.alt(U.heli) + CARS3.get(src).rotors[0][2], noShadow: true });
   const kinds = Object.keys(TB.BUILDINGS).filter((k) => k !== 'bridge' && k !== 'wall').concat(ctx.GODOT_KINDS, ['house2', 'house3'], Array.from({ length: 16 }, (_, i) => 'wall' + i), ['wall5p', 'wall10p'], LEG.WALLS);
   for (const kind of kinds) {
     const d = TB.BUILDINGS[kind] || {}, info = B.get(kind, 5, 0, 0, 0); models[kind] = { turret: info.turretM ? info.pivot : null, part: info.part ? info.part.pivot : null }; if (info.turretM) models[kind].muzzle = tip(info.turretM); if (NEWB.FANS[kind]) models[kind].fans = NEWB.FANS[kind];
@@ -346,7 +346,7 @@ function parts(k) {
   }
   const u = TB.UNITS[k], a = Math.PI * (u.infantry ? 0.35 : 0.63);
   if (u.infantry) return [[V.inf(k, 0), a, { ...botO(k) }, on()]];
-  const m = CARS3.get(k, 0, 3), o = { car: 1, leg: legion(k), off: hues(k), mud: u.naval ? 0 : 0.5 }, l = [[m.hull, a, o, on()]]; if (m.turret) l.push([m.turret, a, o, m.pivot]); for (const p of m.rotors || []) l.push([CARS3.rotor(1), a, { car: 1, leg: legion(k) }, p]); return l;
+  const m = CARS3.get(k, 0, 3), o = { car: 1, leg: legion(k), off: hues(k), mud: u.naval ? 0 : 0.5 }, l = [[m.hull, a, o, on()]]; if (m.turret) l.push([m.turret, a, o, m.pivot]); for (const p of m.rotors || []) l.push([CARS3.rotor(1, p[3]), a, { car: 1, leg: legion(k) }, p]); return l;
 }
 // Qismlarni s kattalikda chizadi: [rasm, x, y] ro'yxati va umumiy chegara
 function build(k, s, extra) {

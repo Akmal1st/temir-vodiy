@@ -17,7 +17,8 @@ const ROLE := {ground = ["Faqat yer va suvdagilarga otadi, 360°", "vs_ground", 
 ## Doimiy tugmalar: nomi, harfi, rangi
 const TOOLS := {
 	repair = ["Ta'mirlaş: tugmani, keyin binoni bosing. Yana bosilsa ta'mir töxtaydi", "G", Color("b9cf4c")],
-	sell = ["Sotiş: tugmani, keyin binoni bosing. Darhol sotiladi, narxining yarmi qaytadi", "Y", Color("ffc04a")]}
+	sell = ["Sotiş: tugmani, keyin binoni bosing. Darhol sotiladi, narxining yarmi qaytadi", "Y", Color("ffc04a")],
+	boost = ["Kuçaytiriş: tugmani, keyin binoni bosing. Narxi binonikidan 2 baravar, tugaguniça bino işlamaydi. Yana bosilsa bekor böladi", "U", Color("7fd6ff")]}
 const UNIT_TABS := {
 	infantry = ["rifle", "engineer", "rocket", "grenad", "sniper", "guard", "medic", "scorpion"],
 	vehicle = ["harvester", "scout", "ltank", "mcv", "arty", "htank", "laser", "flame", "cryo", "rtruck", "aegis", "seismic"],
@@ -54,6 +55,7 @@ var _earned: Array[Vector2] = []   # oxirgi daqiqa: (vaqt, jami topilgan pul)
 var _seen := {}          # atrofidagi suvi tekshirilgan o'z binolari
 var _hover := ""          # ustida sichqoncha turgan ikonka
 var tool := ""            # yoniq rejim, main.gd beradi
+var aim := ""             # nuqta kutayotgan buyruq ("amove", "patrol"), main.gd beradi
 var _tool_btn := {}
 var _act_btn := {}       # buyruq -> tugma
 var _acts := HFlowContainer.new()
@@ -129,7 +131,7 @@ func _init() -> void:
 	v.add_child(_info)
 	_acts.add_theme_constant_override("h_separation", 2)
 	_acts.add_theme_constant_override("v_separation", 2)
-	_acts.custom_minimum_size.y = 32
+	_acts.custom_minimum_size.y = 64   # doim ikki qator: tanlov o'zgarganda panel sakramaydi
 	v.add_child(_acts)
 
 ## Temir plita: chap qirra hajmli, chetlarida parchin mixlar
@@ -341,6 +343,7 @@ func refresh(selected: Array[Ent]) -> void:
 	mini.no_radar = not (Economy.has(p, "airfield") or p.counts.has("superradar"))
 	mini.no_power = p.low_power
 	mini.enabled = not p.low_power and not mini.no_radar
+	_tool_btn.boost.visible = S.mission.is_empty() and Economy.has(S.players[0], "tech")   # Tadqiqot markazigacha ko'rinmaydi
 	for k: String in _tool_btn: _tool_btn[k].set_pressed_no_signal(k == tool)
 	var sw := own_super()
 	_super.visible = sw != null
@@ -584,6 +587,8 @@ func _draw_info() -> void:
 	var chips: Array[Array] = [["heart", "%d/%d" % [ceili(e.hp), e.max_hp], Color("ff6a5a")]]
 	if Combat.role(e.def) != "": chips.append([ROLE[Combat.role(e.def)][1], "", ROLE[Combat.role(e.def)][2]])
 	if e.kills: chips.append(["skull", str(e.kills), DIM])
+	if e.plus: chips.append(["boost", "", Color("7fd6ff")])
+	elif e.plus_p >= 0: chips.append(["boost", "%d%%" % int(100 * e.plus_p / Economy.plus_price(S, e)), Color("7fd6ff")])
 	if e.rank(): chips.append(["star", str(e.rank()), GOLD])
 	if e.kind == "harvester": chips.append(["ore", str(int(e.cargo)), Color("9fc8e8")])
 	if e.kind == "tech" and e.owner == 0: chips.append(["star", "%d/%d" % [_ups().filter(func(id: String) -> bool: return S.players[0].upgrades.has(id)).size(), _ups().size()], GOLD])
@@ -623,7 +628,10 @@ func _info_text(sel: Array[Ent]) -> String:
 		return "Tanlangan: %d\n" % sel.size() + ", ".join(cnt.keys().map(func(k: String) -> String: return "%s ×%d" % [k, cnt[k]])) + "\nRasmni bosing: faqat şu tur qoladi, Shift bilan: şu tur çiqariladi"
 	var e := sel[0]
 	var out := "%s\nHP: %d / %d" % [e.def.name, ceili(e.hp), e.max_hp]
-	if e.kills: out += "\nYöq qilgan: %d%s" % [e.kills, ["", " (Veteran)", " (Elita)"][e.rank()]]
+	if e.kills or e.rank(): out += "\nYöq qilgan: %d%s" % [e.kills, ["", " (Veteran)", " (Elita)"][e.rank()]]
+	if e.plus: out += "\nKuçaytirilgan: " + DB.plus[e.kind].desc
+	elif e.plus_p >= 0: out += "\nKuçaytirilyapti, tugaguniça işlamaydi"
+	elif e.owner == 0 and Economy.plus_why(S, e) == "": out += "\nKuçaytiriş (U), $%d: %s" % [Economy.plus_price(S, e), DB.plus[e.kind].desc]
 	if e.kind == "harvester": out += "\nYuk: %d / %d" % [e.cargo, e.def.capacity]
 	if e.def.has("ammo"): out += "\nÖq-dori: %d / %d" % [e.ammo, e.def.ammo]
 	if e.is_unit and S.relief and not e.is_air() and not e.naval and S.level(e) > 0: out += "\nTepalikda: pastdagilarga +1 katak, +15% zarar"
@@ -648,21 +656,27 @@ func _refresh_actions(sel: Array[Ent]) -> void:
 		else: b = e
 	var own := sel.filter(func(e: Ent) -> bool: return e.owner == 0 and e.is_unit)
 	if units:
-		# buyruq, ikonka, tooltip, harf, rang, (yoqiqmi)
-		a = [["stop", "stop", "Töxtaş, navbatni bekor qiliş (S)", "S", RED], ["amove", "amove", "Hujumkor yuriş (A)", "A", Color("ff8a5a")],
-			["patrol", "patrol", "Patrul: hozirgi joy va nuqta orasida (Z), Shift: yana nuqta", "Z", BLUE],
-			["hold", "hold", "Joyida tur: faqat yetgan nişonga otadi (X)", "X", BLUE, own.all(func(e: Ent) -> bool: return e.stance == Ent.HOLD)],
-			["cease", "cease", "Öt oçma: buyruqsiz otmaydi (C)", "C", Color("ff8a5a"), own.all(func(e: Ent) -> bool: return e.stance == Ent.CEASE)],
-			["march", "march", "Saf: guruh teng tezlikda yuradi (F)", "F", GREEN, march],
-			["kind", "select", "Şu turdagi hamma birlikni tanlaş (Tab)", "Tab", GREEN]]
 		# har tur va holatdan bittasi yetadi: katta guruhda hamma juftlik tekshirilmaydi
 		var uniq := {}
 		for e: Ent in own: uniq[[e.kind, e.garrison.is_empty(), e.owner]] = e
 		var some: Array = uniq.values()
-		if some.any(func(v: Ent) -> bool: return some.any(func(u: Ent) -> bool: return Combat.can_board(u, v))): a.append(["board", "board", "Robotlar maşinalarga çiqsin (B)", "B", GOLD])
-		elif own.any(func(v: Ent) -> bool: return not v.garrison.is_empty()): a.append(["board", "unboard", "Robotni maşinadan tuşiriş (B)", "B", GOLD])
-		if sel.any(func(e: Ent) -> bool: return e.kind == "mcv"): a.append(["deploy", "deploy", "Ştabni joylaştiriş (D)", "D", GOLD])
-		elif own.any(func(e: Ent) -> bool: return e.def.has("dig")): a.append(["deploy", "armor", ("Androidlar örnaşsin: qalqon ortida kuçli otadi, yurmaydi (D)" if own.any(func(e: Ent) -> bool: return e.kind == "rifle") else "Artilleriya ötirsin: uzoqroqqa otadi, yurmaydi (D)"), "D", GOLD, not own.any(func(e: Ent) -> bool: return e.def.has("dig") and not e.dug)])
+		var crew := own.any(func(v: Ent) -> bool: return not v.garrison.is_empty())
+		var up := some.any(func(v: Ent) -> bool: return some.any(func(u: Ent) -> bool: return Combat.can_board(u, v)))
+		var special := ["deploy", "armor", "Örnaşiş: Android, artilleriya yoki Köçma ştab uçun (D)", "D", GOLD, false, true]
+		if own.any(func(e: Ent) -> bool: return e.kind == "mcv"): special = ["deploy", "deploy", "Ştabni joylaştiriş (D)", "D", GOLD, false, false]
+		elif own.any(func(e: Ent) -> bool: return e.def.has("dig")):
+			special = ["deploy", "armor", ("Androidlar örnaşsin: qalqon ortida kuçli otadi, yurmaydi (D)" if own.any(func(e: Ent) -> bool: return e.kind == "rifle") else "Artilleriya ötirsin: uzoqroqqa otadi, yurmaydi (D)"), "D", GOLD, not own.any(func(e: Ent) -> bool: return e.def.has("dig") and not e.dug), false]
+		# buyruq, ikonka, tooltip, harf, rang, yoqiqmi, xirami. Har buyruqning o'z katagi bor: tanlov o'zgarsa ham joyidan siljimaydi
+		a = [["amove", "amove", "Hujumkor yuriş: yölda uçragan duşmanga otadi (A)", "A", Color("ff8a5a"), false, false],
+			["patrol", "patrol", "Patrul: hozirgi joy va nuqta orasida (Z), Shift: yana nuqta", "Z", BLUE, false, false],
+			["stop", "stop", "Töxtaş, navbatni bekor qiliş (S)", "S", RED, false, false],
+			special,
+			["board", "unboard" if crew and not up else "board", "Robotni maşinadan tuşiriş (B)" if crew and not up else "Robotlar maşinalarga çiqsin (B)", "B", GOLD, false, not up and not crew],
+			["hold", "hold", "Joyida tur: faqat yetgan nişonga otadi (X)", "X", BLUE, own.all(func(e: Ent) -> bool: return e.stance == Ent.HOLD), false],
+			["cease", "cease", "Öt oçma: buyruqsiz otmaydi (C)", "C", Color("ff8a5a"), own.all(func(e: Ent) -> bool: return e.stance == Ent.CEASE), false],
+			["march", "march", "Saf: guruh teng tezlikda yuradi (F)", "F", GREEN, march, false],
+			["kind", "select", "Şu turdagi hamma birlikni tanlaş (Tab)", "Tab", GREEN, false, false],
+			["home", "building", "Ştabga qaytiş: tanlangan birliklar bazaga yuradi (J)", "J", GREEN, false, false]]
 	elif b:
 		if b.kind == "house":
 			if not b.garrison.is_empty(): a = [["evac", "evac", "Robotlarni çiqariş", "", GOLD]]
@@ -672,6 +686,7 @@ func _refresh_actions(sel: Array[Ent]) -> void:
 					var d: Dictionary = DB.upgrades[id]
 					a.append(["up:" + id, d.icon, "%s — $%d\n%s" % [d.name, d.cost, d.desc], "", GOLD])
 			if b.def.has("produces"): a.append(["primary", "primary", "Asosiy bino: yangi birliklar şu yerdan çiqadi", "", GOLD])
+	for x in a: if x[0] == aim: x[5] = true
 	var key := str(a)
 	if key == _act_key:
 		_refresh_upgrades()
@@ -680,13 +695,16 @@ func _refresh_actions(sel: Array[Ent]) -> void:
 	for c in _acts.get_children(): c.queue_free()
 	_act_btn.clear()
 	if _hover.begins_with("up:"): _hover = ""
-	var per := 6 if a.size() > 7 else maxi(1, a.size())   # ko'p bo'lsa ikki qator
-	var w := minf(35, floorf((_acts.size.x - 2 * (per - 1)) / per))
+	var per := 5   # ikki qator: yuqorida harakat, pastda holat
+	var w := floorf((_acts.size.x - 2 * (per - 1)) / per)
 	for q in a:
-		var btn := IconButton.new(q[1], q[2], Vector2(w, 32), q[4], q[3])
+		var btn := IconButton.new(q[1], q[2], Vector2(w, 31), q[4], q[3])
 		btn.toggle_mode = q.size() > 5
+		btn.disabled = q.size() > 6 and q[6]
 		btn.set_pressed_no_signal(q.size() > 5 and q[5])
-		btn.pressed.connect(func() -> void: action.emit(q[0]))
+		btn.pressed.connect(func() -> void:
+			action.emit(q[0])
+			_act_key = "")   # bosilgan holat keyingi yangilanishda haqiqiysiga moslanadi
 		_acts.add_child(btn)
 		_act_btn[q[0]] = btn
 		if q[0].begins_with("up:"):
@@ -703,6 +721,6 @@ func _refresh_upgrades() -> void:
 		var id := k.substr(3)
 		var b: IconButton = _act_btn[k]
 		b.badge = p.upgrades.has(id)
-		b.progress = p.research_p / DB.upgrades[id].cost if p.research == id else -1.0
-		b.disabled = not b.badge and p.research != "" and p.research != id
+		b.progress = p.research_p / DB.upgrades[id].cost if p.research == id else p.research2_p / DB.upgrades[id].cost if p.research2 == id else -1.0
+		b.disabled = not b.badge and id != p.research and id != p.research2 and p.research != "" and (p.research2 != "" or p.plus.get("tech", 0) == 0)
 		b.queue_redraw()

@@ -273,22 +273,26 @@ module.exports = (TB) => {
       }
       return m;
     },
-    // Ta'mir kvadrokopteri: qirrali zirhli korpus, himoyalangan parraklar
+    // Ta'mir kvadrokopteri: uchar tez yordam — yirik oq korpus, burchaklarida to'rtta yopiq halqali parrak, tagida ta'mir qo'li
     medic(kind, walk, aim, dead, pose) {
-      const m = new Bot(24, 24, 20), h = 8;
+      const m = new Bot(34, 34, 24), h = 8;
       for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const x = a * 4.7, y = b * 4.7; m.limb([a * 1.4, b * 1.4, h + 1], [x, y, h + 1.4], 0.75, 0.5, M.dark); m.limb([a * 1.6, b * 1.6, h + 1.4], [a * 3.4, b * 3.4, h + 1.8], 0.85, 0.6, G); m.fill(x - 0.8, x + 0.8, y - 0.8, y + 0.8, h + 0.4, h + 2.2, M.steel, (X, Y) => Math.hypot(X - x, Y - y) < 0.75);
-        m.fill(x - 2.7, x + 2.7, y - 2.7, y + 2.7, h + 1.1, h + 2.1, M.teamB, (X, Y) => { const d = Math.hypot(X - x, Y - y); return d <= 2.6 && d >= 2.1; }); m.paint(x - 2.8, x + 2.8, y - 2.8, y + 2.8, h + 1.1, h + 1.5, M.dark, (X, Y) => Math.hypot(X - x, Y - y) > 2); const t = pose * Math.PI * 3 / 8 + a + b * 2; m.rod([x - Math.cos(t) * 1.9, y - Math.sin(t) * 1.9, h + 2.2], [x + Math.cos(t) * 1.9, y + Math.sin(t) * 1.9, h + 2.2], 0.25, M.dark); m.ball(x, y, h + 0.2, 0.4, a > 0 ? M.lightG : M.lightR);
+        const x = a * 5.6 - 0.2, y = b * 6.3; m.box(x - 1.3, x + 1.3, Math.min(b * 2.4, y), Math.max(b * 2.4, y), h + 0.5, h + 1.5, M.dark);
+        m.fill(x - 3.7, x + 3.7, y - 3.7, y + 3.7, h - 0.2, h + 2.6, G, (X, Y) => { const d = Math.hypot(X - x, Y - y); return d <= 3.6 && d >= 2.8; }); m.paint(x - 3.8, x + 3.8, y - 3.8, y + 3.8, h + 1.7, h + 2.7, M.teamB);
+        const t = pose * Math.PI * 3 / 8 + a + b * 2; for (const q of [t, t + Math.PI / 2]) m.rod([x - Math.cos(q) * 2.7, y - Math.sin(q) * 2.7, h + 1.8], [x + Math.cos(q) * 2.7, y + Math.sin(q) * 2.7, h + 1.8], 0.3, M.dark);
+        m.fill(x - 0.9, x + 0.9, y - 0.9, y + 0.9, h, h + 2.3, M.steel, (X, Y) => Math.hypot(X - x, Y - y) < 0.85); m.ball(x + a * 3.4, y + b * 0.8, h + 0.8, 0.5, a > 0 ? M.lightG : M.lightR);
       }
-      m.fill(-3.4, 3.8, -2.3, 2.3, h - 0.4, h + 2.8, M.white, (x, y, z) => { const t = (z - h - 0.8) / 2; return Math.abs(y) / 2.3 + Math.max(0, x - 1) / 5 + Math.abs(t) * 0.7 <= 1.15 && x <= 3.8 - Math.abs(t) * 1.4 && x >= -3.4 + Math.abs(t); }); m.paint(-4, 4, -3, 3, h - 0.5, h + 0.3, M.dark); m.paint(-4, 4, -3, 3, h + 0.3, h + 0.7, M.teamB);
-      m.plate(3.1, 0, h + 0.6, 0.9, 1, 0.7, M.dark, 2.5); m.box(3.7, 4.2, -0.7, 0.7, h + 0.4, h + 0.9, M.lightB); m.box(-0.9, 1.5, -0.4, 0.4, h + 2.2, h + 3, M.lightR); m.box(-0.1, 0.7, -1.2, 1.2, h + 2.2, h + 3, M.lightR); m.plate(-2.3, 0, h + 2.4, 0.8, 1, 0.6, M.steel); m.rod([-2.4, 0.5, h + 2.8], [-2.8, 0.7, h + 5], 0.18, M.dark);
-      m.joint([0.8, 0, h - 0.8], 0.7); m.limb([0.8, 0, h - 0.8], [3, 0, h - 2.6], 0.5, 0.4, M.steel); m.joint([3, 0, h - 2.6], 0.55); m.limb([3, 0, h - 2.6], [4.2, 0, h - 4.2], 0.45, 0.3, G); for (const d of [-0.5, 0.5]) m.rod([4.2, 0, h - 4.2], [4.7, d, h - 5.2], 0.25, M.dark); m.box(-2.2, -0.4, -0.9, 0.9, h - 2, h - 0.4, M.olive); m.box(-1.6, -1, -0.95, 0.95, h - 1.5, h - 0.9, M.lightR);
-      for (const s of [1, -1]) { m.rod([-1.2, s * 1.4, h], [-1.6, s * 2.3, h - 2.6], 0.25, M.steel); m.rod([1.2, s * 1.4, h], [1.4, s * 2.3, h - 2.6], 0.25, M.steel); m.rod([-2.6, s * 2.3, h - 2.7], [2.4, s * 2.3, h - 2.7], 0.3, M.dark); }
+      m.fill(-7, 7.6, -3.3, 3.3, h - 1.6, h + 4, M.white, (x, y, z) => { const t = (z - h + 1.6) / 5.6; return Math.abs(y) <= 3.3 - Math.max(0, t - 0.6) * 2.2 - Math.max(0, 0.2 - t) * 3 && x <= 7.6 - Math.max(0, t - 0.35) * 5 && x >= -7 + Math.max(0, t - 0.6) * 2; });
+      m.paint(-7, 8, -4, 4, h - 1.6, h - 0.7, M.dark); m.paint(-7, 8, -4, 4, h - 0.7, h + 0.2, M.teamB); m.paint(4, 8, -2.6, 2.6, h + 1.4, h + 3.4, M.glass);   // oldida shisha
+      m.box(-4.2, 1.4, -0.75, 0.75, h + 3.7, h + 4.4, M.lightR); m.box(-2.15, -0.65, -2, 2, h + 3.7, h + 4.4, M.lightR); for (const s of [1, -1]) { m.box(-2.6, 0.6, s * 3.3 - 0.2, s * 3.3 + 0.2, h + 1, h + 1.7, M.lightR); m.box(-1.4, -0.6, s * 3.3 - 0.2, s * 3.3 + 0.2, h + 0.4, h + 2.3, M.lightR); m.box(7, 7.8, s * 1.6 - 0.5, s * 1.6 + 0.5, h - 0.2, h + 0.6, M.lightB); }
+      m.box(-6.4, -5, -1.4, 1.4, h + 3.4, h + 4.4, M.steel); m.rod([-5.8, 1, h + 4], [-6.2, 1.3, h + 7], 0.2, M.dark);
+      m.joint([1.6, 0, h - 1.8], 0.9); m.limb([1.6, 0, h - 1.8], [4.6, 0, h - 3.6], 0.65, 0.5, M.steel); m.joint([4.6, 0, h - 3.6], 0.7); m.limb([4.6, 0, h - 3.6], [6.4, 0, h - 5.4], 0.55, 0.4, G); for (const d of [-0.6, 0.6]) m.rod([6.4, 0, h - 5.4], [7, d, h - 6.6], 0.3, M.dark);
+      for (const s of [1, -1]) { for (const x of [-3.6, 2.6]) m.rod([x, s * 2.2, h - 1.4], [x * 1.1, s * 3.2, h - 4], 0.35, M.steel); m.rod([-5.4, s * 3.2, h - 4.1], [4.4, s * 3.2, h - 4.1], 0.42, M.dark); }
       if (TB.FINE === 2) {
-        for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const x = a * 4.7, y = b * 4.7; for (let i = 0; i < 4; i++) { const q = i / 4 * TAU + 0.8; m.rod([x, y, h + 1.2], [x + Math.cos(q) * 2.2, y + Math.sin(q) * 2.2, h + 1.3], 0.13, M.steel); } for (let i = 0; i < 8; i++) { const q = i / 8 * TAU; m.bolt(x + Math.cos(q) * 2.35, y + Math.sin(q) * 2.35, h + 2.1, 0.14, M.white); } m.ball(x, y, h + 2.4, 0.35, M.white); m.cable([a * 1.8, b * 1.6, h + 2], [a * 3, b * 2.8, h + 2.5], [a * 4.1, b * 4.1, h + 2]); }
-        for (const s of [1, -1]) { for (const x of [-1.6, -0.6, 0.4]) m.box(x, x + 0.5, s * 1.9, s * 2.4, h + 1, h + 1.5, M.dark); m.bolt(2.2, s * 1.3, h + 1.9, 0.14, M.dark); m.bolt(-2, s * 1.6, h + 1.7, 0.14, M.dark); m.box(3.4, 4, s * 0.75, s * 1.05, h + 0.2, h + 0.6, M.white); } m.cable([0.8, 0.4, h - 0.6], [2.2, 0.7, h - 1.2], [3, 0.4, h - 2.4]);
+        for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const x = a * 5.6 - 0.2, y = b * 6.3; for (let i = 0; i < 10; i++) { const q = i / 10 * TAU; m.bolt(x + Math.cos(q) * 3.2, y + Math.sin(q) * 3.2, h + 2.6, 0.15, M.white); } }
+        for (const s of [1, -1]) { for (const x of [-6, -5.2, -4.4]) m.box(x, x + 0.4, s * 3.1, s * 3.45, h + 0.6, h + 1.8, M.dark); for (const x of [2, 3.2]) m.bolt(x, s * 3.3, h + 0.8, 0.16, M.dark); }
       }
-      if (aim) { m.ball(4.8, 0, h - 5.6, 0.7, M.lightB); }
+      if (aim) m.ball(7.2, 0, h - 7, 0.9, M.lightB);
       return m;
     },
     // Chayon-robot: robot_1 oyoqlari oltita, zirh bo'g'imli tana, og'ir qisqichlar, uchida nurli nayza

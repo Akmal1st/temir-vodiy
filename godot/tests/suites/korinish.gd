@@ -215,7 +215,7 @@ func effektlar() -> void:
 		ok(types.call().has("hulk"), "korpus qolmadi: " + k)
 	S.effects.clear()
 	Combat.kill(S, S.create_unit(1, "gunboat", 700, 700), 0, null)
-	ok(types.call().has("plume") and not types.call().has("hulk"), "kema portlashi noto'g'ri")
+	ok(types.call().has("plume") and types.call().has("sink") and not types.call().has("hulk"), "kema portlashi noto'g'ri")
 	S.effects.clear()
 	Combat.kill(S, S.create_building(0, "hq", 20, 20), 1, null)
 	ok(types.call().has("ruin"), "bino qulash effekti yo'q")

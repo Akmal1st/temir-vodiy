@@ -128,6 +128,9 @@ func _generate(_relief: bool) -> void:
 			k += 1
 		q.sort()
 		bridges.append(q)
+		# daryo ustidagi ko'prikning osti ham suv (jar emas): buzilsa, kemalar o'tadi
+		if Array(q).any(func(i: int) -> bool: return [1, -1, W, -W].any(func(s: int) -> bool: return terrain[i + s] == WATER)):
+			for i in q: terrain[i] = WATER
 	_pockets()   # o'simlik o'ragan mayda bo'shliqlar to'ldiriladi
 	var T := U.TILE
 	rect = Rect2(-a * T, (W - a) * T / 2.0, 2 * a * T, a * T)

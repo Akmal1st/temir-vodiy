@@ -37,8 +37,8 @@ func _refresh() -> void:
 			var t := S.terrain[i]
 			match m:
 				AIR: p[i] = 1 if t != U.Ter.EDGE else 0
-				WATER: p[i] = 1 if t == U.Ter.WATER and not S.bld[i] else 0
-				_: p[i] = 1 if (t < 2 or (t == U.Ter.CHASM and S.brg[i])) and not S.bld[i] else 0
+				WATER: p[i] = 1 if t == U.Ter.WATER and not S.bld[i] and not S.brg[i] else 0
+				_: p[i] = 1 if (t < 2 or S.brg[i]) and not S.bld[i] else 0
 		if m == LAND:
 			for w in S.wells: p[w] = 0
 		_pass[m] = p
@@ -133,8 +133,8 @@ func changed(r: Rect2i) -> void:
 				var t := S.terrain[i]
 				var v := 0
 				if not S.bld[i]:
-					if m == WATER: v = 1 if t == U.Ter.WATER else 0
-					else: v = 1 if (t < 2 or (t == U.Ter.CHASM and S.brg[i])) and not S.wells.has(i) else 0
+					if m == WATER: v = 1 if t == U.Ter.WATER and not S.brg[i] else 0
+					else: v = 1 if (t < 2 or S.brg[i]) and not S.wells.has(i) else 0
 				if v == _pass[m][i]: continue
 				_pass[m][i] = v
 				on += v

@@ -247,15 +247,15 @@ static func fire(S: Sim, src: Ent, t: Ent, w: Dictionary, from := Vector2.INF, w
 				damage(S, t, dmg, w.warhead, src)
 			S.sound("shot_" + who, src.x, src.y)
 		_:
-			var twin: bool = w.get("twin", false)
-			for k in 2 if twin else 1:
-				var off := 0.0 if not twin else 4.0 if k else -4.0
+			var n: int = 2 if w.get("twin", false) else w.get("volley", 1)
+			for k in n:   # zalp: raketalar ikki qutidan navbat bilan, 0.13 soniya oralab chiqadi
+				var off := 0.0 if n == 1 else 4.0 if k % 2 else -4.0
 				var sx := mx - sin(ang) * off
 				var sy := my + cos(ang) * off
 				var spread := T * 0.6 if w.proj == "arty" else T * 0.3 if w.proj == "grenade" else 6.0
 				var tx := t.x + (randf() - 0.5) * spread
 				var ty := t.y + (randf() - 0.5) * spread
-				S.projectiles.append({kind = w.proj, x = sx, y = sy, sx = sx, sy = sy, tx = tx, ty = ty, tid = t.id, t = 0.0,
+				S.projectiles.append({kind = w.proj, x = sx, y = sy, sx = sx, sy = sy, tx = tx, ty = ty, tid = t.id, t = -0.13 * k if w.has("volley") else 0.0,
 					dur = maxf(0.08, U.hyp(tx - mx, ty - my) / w.speed), dmg = dmg, warhead = w.warhead, splash = w.get("splash", 0.0),
 					owner = src.owner, src = src.id, z0 = mz, z1 = tz})
 				if w.has("quake"): S.projectiles[-1].quake = w.quake
@@ -270,7 +270,7 @@ static func update_projectiles(S: Sim, dt: float) -> void:
 			p.tx = t.x
 			p.ty = t.y
 		var k := clampf(p.t / p.dur, 0, 1)
-		if p.kind == "rocket" and randf() < 0.6: S.fx("smoke", p.x, p.y, 0.7, 3, lerpf(p.z0, p.z1, k))
+		if p.kind == "rocket" and p.t > 0 and randf() < 0.6: S.fx("smoke", p.x, p.y, 0.7, 3, lerpf(p.z0, p.z1, k))
 		p.x = lerpf(p.sx, p.tx, k)
 		p.y = lerpf(p.sy, p.ty, k)
 		if k < 1: continue
@@ -423,9 +423,13 @@ static func kill(S: Sim, e: Ent, killer: int, src: Ent) -> void:
 			S.sound("crash", e.x, e.y)   # yerga urilishi ham shu yozuvda, `fall` soniyada
 		else:
 			S.fx("exp", e.x, e.y, 0.9, e.radius * 2)
-			S.fx("scorch", e.x, e.y, 20, e.radius * 1.4)
-			if e.def.has("naval"): S.fx("plume", e.x, e.y, 3, e.radius)
+			if e.def.has("naval"):   # yonboshlab suvga cho'kadi (faqat ko'rinish)
+				S.fx("plume", e.x, e.y, 3, e.radius)
+				S.fx("exp", e.x + randf_range(-8, 8), e.y + randf_range(-8, 8), 0.7, e.radius * 1.2, 0, -0.5)
+				S.fx("sink", e.x, e.y, 5.5, e.radius).merge({team = e.owner, kind = e.kind, dir = e.dir, tdir = e.tdir, side = 1 if randf() < 0.5 else -1})
+				S.sound("sink", e.x, e.y)
 			else:
+				S.fx("scorch", e.x, e.y, 20, e.radius * 1.4)
 				# yonib qolgan korpus, ichidagi o'q-dori portlashi va uchib ketgan minora (faqat ko'rinish)
 				S.fx("exp", e.x + randf_range(-6, 6), e.y + randf_range(-6, 6), 0.7, e.radius * 1.3, 0, -0.3)
 				S.fx("hulk", e.x, e.y, 12, e.radius).merge({team = e.owner, kind = e.kind, dir = e.dir})
@@ -465,6 +469,7 @@ static func evacuate(S: Sim, b: Ent) -> void:
 		var u := S.create_unit(g.owner, g.kind, p.x * T + T / 2.0 + (randf() - 0.5) * 10, p.y * T + T / 2.0 + (randf() - 0.5) * 10)
 		u.hp = g.hp
 		u.kills = g.kills
+		u.vet = g.get("vet", 0)
 	if lost: S.alert("Garnizondan %d ta birlik çiqa olmadi" % lost, b.x, b.y)
 	b.garrison.clear()
 	if not b.dead:
@@ -476,6 +481,7 @@ static func take(b: Ent, owner: int) -> void:
 	if b.side < 0 and b.owner != 2: b.side = DB.styles[b.owner]
 	b.owner = owner
 	b.repairing = false
+	b.plus_p = -1.0   # chala kuchaytirish puli yo'qoladi, tayyori saqlanadi
 	b.target = 0
 	b.cap_t = 0
 	b.inc_t = 0
@@ -513,7 +519,7 @@ static func can_board(u: Ent, v: Ent) -> bool:
 	return u.infantry and v.def.has("crew") and v.owner == u.owner and not v.dead and v.garrison.is_empty() and DB.units.has(v.kind + "_" + u.kind)
 
 static func _board(S: Sim, u: Ent, v: Ent) -> void:
-	v.garrison.append({kind = u.kind, owner = u.owner, hp = u.hp, kills = u.kills, cool = 0.0})
+	v.garrison.append({kind = u.kind, owner = u.owner, hp = u.hp, kills = u.kills, vet = u.vet, cool = 0.0})
 	S.morph(v, v.kind + "_" + u.kind)
 	S.fx("spark", v.x, v.y, 0.3, 3, 8)
 	S.sound("enter", v.x, v.y)
@@ -528,6 +534,7 @@ static func unload(S: Sim, v: Ent, k := 1.0) -> Ent:
 	var u := S.create_unit(v.owner, g.kind, c.x * T + T / 2.0 + (randf() - 0.5) * 10, c.y * T + T / 2.0 + (randf() - 0.5) * 10)
 	u.hp = maxf(1, g.hp * k)
 	u.kills = g.kills
+	u.vet = g.get("vet", 0)
 	if not v.dead:
 		S.morph(v, v.def.hull)
 		S.sound("leave", v.x, v.y)
@@ -558,7 +565,7 @@ static func _enter_or_capture(S: Sim, u: Ent, dt: float) -> void:
 		_board(S, u, b)
 		return
 	if u.order == "enter":
-		b.garrison.append({kind = u.kind, owner = u.owner, hp = u.hp, kills = u.kills, cool = 0.0})
+		b.garrison.append({kind = u.kind, owner = u.owner, hp = u.hp, kills = u.kills, vet = u.vet, cool = 0.0})
 		b.owner = u.owner
 		b.seen = true
 		S.sound("enter", b.x, b.y)
@@ -627,6 +634,8 @@ static func update_ruins(S: Sim, dt: float) -> void:
 		if eng == null:
 			r.rep = 0.0
 			continue
+		# ostidan kema o'tayotgan bo'lsa, u chiqib ketguncha kutiladi
+		if r.rep + dt >= 20 and S.entities.any(func(u: Ent) -> bool: return u.is_unit and u.naval and not u.dead and r.tiles.has(S.tile_of(u.x, u.y))): continue
 		r.rep += dt
 		if r.rep >= 20:
 			S.create_bridge(r.tiles).seen = true
@@ -640,7 +649,7 @@ static func update_unit(S: Sim, u: Ent, dt: float) -> void:
 	if u.cool > 0: u.cool -= dt
 	var d := u.def
 	if d.has("healer"): _heal_around(S, u, dt)
-	if u.kills >= 7 and u.hp < u.max_hp: u.hp = minf(u.max_hp, u.hp + u.max_hp * 0.02 * dt)
+	if u.rank() >= 2 and u.hp < u.max_hp: u.hp = minf(u.max_hp, u.hp + u.max_hp * 0.02 * dt)
 	if d.has("shield") and S.time - u.hit_t >= d.shield.delay: u.shield = minf(d.shield.max, u.shield + d.shield.regen * dt)
 	if d.has("cloak") or d.has("sub") or ambusher(S, u) or u.infantry and S.players[u.owner].perks.has("ambush"): _cloak(S, u)
 	if d.has("ram") and S.time >= u.ram_t and (u.stance != Ent.CEASE or u.order == "attack"): _try_ram(S, u)
@@ -826,6 +835,43 @@ static func _patient(S: Sim, u: Ent, from: Vector2, reach: float) -> Ent:
 				best = e
 	return best
 
+## Kvadrokopterga xavf: yaqinida ko'rinib turgan qurolli dushman bor, o'zinikilar esa undan uzoqda
+static func _exposed(S: Sim, u: Ent) -> bool:
+	var danger := false
+	for cell in S.near(u.x, u.y, T * 7):
+		for e: Ent in cell:
+			if e.dead or e.weapon.is_empty(): continue
+			var d := U.hyp(e.x - u.x, e.y - u.y)
+			if e.owner == u.owner or S.friends(e.owner, u.owner):
+				if e.is_unit and d < T * 4: return false
+			elif d < T * 7 and S.is_enemy(e.owner, u.owner) and S.spots(u.owner, e): danger = true
+	return danger
+
+## Chekinadigan joy: eng yaqin qurolli o'z birligi (dushman yonidagisi emas) yoki binosi
+static func _shelter_of(S: Sim, u: Ent) -> Ent:
+	var best: Ent = null
+	var bd := INF
+	for e in S.entities:
+		if e.owner != u.owner or e.dead or e == u or e.kind == "wall" or (e.is_unit and (e.weapon.is_empty() or e.is_air() or e.naval)): continue
+		var d := U.hyp(e.x - u.x, e.y - u.y)
+		if d > T * 4 and d < bd:
+			bd = d
+			best = e
+	return best
+
+## Hujumkor yurishda yo'l boshlovchi: manzilga eng yaqin turgan qurolli o'z birligi
+static func _leader(S: Sim, u: Ent) -> Ent:
+	var best: Ent = null
+	var bd := INF
+	for cell in S.near(u.x, u.y, T * 12):
+		for e: Ent in cell:
+			if not e.is_unit or e.owner != u.owner or e.dead or e.weapon.is_empty() or e.is_air() or e.naval or U.hyp(e.x - u.x, e.y - u.y) > T * 12: continue
+			var d := U.hyp(e.x - u.ox, e.y - u.oy)
+			if d < bd:
+				bd = d
+				best = e
+	return best
+
 ## Yaradorni o'zi topib boradi, tuzatgach joyiga qaytadi; hujumkor yurishda jang qilayotgan robotlardan o'tib ketmaydi
 static func _nurse(S: Sim, u: Ent, dt: float) -> void:
 	if u.order == "move":   # aniq buyruq: chalg'imaydi
@@ -834,6 +880,13 @@ static func _nurse(S: Sim, u: Ent, dt: float) -> void:
 		return
 	var march := u.order == "amove"
 	var hold := u.stance == Ent.HOLD and not march
+	if u.scan_t <= dt and not hold and _exposed(S, u):   # yolg'iz qolib dushmanga uchib bormaydi
+		var s := _shelter_of(S, u)
+		if s:
+			S.order_move(u, s.x, s.y)
+			u.otarget = 0
+			u.scan_t = 0.4
+			return
 	var here := Vector2(u.x, u.y)
 	var post := here if march else Vector2(u.gx, u.gy)
 	var reach := NURSE * T
@@ -857,11 +910,17 @@ static func _nurse(S: Sim, u: Ent, dt: float) -> void:
 		else: u.clear_path()
 		return
 	if march:
-		for cell in S.near(u.x, u.y, T * 6):
-			for e: Ent in cell:
-				if e.is_unit and e.owner == u.owner and not e.dead and not e.weapon.is_empty() and e.target and U.hyp(e.x - u.x, e.y - u.y) < T * 5:
-					u.clear_path()   # yonidagilar jang qilyapti: kutadi
-					return
+		if u.scan_t > 0.4 - dt * 1.5 or not u.moving():
+			# qurollilardan ikki katak orqada yuradi; ular jang qilsa yoki to'xtasa, kutadi
+			var lead := _leader(S, u)
+			if lead and (lead.target or U.hyp(u.x - u.ox, u.y - u.oy) < U.hyp(lead.x - u.ox, lead.y - u.oy) + T * 2):
+				u.clear_path()
+				if lead.order == "idle" and lead.target == 0: S.go_idle(u)
+				return
+			if lead == null and S.bot_of(u.owner):   # raqibda hamrohi yo'q: uyiga qaytadi
+				var s := _shelter_of(S, u)
+				if s: S.order_move(u, s.x, s.y)
+				return
 		if not u.moving(): S.set_path(u, u.ox, u.oy)
 		if S.move_along(u, dt) and U.hyp(u.x - u.ox, u.y - u.oy) < T * 1.5: S.go_idle(u)
 	elif u.moving(): S.move_along(u, dt)
@@ -972,7 +1031,7 @@ static func _plane(S: Sim, u: Ent, dt: float) -> void:
 	u.going_home = false
 	u.x = sp.x; u.y = sp.y; u.gx = u.x; u.gy = u.y
 	if u.ammo < u.def.ammo:
-		u.rearm_t += dt * (0.5 if S.players[u.owner].low_power else 1.0)
+		u.rearm_t += dt * (0.5 if S.players[u.owner].low_power else 1.0) * (0.0 if h.plus_p >= 0 else 2.0 if h.plus else 1.0)
 		if u.rearm_t >= u.def.rearm:
 			u.ammo = int(u.def.ammo)
 			u.rearm_t = 0
@@ -1029,6 +1088,9 @@ static func update_building(S: Sim, b: Ent, dt: float) -> void:
 	# egasiz nuqta o'zini tiklaydi, lekin o'q ostida emas
 	if d.has("point") and b.owner == 2 and S.time - b.hit_t > 8: b.hp = minf(b.max_hp, b.hp + b.max_hp * 0.01 * dt)
 	if b.repairing: Economy.repair(p, b, dt)
+	if b.plus_p >= 0:   # kuchaytirilayotgan bino ishlamaydi
+		Economy.plus_step(S, p, b, dt)
+		return
 	if b.owner != 2:
 		if d.has("income"): Economy.income(S, p, b, dt)
 		if d.has("repairArm"): Economy.repair_arm(S, b, dt)
@@ -1064,7 +1126,7 @@ static func _pulse(S: Sim, p: Player, b: Ent, dt: float) -> void:
 	if not powered(S, b): return
 	b.cool -= dt * _pace_of(S, p)
 	if b.cool > 0: return
-	var pl: Dictionary = b.def.pulse
+	var pl := Economy.pulse_of(b)
 	var hits: Array[Ent] = []
 	for e in S.entities:
 		if e.is_unit and not e.dead and e.mode == Pathfinder.LAND and S.is_enemy(e.owner, b.owner) and U.hyp(e.x - b.x, e.y - b.y) < pl.radius * T: hits.append(e)
@@ -1099,7 +1161,7 @@ static func _garrison(S: Sim, b: Ent, dt: float) -> void:
 		g.cool = w.rate * (0.9 + randf() * 0.2)
 		b.tdir = atan2(t.y - b.y, t.x - b.x)
 		var k := b.kills
-		b.kills = g.kills
+		b.kills = g.kills + g.get("vet", 0)
 		fire(S, b, t, w, Vector2(b.x + (randf() - 0.5) * T, b.y + (randf() - 0.5) * T), g.kind)
 		b.kills = k
 		if t.dead:

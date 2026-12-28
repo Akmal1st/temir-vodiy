@@ -166,9 +166,9 @@ func turret_pair(k: String, team: int, q: int) -> Array:
 	return d[code]
 
 var _rotors: Array = []
-func rotor_pair(i: int) -> Array:
-	if _rotors.is_empty(): for j in 4: _rotors.append(pair("rotor|%d" % j))
-	return _rotors[i]
+func rotor_pair(i: int, big := false) -> Array:   # big — vertolyotning katta parragi
+	if _rotors.is_empty(): for j in 8: _rotors.append(pair(("rotorb|%d" if j > 3 else "rotor|%d") % (j % 4)))
+	return _rotors[i + (4 if big else 0)]
 
 func _code_key(e: Ent, c: int) -> String:
 	if e.infantry: return "i|%s|%d|%d|%d" % [look(e), c >> 24, c >> 16 & 255, c >> 6 & 1023]

@@ -207,6 +207,8 @@ def land(v): d = 1.2; return mix(d + 0.2, (0, 0.6, turbine(d, line(d, (0, 1300),
 def cloak(v): d = 0.7; return room(mix(d, (0, 0.5, sweep(d, 1600, 300, 0.4, vib=0.03) * fade(d, 0.05, 0.5)), (0, 0.4, noise(d, 2500, 9000) * line(d, (0, 0), (0.15, 1), (0.7, 0)))), 0.3, 0.3, 5000)
 def rank(v): return room(mix(0.8, (0, 0.5, chord([392, 494], 0.15)), (0.13, 0.5, chord([494, 587], 0.15)), (0.26, 0.7, chord([587, 784], 0.5))), 0.4, 0.25, 5000)
 def research(v): return room(mix(0.8, (0, 0.5, sweep(0.6, 200, 700, 0.4, vib=0.02) * fade(0.6, 0.05, 0.25)), *[(0.1 + i * 0.09, 0.25, note(f, 0.1, 0.025)) for i, f in enumerate([1047, 1319, 1047, 1568, 1319])]), 0.3, 0.2, 6000)
+def boost(v):   # kuchaytirish boshlandi: plitalar keladi, boltlar burab mahkamlanadi, quvvat ko'tariladi
+    return mix(1.6, (0, 0.8, clank(0.3, 300, 0.07)), (0.12, 0.6, clank(0.3, 380, 0.06)), (0.3, 0.8, ratchet(7, 1500, 0.045)), (0.7, 0.8, ratchet(7, 1750, 0.04)), (0.4, 0.5, servo(1.1, 140, 520)), (1.15, 0.8, clank(0.4, 560, 0.08)))
 def upgrade(v): return room(mix(1.3, (0, 0.5, sweep(0.5, 220, 880, 0.3, vib=0.01) * fade(0.5, 0.05, 0.1)), (0.42, 0.7, clank(0.3, 480, 0.06)), *[(0.45 + i * 0.07, 0.45, note(f, 0.6, 0.16, 0.4)) for i, f in enumerate([659, 988, 1319])]), 0.6, 0.3, 6000)
 def ready(v): return room(mix(1.1, (0, 0.7, noise(0.2, 1500, 7000) * env(0.2, 0.05, 0.004)), (0.08, 0.8, clank(0.3, 340, 0.07)), (0.2, 0.6, note(784, 0.7, 0.2, 0.5)), (0.36, 0.7, note(1047, 0.7, 0.22, 0.5))), 0.5, 0.25, 6000)
 def goal(v): return room(mix(1.2, *[(i * 0.12, 0.55, note(f, 0.8, 0.2, 0.45)) for i, f in enumerate([523, 659, 784, 1047])]), 0.7, 0.3, 6000)
@@ -266,6 +268,8 @@ def turbine(d, f, air=1.0): q = np.asarray(f) * np.ones(int(d * SR)); return 0.6
 def coin(f): return mix(0.45, (0, 0.8, rec(pick('c_item_coins_01', 'c_item_coins_02', 'c_item_coins_03'), 0.4, (f / 2400) ** 0.5, 0.15)), (0, 0.35, _coin(f)))
 def timber(v): return mix(1.7, (0, 0.8, rec(('b_wood_cracking_02', 'b_wood_cracking_03', 'b_wood_cracking_04')[v % 3])), (0.14, 0.9, rec('b_wood_breaking_01', None, 0.85 + 0.1 * v)), (0.6, 0.9, rec('b_wood_falling_01', 1.0, 0.85)), (0, 0.4, _timber(v)))
 def splash(v): return mix(1.1, (0, 1.0, rec(('a_splash_01', 'a_splash_02')[v % 2], None, 0.75)), (0, 0.5, _splash(v)))
+def sink(v):   # korpus g'ijirlaydi, suv bosadi, havo pufakchalari chiqadi, oxirida suv yopiladi
+    return room(mix(4.6, (0.1, 0.7, sweep(1.7, 150 - 12 * v, 70, 0.5, 'saw', 0.05) * fade(1.7, 0.3, 0.9)), (0.7, 0.35, rec('b_metal_falling_01', 1.6, 0.55)), (0.3, 0.9, dark(3.2, [500, 1800, 1400, 700, 350], 0.35) * fade(3.2, 0.7, 1.4)), (1.0, 1.2, bubbles(3.0, 46)), (3.3, 0.6, rec('a_splash_02', None, 0.55))), 0.25, 0.4, 3500)
 def rockfall(v): return mix(1.9, (0, 0.6, rec('c_stones_03', 1.0, 0.9 + 0.1 * v)), (0.1, 0.5, _crumble(v)), *[(0.2 + i * 0.16, 0.5 + i * 0.1, thump(0.2, 150 - i * 12, 60, 0.04)) for i in range(4)], (0.7, 1.2, thump(0.6, 95, 36, 0.12)), (0.7, 0.9, rec('c_stones_02', 1.1, 0.6 + 0.08 * v)), (0.75, 0.5, crumbs(1.0, 50, 250, 2600)))
 def flame(v): return mix(0.6, (0, 1.0, rec(('c_spell_fire_01', 'c_spell_fire_02', 'c_spell_fire_04')[v % 3], 0.55, 0.9, at=0.1)), (0, 0.45, _flame(v)))
 def laser(v): return mix(0.8, (0, 0.8, rec(('k_laserLarge_000', 'k_laserLarge_002', 'k_laserLarge_004')[v % 3], 0.7, 0.9, 0.25)), (0, 0.6, _laser(v)))
@@ -461,11 +465,11 @@ GAIN = -10   # hammasiga umumiy: musiqa va eski ovozlarga nisbatan muvozanat
 LEVEL = {
     'quake': (1, -22),
     'pulse': (1, -24),
-    'hit': (3, -26), 'dirt': (3, -26), 'boom': (3, -20), 'wreck': (3, -19), 'bigboom': (2, -17), 'crumble': (2, -23), 'nuke': (1, -14), 'splash': (2, -24), 'crash': (2, -20), 'botdie': (3, -24), 'timber': (2, -25), 'rockfall': (2, -21), 'ram': (1, -21),
+    'hit': (3, -26), 'dirt': (3, -26), 'boom': (3, -20), 'wreck': (3, -19), 'bigboom': (2, -17), 'crumble': (2, -23), 'nuke': (1, -14), 'splash': (2, -24), 'crash': (2, -20), 'botdie': (3, -24), 'timber': (2, -25), 'rockfall': (2, -21), 'sink': (2, -21), 'ram': (1, -21),
     'frost': (1, -21), 'drop': (1, -21), 'rush': (1, -22), 'tremor': (1, -18), 'heal': (1, -23), 'tunnel': (1, -20), 'veil': (1, -22), 'cargo': (1, -21), 'surge': (1, -21),
     'orbital': (1, -20), 'launch': (1, -18), 'armed': (1, -21), 'blackout': (1, -20),
     'build': (1, -22), 'wall': (1, -24), 'deploy': (1, -21), 'brace': (1, -26), 'bridge': (1, -23), 'repair': (1, -26), 'sell': (1, -23), 'cash': (1, -28), 'unload': (3, -31), 'capture': (1, -23), 'enter': (1, -25), 'leave': (1, -25), 'takeoff': (1, -24), 'land': (1, -26), 'cloak': (1, -28),
-    'rank': (1, -24), 'research': (1, -25), 'upgrade': (1, -22), 'ready': (1, -22), 'goal': (1, -21),
+    'rank': (1, -24), 'research': (1, -25), 'upgrade': (1, -22), 'boost': (1, -24), 'ready': (1, -22), 'goal': (1, -21),
     'click': (1, -30), 'tab': (1, -31), 'talk': (1, -30), 'queue': (1, -28), 'cancel': (1, -28), 'plan': (1, -29), 'error': (1, -26), 'aim': (1, -27), 'stop': (1, -26), 'hold': (1, -25), 'safety': (1, -27), 'march': (1, -26), 'alert': (1, -21), 'win': (1, -18), 'lose': (1, -18),
 }
 MODE = {'sel': -27, 'go': -26, 'att': -25, 'new': -27}

@@ -28,6 +28,7 @@ var marker := Vector2.INF
 var marker_t := 1.0
 var marker_col := SEL
 var view := Rect2()         # ko'rinadigan ekran sohasi (proyeksiya koordinatalarida)
+var tool := ""           # yoniq rejim (main.gd): "boost" da narxlar ko'rinadi
 var hover := 0
 var marks: Array[Vector2] = []    # vazifa joylari
 var ghost := ""             # joylashtirilayotgan bino
@@ -403,7 +404,7 @@ func _depth(w: Vector2) -> float:
 		elif w.x <= b.tx * T or w.y <= b.ty * T: d = minf(d, c - 0.5)
 	return d
 
-const LOOSE: Array[String] = ["hulk", "ruin", "timber", "rocks"]
+const LOOSE: Array[String] = ["hulk", "ruin", "timber", "rocks", "sink"]
 ## Obyekt emas, lekin yerda turadi: burg'i, yonayotgan korpus, qulayotgan bino, daraxt va qoya ham boshqalar bilan bir tartibda chiziladi
 func _add_loose(to: Array[Item]) -> void:
 	for w in S.wells:
@@ -434,6 +435,7 @@ func _draw_loose(n: Node2D, it: Item) -> void:
 		"hulk":
 			var key := "u|%s|%d|%d|0|0|1" % [Sprites.skin(DB.units[f.kind].get("hull", f.kind), f.team), DB.team_id(f.team), Sprites.qdir(f.dir)]
 			if Sprites.has(key): _burnt(n, Sprites.pair(key)[0], it.pos, clampf((f.dur - f.t) / 3, 0, 1), f.team)
+		"sink": _draw_sink(n, f, it.pos)
 		"timber":   # qulayotgan daraxt: tezlashib yotadi, keyin yo'qoladi
 			var k := minf(1, f.t / 0.7)
 			n.draw_set_transform(it.pos, k * k * 1.35 * f.side)
@@ -831,7 +833,7 @@ func _unit_parts(it: Item) -> void:
 	var k := 0
 	for r: Array in m.get("rotors", []):
 		var o := Vector2(r[0], r[1]).rotated(turn)
-		_put(it, Sprites.rotor_pair(posmod(int(clk * 30) + e.id + k, 4)), pos + U.to_screen(o.x, o.y, lean.dot(Vector2(r[0], r[1]))).round(), 0.7)
+		_put(it, Sprites.rotor_pair(posmod(int(clk * 30) + e.id + k, 4), r.size() > 3), pos + U.to_screen(o.x, o.y, lean.dot(Vector2(r[0], r[1]))).round(), 0.7)
 		k += 1
 
 const WAKE_LIFE := 2.6
@@ -1086,6 +1088,70 @@ static func _blit(n: Node2D, s: Sprites.Spr, p: Vector2, a := 1.0, tint := 1) ->
 	if q.distance_squared_to(p) < 0.003: n.draw_texture_rect_region(Sprites.sheet, Rect2(q + s.off, s.src.size), s.src, Color(1 + 4 * tint, 1 + 4 * s.page, 1, a))
 	# pikselning ulushiga siljigan sprite: chetidan 1 piksel keng va shaderda silliqlanadi (modulate.b + 4)
 	else: n.draw_texture_rect_region(Sprites.sheet, Rect2(p + s.off - Vector2.ONE, s.src.size + Vector2(2, 2)), s.src.grow(1), Color(1 + 4 * tint, 1 + 4 * s.page, 5, a))
+
+## Cho'kayotgan kema: yonboshlab, bir uchi oldin suvga kiradi. Suv chizig'idan pasti kesiladi, ostida xira ko'rinib turadi
+func _draw_sink(n: Node2D, f: Dictionary, pos: Vector2) -> void:
+	var t: float = f.t + _time_lag()
+	var k := clampf(t / f.dur, 0, 1)
+	var look_ := Sprites.skin(f.kind, f.team)
+	var q := Sprites.qdir(f.dir)
+	var hull: Sprites.Spr = Sprites.pair("u|%s|%d|%d|0|0|1" % [look_, DB.team_id(f.team), q])[0]
+	var list := [[hull, Vector2.ZERO]]
+	var pv: Variant = Sprites.models[look_].turret
+	if pv != null:
+		var o := Vector2(pv[0], pv[1]).rotated(q / 32.0 * TAU)
+		list.append([Sprites.pair("ut|%s|%d|%d|1" % [look_, DB.team_id(f.team), Sprites.qdir(f.tdir)])[0], U.to_screen(o.x, o.y).round()])
+	var line := hull.off.y + hull.src.size.y * 0.86   # suv chizig'i
+	var turn: float = f.side * 0.5 * smoothstep(0.05, 0.75, k)
+	var down := Vector2(0, (hull.src.size.y * 1.25 + absf(turn) * hull.src.size.x * 0.5) * pow(smoothstep(0.08, 1.0, k), 1.3))
+	var at := Transform2D(turn, down)
+	var tex: Vector2 = Sprites.sheet.get_size()
+	for l: Array in list:
+		var s: Sprites.Spr = l[0]
+		var r := Rect2(l[1] + s.off, s.src.size)
+		var quad := PackedVector2Array([r.position, r.position + Vector2(r.size.x, 0), r.end, r.position + Vector2(0, r.size.y)])
+		for i in 4: quad[i] = at * quad[i]
+		var big := 4000.0
+		var above := PackedVector2Array([Vector2(-big, -big), Vector2(big, -big), Vector2(big, line), Vector2(-big, line)])
+		var under := PackedVector2Array([Vector2(-big, line), Vector2(big, line), Vector2(big, line + 14), Vector2(-big, line + 14)])
+		for part: Array in [[under, 0.32 * (1 - k), 0.35], [above, 1.0, lerpf(0.8, 0.45, k)]]:
+			for poly: PackedVector2Array in Geometry2D.intersect_polygons(quad, part[0]):
+				var uv := PackedVector2Array()
+				var ids := PackedInt32Array()
+				var pts := PackedVector2Array()
+				for i in poly.size():
+					var p := at.affine_inverse() * poly[i] - r.position
+					uv.append((s.src.position + p) / tex)
+					pts.append(pos + poly[i])
+					if i > 1: ids.append_array([0, i - 1, i])
+				var c := PackedColorArray()
+				c.resize(pts.size())
+				c.fill(Color(part[2] + 4 * DB.tint(f.team), part[2] + 4 * s.page, part[2] * 1.05, part[1]))
+				if ids.size() >= 3: RenderingServer.canvas_item_add_triangle_array(n.get_canvas_item(), ids, pts, c, uv, PackedInt32Array(), PackedFloat32Array(), Sprites.sheet.get_rid())
+
+## Cho'kayotgan kema atrofi: ko'pik halqasi, qaynayotgan pufaklar, tutun va oxirida yopilgan suv to'lqini
+func _sink_fx(f: Dictionary, k: float, v: int) -> void:
+	var c := U.to_screen(f.x, f.y) + Vector2(0, 6)
+	var t: float = k * f.dur
+	var wide: float = f.r * 1.5 * (1 - 0.45 * smoothstep(0.5, 1.0, k))
+	for i in 26:
+		var a := i / 26.0 * TAU + U.hash2(i, v, 411) * 0.3
+		var live := fmod(t * (0.8 + U.hash2(i, v, 412)) + U.hash2(i, v, 413), 1.0)
+		var p := (c + Vector2(cos(a), sin(a) * 0.5) * wide * (0.8 + live * 0.35)).round()
+		_bit(p, p + Vector2(2 + int(U.hash2(i, v, 414) * 3), 0), Color(0.86, 0.95, 1, 0.75 * (1 - live) * minf(1, k * 6)))
+	for i in 12:   # chiqib yorilayotgan havo pufaklari
+		var live := fmod(t * 1.6 + U.hash2(i, v, 421), 1.0)
+		var p := (c + Vector2((U.hash2(i, v + int(t * 1.6), 422) - 0.5) * wide * 1.3, (U.hash2(i, v, 423) - 0.5) * wide * 0.5 - live * 3)).round()
+		_bit(p, p + Vector2(2, 0), Color(0.9, 0.98, 1, 0.8 * sin(live * PI) * smoothstep(0.1, 0.4, k)))
+	for i in 2:   # kengayayotgan to'lqin
+		var w := clampf((k - 0.55 - i * 0.15) / 0.3, 0, 1)
+		if w <= 0 or w >= 1: continue
+		for j in 28:
+			var a := j / 28.0 * TAU
+			var p: Vector2 = (c + Vector2(cos(a), sin(a) * 0.5) * f.r * (0.6 + w * 1.8)).round()
+			_bit(p, p + Vector2(3, 0), Color(0.8, 0.92, 1, 0.5 * (1 - w)))
+	if k < 0.6:
+		for i in 3: _spr("fire" if i == 0 and k < 0.35 else "smoke", v + i, c - Vector2(0, 10 + i * 9 + fmod(t * 14, 9)), f.r * (0.4 + i * 0.14), (0.7 - i * 0.18) * (1 - k / 0.6), v + i + k * 3)
 
 ## Kuygan (qoraygan) sprite
 static func _burnt(n: Node2D, s: Sprites.Spr, p: Vector2, a: float, owner: int) -> void:
@@ -1359,8 +1425,31 @@ func _draw_item(n: Node2D, it: Item) -> void:
 	m.r += 4 * DB.tint(e.owner)
 	for q: Array in it.parts:
 		n.draw_texture_rect_region(Sprites.sheet, Rect2(q[2] + q[0].off, q[0].src.size), q[0].src, Color(m.r, m.g + 4 * q[0].page, m.b, q[3]))
-	if not e.is_unit: _draw_fans(n, it)
+	if not e.is_unit:
+		_draw_fans(n, it)
+		if (e.plus or e.plus_p >= 0) and _seen_plus(e): _draw_posts(n, e)
 	if mines: _draw_drum(n, e)
+
+const POST: Array[String] = ["..aaaa..", ".abbbba.", ".abccba.", ".abbbba.", "..addb..", ".aeddfa.", ".aeddfa.", ".aeyyfa.", ".aeddfa.", ".aeyyfa.", ".aeddfa.", "aeeddffa", "aeeeffff", ".aaaaaa."]
+const POST_COL := {a = "14131a", b = "ffb52e", c = "fff3b0", d = "6d7888", e = "98a5b5", f = "444c5a", y = "ffc04a"}
+var _post: Array[ImageTexture] = []
+
+## Kuchaytirilganini faqat hozir ko'rinib turgan binoda bildiradi
+func _seen_plus(e: Ent) -> bool:
+	return e.owner == 0 or S.visible_to_player(e)
+
+## Kuchaytirilgan bino burchaklarida zirhli ustunlar: chirog'i qahrabo, kuchaytirish tugamaguncha o'chiq
+func _draw_posts(n: Node2D, e: Ent) -> void:
+	if _post.is_empty():
+		for lit in 2:
+			var im := Image.create(8, POST.size(), false, Image.FORMAT_RGBA8)
+			for y in POST.size(): for x in 8:
+				var ch := POST[y][x]
+				if ch != ".": im.set_pixel(x, y, Color(POST_COL["f" if lit == 0 and ch in "bc" else ch]))
+			_post.append(ImageTexture.create_from_image(im))
+	var tex := _post[1 if e.plus or fmod(clk * 2, 1) < 0.3 else 0]
+	for c: Vector2 in [Vector2(e.tx, e.ty + e.h), Vector2(e.tx + e.w, e.ty), Vector2(e.tx + e.w, e.ty + e.h)]:
+		n.draw_texture(tex, (U.to_screen(c.x * T, c.y * T) + Vector2(4 if c.x == e.tx else -12 if c.y == e.ty else -4, -POST.size() - (4 if c.x == e.tx + e.w and c.y == e.ty + e.h else 0))).round())
 
 func _draw_upper() -> void:
 	if S == null: return
@@ -1470,6 +1559,7 @@ func _shot_at(p: Dictionary, k: float) -> Array:
 
 func _draw_shot(p: Dictionary) -> void:
 	var k: float = (p.t + _lag) / p.dur
+	if k < 0: return   # zalpdagi navbati kelmagan raketa
 	var at := _shot_at(p, k)
 	var a: Vector2 = at[0]
 	var back: Vector2 = a - _shot_at(p, k - 0.02)[0]
@@ -1647,6 +1737,7 @@ func _draw_effect(f: Dictionary, k: float) -> void:
 				var at := U.to_screen(lerpf(f.x, f.x2, s), lerpf(f.y, f.y2, s), f.z * (1 - s * s))
 				_spr("fire" if i < 2 else "smoke", v + i, at - Vector2(0, i * 2), r * (0.8 + i * 0.2), 0.9 - i * 0.12, v + i + k * 3)
 		"ruin": _ruin_fx(f, k * f.dur, v)
+		"sink": _sink_fx(f, k, v)
 		"heal":
 			var c := Color(0.43, 1, 0.5, 1 - k)
 			p = (p - Vector2(0, k * 14)).round()
@@ -1841,6 +1932,8 @@ func _draw_over() -> void:
 				elif (e.owner == 0 and e.def.power < 0 and S.players[0].low_power or _idle(e)) and e.built >= 1 and fmod(clk * 2.5, 1) < 0.6: Icons.put(_over, "bolt", top + Vector2(-12, -28), 24, Color("ffc04a"))
 				if not e.garrison.is_empty(): _text(icon, "%d/%d" % [e.garrison.size(), e.gar_cap()], Color(DB.teams[e.owner].light))
 				if e.cap_t > 0: _bar(top + Vector2(-9, 5), 18, e.cap_t / e.def.hold, Color(DB.teams[e.cap_by].light))
+				if e.plus_p >= 0 and e.owner == 0: _bar(top + Vector2(-14, 5), 28, e.plus_p / Economy.plus_price(S, e), Color("7fd6ff"))
+				if tool == "boost" and e.owner == 0 and e.plus_p < 0 and Economy.plus_why(S, e) == "": _text(top + Vector2(-30, -8), "$%d" % Economy.plus_price(S, e), Color("9cff9c") if S.players[0].credits >= Economy.plus_price(S, e) else Color("ffb070"), 14)
 				if e.def.has("income") and e.owner < 2 and e.built >= 1: _bar(top + Vector2(-9, 5), 18, e.inc_t / e.def.income.every, Color("ffc04a"))
 				if marked or e.hp < e.max_hp or all_hp and e.kind != "wall" and e.kind != "bridge": _bar(top - Vector2((e.w + e.h) * 7.2, 0), (e.w + e.h) * 14.4, e.hp / e.max_hp)
 				continue
@@ -1897,7 +1990,7 @@ func ranges_of(e: Ent) -> Array[Array]:
 			var gw: Dictionary = DB.units[g.kind].get("weapon", {})
 			if not gw.is_empty(): r = maxf(r, gw.range + 1)
 		if r > 0: out.append([r, fire, false])
-	if e.def.has("pulse"): out.append([float(e.def.pulse.radius), fire, false])
+	if e.def.has("pulse"): out.append([float(Economy.pulse_of(e).radius), fire, false])
 	if e.def.has("field"): out.append([float(e.def.field.radius), Color("7fd6ff"), true])
 	if e.def.has("dome"): out.append([float(e.def.dome.radius), Color("7fd6ff"), true])
 	if Combat.ambusher(S, e): out.append([2.0 if S.in_cover(e) else 3.0, Color("b9a6ff"), true])   # shu yaqinlikda payqaladi
