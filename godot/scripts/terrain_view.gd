@@ -26,7 +26,13 @@ var _proto: ShaderMaterial
 var _noise_tex: Texture2D
 var _q := {}
 
+var _seen := -1        # oxirgi tasma berilgandagi chizilgan kadrlar soni
+
 func _process(_dt: float) -> void:
+	# oyna yig'ishtirilgan bo'lsa kadr chizilmaydi: tasma ekranga tushmaguncha keyingisi berilmaydi, aks holda yerda bo'sh joy qoladi
+	var seen := Engine.get_frames_drawn()
+	if seen == _seen and DisplayServer.get_name() != "headless": return
+	_seen = seen
 	var t := Time.get_ticks_usec()
 	var ms := (t - _last) / 1000.0
 	_last = t

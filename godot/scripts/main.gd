@@ -317,8 +317,10 @@ func launch(make: Callable, then := Callable()) -> void:
 	_wait_text.visible = true
 	_wait_text.text = "Xarita tayyorlanmoqda"
 
+## seed_ 0 — urug' tasodifiy: nuqsonli yoki adolatsiz chiqqan xarita o'rniga boshqasi olinadi (MapCheck)
 func make_battle(seed_: int, size: int, list: Array, theme: String, gen: int, supers := true) -> Sim:
-	var sim := Sim.new(seed_, size, int(list[0].faction), "normal", list[0].colony, "", true, true, gen, list)
+	var make := func(n: int) -> Sim: return Sim.new(n, size, int(list[0].faction), "normal", list[0].colony, "", true, true, gen, list)
+	var sim: Sim = make.call(seed_) if seed_ else make.call(randi_range(1, 999999)) if MapBook.LIST.has(gen) else MapCheck.pick(make)
 	sim.theme = theme
 	sim.supers = supers
 	return sim

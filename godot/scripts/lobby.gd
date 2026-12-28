@@ -491,7 +491,7 @@ func go() -> void:
 		return o)
 	var time := time_of if time_of != "" else str(Look.times().pick_random())
 	if Look.LANDS[l][2] != "": time = Look.LANDS[l][2]
-	start.emit(int(_seed.text) if _seed.text.is_valid_int() else randi_range(1, 999999), MapBook.info(book).size if book else SIZES[size_i], list, time, book if book else 3 + l, supers)
+	start.emit(int(_seed.text) if _seed.text.is_valid_int() else 0, MapBook.info(book).size if book else SIZES[size_i], list, time, book if book else 3 + l, supers)
 
 func memory() -> Dictionary:
 	return {size = SIZES[size_i], theme = time_of, land = land, book = book, players = rows.duplicate(true), moved = moved, supers = supers, hues = 2}

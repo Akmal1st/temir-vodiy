@@ -77,6 +77,9 @@ float cut(vec2 w, int ch) {
 		float a = cell(c + ivec2(s.x, 0))[ch];
 		float b = cell(c + ivec2(0, s.y))[ch];
 		// ikki maydon faqat burchagi bilan tegsa (diagonal qo'shni o'zimizniki), kesilmaydi
+		// jarlik burchagi balandlik bilan birga kesiladi: ikki yonidagi yer turi har xil bo'lsa ham qora uchburchak qolmasin
+		if (ch == 0 && v == 6.0 && a != 6.0 && b != 6.0 && a != 5.0 && b != 5.0)
+			return cell(c + ivec2(s.x, 0)).g == cell(c + ivec2(0, s.y)).g && cell(c + s).g != cell(c).g ? a : v;
 		if (a == b && cell(c + s)[ch] != v && !(ch == 0 && a == 5.0)) return a;
 	}
 	return v;

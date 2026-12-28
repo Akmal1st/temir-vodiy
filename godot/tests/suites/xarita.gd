@@ -11,6 +11,7 @@ const TESTS := {
 	olchamlar = KERAK,
 	katta = KERAK,
 	qoidalar_toliq = CHUQUR,
+	yaroqli = KERAK,
 	katta_toliq = CHUQUR,
 }
 
@@ -314,3 +315,27 @@ func _way(S: Sim, a: Vector2i, b: Vector2i) -> float:
 		s += w.distance_to(Vector2(v % S.W, v / S.W))
 		w = Vector2(v % S.W, v / S.W)
 	return s
+
+## Tasodifiy jang xaritasi: nuqsonli urug' o'rniga boshqasi olinadi, yaroqlisi o'zgarmaydi (MapCheck)
+func yaroqli() -> void:
+	var make := func(n: int, k: int, size: int, land: int) -> Sim:
+		return Sim.new(n, size, 0, "normal", DB.colonies_of(0)[0], "", true, true, 3 + land, _lobby(k, range(k)))
+	for q: Array in [[180766, 8, 124, 3], [444803, 4, 156, 0]]:
+		var S: Sim = make.call(q[0], q[1], q[2], q[3])
+		ok(MapCheck.flaw(S) != "", "nuqsonli xarita bilinmadi: %s" % str(q))
+		S.close()
+	for k in [2, 4, 6, 8]:   # tayyor xarita qayta yasalmaydi, o'zi yaroqli bo'lsin
+		var B := Sim.new(1, 112, 0, "normal", DB.colonies_of(0)[0], "", true, true, 101, _lobby(k, range(k)))
+		ok(MapCheck.flaw(B) == "", "tayyor xarita, %d o'yinchi: %s" % [k, MapCheck.flaw(B)])
+		print("  qosh dara %d o'yinchi, ruda tengligi %.2f" % [k, MapCheck.fairness(B)])
+		B.close()
+	seed(7)
+	var S := MapCheck.pick(func(n: int) -> Sim: return make.call(n, 8, 124, 3), 180766)
+	ok(S.seed_ != 180766 and MapCheck.flaw(S) == "" and MapCheck.fairness(S) >= MapCheck.FAIR, "nuqsonli xarita almashmadi: %d '%s' %.2f" % [S.seed_, MapCheck.flaw(S), MapCheck.fairness(S)])
+	S.close()
+	var made := [0]
+	S = MapCheck.pick(func(n: int) -> Sim:
+		made[0] += 1
+		return make.call(n, 2, 74, 0), 77)
+	ok(made[0] == 1 and S.seed_ == 77, "yaroqli xarita bekorga qayta yasaldi")
+	S.close()
