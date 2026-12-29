@@ -1,3 +1,7 @@
+# Keyingi versiya: yangiliklar
+
+- **Tepalik orti:** yonib yotgan korpus va yiqilgan robotlarning tepalik yopgan qismi ham endi körinmaydi.
+
 # Temir Vodiy 2.11.1: yangiliklar
 
 - **Panel ikonkalari:** hamma jamoa rangida obyektning öz rangida çiqadi (oldin faqat kök, qizil va sariq edi). Legion devorining ikonkasi va katta tasviri ham endi özinikidek.

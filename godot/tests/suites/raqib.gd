@@ -476,7 +476,7 @@ func turnir(p: String) -> void:
 	for side in 2:   # Shimol koloniyasi egallagan tomon
 		var seed_ := 500 + n * 37
 		seed(seed_ + side)
-		var S := Sim.new(seed_, 74, side, "normal", pair[side], pair[1 - side], true, true, 13)
+		var S := Sim.new(seed_, 74, side, "normal", pair[side], pair[1 - side], true, true, 33)
 		S.rival = AI.new(S, 0)
 		var used := [0, 0]
 		while S.over == "" and S.time < 60 * 15:

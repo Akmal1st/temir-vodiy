@@ -511,7 +511,7 @@ func _draw_loose(n: Node2D, it: Item) -> void:
 		"ruin": _draw_ruin(n, f, maxf(0, f.t + _time_lag()))
 		"hulk":
 			var key := "u|%s|%d|%d|0|0|1" % [Sprites.skin(DB.units[f.kind].get("hull", f.kind), f.team), DB.team_id(f.team), Sprites.qdir(f.dir)]
-			if Sprites.has(key): _burnt(n, Sprites.pair(key)[0], it.pos, clampf((f.dur - f.t) / 3, 0, 1), f.team)
+			if Sprites.has(key): _lying(n, Sprites.pair(key)[0], f, it.pos, Color(0.3 + 4 * DB.tint(f.team), 0.27, 0.26, clampf((f.dur - f.t) / 3, 0, 1)))
 		"sink": _draw_sink(n, f, it.pos)
 		"timber":   # qulayotgan daraxt: tezlashib yotadi, keyin yo'qoladi
 			var k := minf(1, f.t / 0.7)
@@ -1419,6 +1419,12 @@ func _sink_fx(f: Dictionary, k: float, v: int) -> void:
 	if k < 0.6:
 		for i in 3: _spr("fire" if i == 0 and k < 0.35 else "smoke", v + i, c - Vector2(0, 10 + i * 9 + fmod(t * 14, 9)), f.r * (0.4 + i * 0.14), (0.7 - i * 0.18) * (1 - k / 0.6), v + i + k * 3)
 
+## Yerda yotgan korpus yoki jasad: tepalik ortida bo'lsa, yopilgan qismi chizilmaydi
+func _lying(n: Node2D, s: Sprites.Spr, f: Dictionary, p: Vector2, c: Color) -> void:
+	var i := clampi(int(f.y / T), 0, S.H - 1) * S.W + clampi(int(f.x / T), 0, S.W - 1)
+	if not rel.flat and rel.shaded(i): _cut(n, s, p.round(), f.x + f.y, rel.level[i], null, c)
+	else: n.draw_texture_rect_region(Sprites.sheet, Rect2(p.round() + s.off, s.src.size), s.src, Color(c.r, c.g + 4 * s.page, c.b, c.a))
+
 ## Kuygan (qoraygan) sprite
 static func _burnt(n: Node2D, s: Sprites.Spr, p: Vector2, a: float, owner: int) -> void:
 	n.draw_texture_rect_region(Sprites.sheet, Rect2(p.round() + s.off, s.src.size), s.src, Color(0.3 + 4 * DB.tint(owner), 0.27 + 4 * s.page, 0.26, a))
@@ -1696,7 +1702,7 @@ func _draw_decals() -> void:
 	for f in S.effects:
 		if f.type != "corpse" or f.t < 0: continue
 		var q := Sprites.qdir(f.dir, 16)
-		_blit(n, Sprites.pair("i|%s|%d|%d|5" % [Sprites.skin(f.kind, f.team), DB.team_id(f.team), q])[0], pt(f.x, f.y).round(), clampf((f.dur - f.t) / 1.5, 0, 1), DB.tint(f.team))
+		_lying(n, Sprites.pair("i|%s|%d|%d|5" % [Sprites.skin(f.kind, f.team), DB.team_id(f.team), q])[0], f, pt(f.x, f.y).round(), Color(1 + 4 * DB.tint(f.team), 1, 1, clampf((f.dur - f.t) / 1.5, 0, 1)))
 	for id: int in selected:
 		var e: Ent = S.by_id.get(id)
 		if e == null or not S.visible_to_player(e): continue
