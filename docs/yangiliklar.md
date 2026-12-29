@@ -1,3 +1,7 @@
+# Keyingi versiya: yangiliklar
+
+- **Panel ikonkalari:** hamma jamoa rangida obyektning öz rangida çiqadi (oldin faqat kök, qizil va sariq edi). Legion devorining ikonkasi va katta tasviri ham endi özinikidek.
+
 # Temir Vodiy 2.11.0: yangiliklar
 
 - **Yangi rakurs:** kamera 30° örniga 35,264° dan (haqiqiy izometriya) qaraydi, hamma obyekt şu burçakda qayta çizilgan.

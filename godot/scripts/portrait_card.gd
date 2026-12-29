@@ -41,7 +41,7 @@ func _ready() -> void:
 ## Har kadrda chaqiriladi: k — ko'rsatiladigan tur ("" — yopish), at — kartochkaning o'ng chegarasi va o'rtasi
 func point(k: String, owner_id: int, at: Vector2, side := -1) -> void:
 	var name_ := k
-	if k != "": k = Sprites.skin(k, owner_id, side)
+	if k != "": k = Sprites.badge(k, owner_id, side)
 	if k != "" and picture(k) == null: k = ""
 	if k != _want:
 		_want = k

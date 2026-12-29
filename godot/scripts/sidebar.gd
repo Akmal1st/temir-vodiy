@@ -442,10 +442,10 @@ static func picture(on: CanvasItem, k: String, owner_id: int, r: Rect2, side := 
 	if d.has("pilot"):
 		# robot + mashina: mashina rasmi, burchagida robot
 		var team := DB.icon_row(owner_id)
-		on.draw_texture_rect_region(Sprites.icons, r, Sprites.icon_rect(Sprites.skin(d.hull, owner_id), team))
-		on.draw_texture_rect_region(Sprites.icons, Rect2(r.position, r.size * 0.55), Sprites.icon_rect(Sprites.skin(d.pilot, owner_id), team))
+		on.draw_texture_rect_region(Sprites.icons, r, Sprites.icon_rect(Sprites.badge(d.hull, owner_id), team))
+		on.draw_texture_rect_region(Sprites.icons, Rect2(r.position, r.size * 0.55), Sprites.icon_rect(Sprites.badge(d.pilot, owner_id), team))
 		return
-	if k in Sprites.ui.icons: on.draw_texture_rect_region(Sprites.icons, r, Sprites.icon_rect(Sprites.skin(k, owner_id, side), DB.icon_row(owner_id)))
+	if k in Sprites.ui.icons: on.draw_texture_rect_region(Sprites.icons, r, Sprites.icon_rect(Sprites.badge(k, owner_id, side), DB.icon_row(owner_id)))
 	else:
 		# qurib bo'lmaydigan obyekt (ştab, neft, fuqaro binosi): dunyodagi rasmining kichigi
 		var t := Sprites.thumb(k, owner_id, Vector2i(r.size), side)

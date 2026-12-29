@@ -361,7 +361,7 @@ function build(k, s, extra) {
   }
   return { im, b };
 }
-// Panel ikonkalari (64x48, uch rangda) tayyor 256 lik tasvirdan kichraytiriladi: mayda detallar yo'qolmasin
+// Panel ikonkalari (64x48, hamma jamoa rangida) tayyor 256 lik tasvirdan kichraytiriladi: mayda detallar yo'qolmasin
 function unpng(f) {   // faqat png() yozgan fayl uchun: RGBA, filtrsiz qatorlar
   const b = fs.readFileSync(f), z = []; let w, h; for (let p = 8; p < b.length;) { const n = b.readUInt32BE(p), t = b.toString('latin1', p + 4, p + 8), q = b.subarray(p + 8, p + 8 + n); if (t === 'IHDR') { w = q.readUInt32BE(0); h = q.readUInt32BE(4); } if (t === 'IDAT') z.push(q); p += n + 12; }
   const raw = zlib.inflateSync(Buffer.concat(z)), d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) { if (raw[y * (w * 4 + 1)]) throw new Error('filtrli PNG: ' + f); d.set(raw.subarray(y * (w * 4 + 1) + 1, (y + 1) * (w * 4 + 1)), y * w * 4); }
@@ -384,12 +384,12 @@ function squeeze(t, N, W, H, sharp, gain) {
   return out;
 }
 function icons() {
-  const kinds = JSON.parse(fs.readFileSync(OUT + 'ui.json')).icons, W = kinds.length * 64, d = new Uint8Array(W * 144 * 4);
+  const kinds = JSON.parse(fs.readFileSync(OUT + 'ui.json')).icons, W = kinds.length * 64, HUES = [0, ...[...fs.readFileSync(path.join(OUT, '../scripts/db.gd'), 'utf8').matchAll(/\["[^"]+", Vector3\(([^)]+)\)\]/g)].slice(1).map((m) => m[1].split(',').map(Number))], H = HUES.length * 48, d = new Uint8Array(W * H * 4);   // qator — DB.HUES raqami
   kinds.forEach((k, i) => {
     const r = unpng(`${OUT}portraits/${k}.png`);
-    for (let f = 0; f < 3; f++) { const t = new Uint8Array(r.w * r.h * 4); over(t, r.w, r.h, r, 0, 0, [0, RED, GOLD][f]); const q = squeeze(t, r.w, 64, 48, 0.8, 1.12); for (let y = 0; y < 48; y++) d.set(q.subarray(y * 256, y * 256 + 256), ((f * 48 + y) * W + i * 64) * 4); }
+    for (let f = 0; f < HUES.length; f++) { const t = new Uint8Array(r.w * r.h * 4); over(t, r.w, r.h, r, 0, 0, HUES[f]); const q = squeeze(t, r.w, 64, 48, 0.8, 1.12); for (let y = 0; y < 48; y++) d.set(q.subarray(y * 256, y * 256 + 256), ((f * 48 + y) * W + i * 64) * 4); }
   });
-  fs.writeFileSync(OUT + 'icons.png', png(W, 144, d));
+  fs.writeFileSync(OUT + 'icons.png', png(W, H, d));
 }
 
 // ---------- 256x256 tasvirlar ----------

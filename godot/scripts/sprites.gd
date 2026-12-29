@@ -199,8 +199,13 @@ func _unit_code(e: Ent, time: float, walk: float, dir: float, tilt: int, low: bo
 	if e.dig > 0 and m.has("sit"): f = n + int(m.legs) + (1 if e.dig >= 1 else 0)   # o'tirgan artilleriya
 	return team | qdir(dir) << 16 | f << 6 | c << 1 | (0 if e.landed else 1)
 
-func icon_rect(kind: String, faction: int) -> Rect2:
-	return Rect2(ui.icons.find(kind) * 64, faction * 48, 64, 48)
+## Panel ikonkasi va katta tasvirdagi nomi: `skin` dan farqi — devor (xaritada bo'laklari alohida modellar, tasviri esa bitta)
+func badge(kind: String, owner_id: int, side := -1) -> String:
+	if kind == "wall" and (side if side >= 0 else int(DB.styles[owner_id])) == 1: return "wall_l"
+	return skin(kind, owner_id, side)
+
+func icon_rect(kind: String, row: int) -> Rect2:
+	return Rect2(ui.icons.find(kind) * 64, row * 48, 64, 48)
 
 ## Effekt rasmlari (tools/godot-fx.py): har o'lchami alohida chizilgan, cho'zilmaydi
 const FX_SIZES: Array[int] = [6, 7, 9, 11, 13, 16, 19, 23, 28, 34, 41, 49, 59, 71, 86]

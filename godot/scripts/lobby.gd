@@ -389,7 +389,7 @@ func _card(id: String) -> void:
 		var box := Rect2(Vector2.ZERO, c.size)
 		c.draw_rect(box, Color("383241") if on else Color("211d26") if over[0] else Color("121016"))
 		if id == "": c.draw_string(UiTheme.font(30), Vector2(0, 38), "?", HORIZONTAL_ALIGNMENT_CENTER, c.size.x, UiTheme.px(30), DIM)
-		else: c.draw_texture_rect_region(Sprites.icons, Rect2((c.size.x - 64) / 2, 2, 64, 48), Sprites.icon_rect(Sprites.skin(colony(id).element, 0, rows[sel].faction), 2 if rows[sel].faction else 0))
+		else: c.draw_texture_rect_region(Sprites.icons, Rect2((c.size.x - 64) / 2, 2, 64, 48), Sprites.icon_rect(Sprites.badge(colony(id).element, 0, rows[sel].faction), int(rows[sel].color)))
 		c.draw_string(UiTheme.font(11), Vector2(2, 64), "Tasodifiy" if id == "" else str(colony(id).name), HORIZONTAL_ALIGNMENT_CENTER, c.size.x - 4, UiTheme.px(11), GOLD if on else Color("f1e7da"))
 		if shut: c.draw_rect(box, Color(0.07, 0.06, 0.09, 0.72))
 		c.draw_rect(box, GOLD if on else Color("b9cf4c") if over[0] else Color("352f3e"), false, 2 if on else 1))

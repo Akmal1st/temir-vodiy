@@ -54,9 +54,9 @@ func tint(owner_id: int) -> int:
 func team_id(owner_id: int) -> int:
 	return 2 if int(teams[owner_id].id) == 2 else 0
 
-## icons.png qatori: qizil jamoada 1, sariqda 2, qolganlarida 0
+## icons.png qatori: jamoa rangi raqami (HUES)
 func icon_row(owner_id: int) -> int:
-	return {2: 1, 4: 2}.get(tint(owner_id), 0)
+	return maxi(0, tint(owner_id) - 1)
 
 func _init() -> void:
 	load_data(true)

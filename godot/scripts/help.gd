@@ -162,7 +162,7 @@ func _colonies() -> void:
 	for k: Dictionary in DB.c.COLONIES:
 		var a := AtlasTexture.new()
 		a.atlas = Sprites.icons
-		a.region = Sprites.icon_rect(Sprites.skin(k.element, 0, int(k.faction)), 2 if int(k.faction) else 0)
+		a.region = Sprites.icon_rect(Sprites.badge(k.element, 0, int(k.faction)), DB.HOME[int(k.faction)])
 		_head(k.name, a, DB.c.FACTIONS[int(k.faction)].name)
 		_line(k.desc)
 		if not k.perks.is_empty():

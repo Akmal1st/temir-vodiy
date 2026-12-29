@@ -61,8 +61,8 @@ func fraksiyalar() -> void:
 	var S := Sim.new(5, 48, 0, "normal", "", "", false, false)
 	var b := S.create_building(1, "power", 20, 20)
 	ok(Sprites.look(b) == "power_l", "dushman binosi Legionniki emas")
-	ok(DB.tint(0) - 1 == DB.HOME[0] and DB.tint(1) - 1 == DB.HOME[1] and DB.icon_row(0) == 0 and DB.icon_row(1) == 2, "odatdagi ranglar")
-	ok(Sprites.icons.get_height() == 144, "sariq ikonkalar qatori yo'q")
+	ok(DB.tint(0) - 1 == DB.HOME[0] and DB.tint(1) - 1 == DB.HOME[1] and DB.icon_row(0) == 0 and DB.icon_row(1) == DB.HOME[1], "odatdagi ranglar")
+	ok(Sprites.icons.get_height() == DB.HUES.size() * 48, "sariq ikonkalar qatori yo'q")
 	var lb := Lobby.new({players = [{faction = 0, colony = "", difficulty = "normal", team = 0, color = 0, pos = 0}, {faction = 1, colony = "", difficulty = "normal", team = 1, color = 1, pos = 1}]})
 	ok(lb.rows[1].color == DB.HOME[1] and lb.rows[0].color == 0, "eski tanlovdagi Legion rangi yangilanmadi")
 	lb.free()
@@ -330,6 +330,20 @@ func tasvirlar() -> void:
 		if k == "bridge": continue
 		var pic := PortraitCard.picture(k)
 		ok(pic != null and pic.get_size() == Vector2(256, 256), "256x256 tasvir: " + k)
+	# panel ikonkasi obyektning o'ziniki: har fraksiyaning modeli va har jamoa rangi
+	ok(Sprites.icons.get_height() == DB.HUES.size() * 48, "ikonka ranglari jamoa ranglariga teng emas")
+	var im: Image = Sprites.icons.get_image()
+	if im.is_compressed(): im.decompress()
+	for f in 2:
+		for k: String in Sprites.ui.icons:
+			if k.ends_with("_l"): continue
+			var own := Sprites.badge(k, 0, f)
+			ok(own in Sprites.ui.icons and PortraitCard.picture(own) != null, "ikonka yo'q: " + own)
+			if f == 1: ok(own.ends_with("_l") == ((k + "_l") in Sprites.ui.icons), "Legion ikonkasi Şimolniki: " + k)
+	for k: String in ["ltank", "wall", "factory_l", "rifle_l"]:
+		var seen := {}
+		for h in DB.HUES.size(): seen[im.get_region(Rect2i(Sprites.icon_rect(k, h))).get_data().hex_encode().hash()] = true
+		ok(seen.size() == DB.HUES.size(), "ikonka jamoa rangida emas: " + k)
 
 ## Shriftlarda hamma ko'rinadigan harf bor
 func shriftlar() -> void:
