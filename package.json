@@ -1,6 +1,6 @@
 {
   "name": "temir-boron",
-  "version": "2.11.1",
+  "version": "2.11.2",
   "private": true,
   "description": "Temir Vodiy: Godot 4 da yozilgan izometrik RTS",
   "scripts": {

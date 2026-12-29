@@ -1,4 +1,4 @@
-# Keyingi versiya: yangiliklar
+# Temir Vodiy 2.11.2: yangiliklar
 
 - **Tepalik orti:** yonib yotgan korpus va yiqilgan robotlarning tepalik yopgan qismi ham endi körinmaydi.
 
