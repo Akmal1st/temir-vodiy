@@ -15,6 +15,13 @@ extends MapGen
 ## o'zini qaytaradi, bazalar joyidan siljiydi, har baza o'z tartibidagi konlar bilan. Tenglik: uy konlari bir xil miqdorda (`_even`),
 ## bo'sh konlar bazalarga navbat bilan (`_shared_fields`), yo'l bo'yicha yaqinligini MapCheck.fairness o'lchaydi.
 ## Eski raqamlar (2-7) natijasi o'zgarmasin: hamma farq `lop` sharti ichida.
+##
+## Tizmali vodiy (`wild`, Sim.gen = 23, sinovda): tepaliklar shovqinning o'rta qiymati bo'ylab cho'zilgan tizma (`_ridges`), uni
+## dovonlar bo'ladi; o'rmon namlikka qarab (`_moist`): suv yonida qalin, tepada siyrak, qoyalar jar yonida. 13 natijasi o'zgarmasin.
+
+##
+## Yer yorig'i (`rift`, Sim.gen = 33, 34, 35; foydalanuvchi qarori: to'g'ri jarlar o'rniga): `_rifts` — egri-bugri, uchlari ingichkalashadi,
+## yon shoxchalari bor. Ko'prik yo'q (foydalanuvchi qarori), uchidan aylanib o'tiladi. 13-15 natijasi o'zgarmasin.
 
 const B := 5
 const V := 3                       # o'simlik va qum bloki
@@ -24,12 +31,16 @@ var slots := 2                     # bazalar soni (juft): 2, 4, 6 yoki 8; starts
 var lakes: Array[Vector2i] = []    # bazalar birinchi yarmining ko'llari (markazi)
 var land := 0
 var lop := false                   # nosimmetrik
+var wild := false                  # tizma va namlik
+var rift := false                  # to'g'ri jarlar o'rniga yer yoriqlari
 var dense := false                 # kichik xarita (gen 3): tekis joylar torroq, tepalik ko'proq
 
 func _init(seed_: int, size_: int, relief := true, gen := 3, slots_ := 2) -> void:
 	slots = slots_
 	lop = gen > 10 and gen < 100
-	if lop: gen -= 10
+	wild = gen > 20 and gen < 30
+	rift = gen > 30 and gen < 100
+	if lop: gen %= 10
 	dense = gen >= 3 and size_ < 64
 	land = maxi(0, gen - 3)
 	super(seed_, size_, relief)
@@ -93,7 +104,7 @@ func _generate(relief: bool) -> void:
 	if lop: _even(fields.slice(0, homes))
 	_plants(fields)
 	bridges = []
-	if relief: _ravines()
+	if relief: _rifts() if rift else _ravines()
 	_open_ways()
 	_trim()
 	_untouch()
@@ -322,7 +333,8 @@ func _shape(relief: bool, fields: Array[Array]) -> void:
 		hill.resize(m * m)
 		var ec := _cut(en, B, 0.8 if dense else 0.5)
 		for i in m * m: hill[i] = int(en[i] >= ec and lock[i] == 0 and not _any(water, m, i, 2, 1))
-		hill = _solid(hill, m) if land == 0 else _mass(en, m, 0.14 if land == 1 else 0.26, func(i: int) -> bool: return lock[i] == 0 and (water[i] == 0 if land == 2 else not _any(water, m, i, 1, 1)))
+		if wild: hill = _ridges(m, lock, water)
+		else: hill = _solid(hill, m) if land == 0 else _mass(en, m, 0.14 if land == 1 else 0.26, func(i: int) -> bool: return lock[i] == 0 and (water[i] == 0 if land == 2 else not _any(water, m, i, 1, 1)))
 		var low := PackedInt32Array()
 		low.resize(m * m)
 		var vc := _cut(vn, B, 0.34)
@@ -334,7 +346,7 @@ func _shape(relief: bool, fields: Array[Array]) -> void:
 				var mid := _cut(vn, B, 0.5)
 				for i in m * m: vn[i] = -absf(vn[i] - mid)
 			low = _mass(vn, m, 0.17 if land == 1 else 0.08, func(i: int) -> bool: return lock[i] == 0 and not _any(hill, m, i, 1, 1) and not _any(water, m, i, 1, 1))
-		var tc := _cut(en, B, 0.4 if land == 2 else 0.16)
+		var tc := -INF if wild else _cut(en, B, 0.4 if land == 2 else 0.16)
 		for i in m * m:
 			if hill[i]: lv[i] = 2 if en[i] >= tc and not _any(hill, m, i, 1, 0) else 1
 			elif low[i] or (land == 0 and _any(water, m, i, 1, 1)): lv[i] = -1   # cho'l va qishda suv, muz tekis yerda
@@ -360,6 +372,108 @@ func _shape(relief: bool, fields: Array[Array]) -> void:
 		for yy in range(maxi(0, y - 1), mini(H, y + 2)):
 			for xx in range(maxi(0, x - 1), mini(W, x + 2)): if terrain[yy * W + xx] == WATER: beach.append(i)
 	for i in beach: terrain[i] = SAND
+
+## Tog' tizmalari: bo'sh joylardan (baza, kon va suvdan tashqarida) o'tadigan uzun egri chiziqlar, eni 2 blok, ba'zi joyi 3 (cho'qqi uchun).
+## Yo'li shovqin arzon ko'rsatgan bloklardan qidiriladi, shuning uchun egri chiqadi. Uzun tizma dovon bilan bo'linadi.
+func _ridges(m: int, lock: PackedInt32Array, water: PackedInt32Array) -> PackedInt32Array:
+	var f := _coarse(B, 12)
+	var out := PackedInt32Array()
+	out.resize(m * m)
+	var k := _k(B)
+	var room := PackedInt32Array()   # shu blokdan boshlab 2x2 si bo'sh
+	room.resize(m * m)
+	for y in m - 1:
+		for x in m - 1:
+			var good := absi(x - y) * B <= a and absi(x + y - 2 * k) * B <= a
+			for j: int in [y * m + x, y * m + x + 1, (y + 1) * m + x, (y + 1) * m + x + 1]: good = good and not lock[j] and not _any(water, m, j, 2, 1)
+			room[y * m + x] = int(good)
+	var goal := roundi(size * size / 2.0 / (B * B) * 0.24 * 2)
+	var made := 0
+	for tries in 24:
+		if made >= goal: break
+		var from := int(R.next() * m * m)
+		if not room[from] or _any(out, m, from, 3, 1): continue
+		# Dijkstra: eng uzoq, lekin qimmat bo'lmagan blokkacha
+		var cost := PackedFloat32Array()
+		cost.resize(m * m)
+		cost.fill(INF)
+		var back := PackedInt32Array()
+		back.resize(m * m)
+		back.fill(-1)
+		var open := PackedInt32Array([from])
+		cost[from] = 0
+		while not open.is_empty():
+			var n := 0
+			for q in open.size(): if cost[open[q]] < cost[open[n]]: n = q
+			var i := open[n]
+			open.remove_at(n)
+			for d: int in [1, -1, m, -m]:
+				var j := i + d
+				if j < 0 or j >= m * m or absi(j % m - i % m) > 1 or not room[j] or _any(out, m, j, 2, 1): continue
+				var c := cost[i] + 0.4 + f[j] * 3
+				if c >= cost[j]: continue
+				if cost[j] == INF: open.append(j)
+				cost[j] = c
+				back[j] = i
+		var end := from
+		var far := 0.0
+		for i in m * m:
+			var len_ := U.hyp(i % m - from % m, i / m - from / m)
+			if cost[i] < INF and len_ > far:
+				far = len_
+				end = i
+		if far < 3 and tries < 16: continue
+		var line := PackedInt32Array()
+		while end >= 0:
+			line.append(end)
+			end = back[end]
+		var most := mini(line.size(), maxi(6, size / 6))
+		for n in most:
+			if n % 9 >= 7 and most - n > 3: continue   # dovon: ikki blok
+			var w := 3 if n % 9 in [2, 3, 4] else 2
+			for y in w:
+				for x in w:
+					var j := line[n] + y * m + x
+					if j >= m * m or (line[n] % m) + x >= m or lock[j] or _any(water, m, j, 2, 1): continue
+					if not out[j]: made += 1
+					out[j] = 1
+	return _solid(out, m)
+
+## O'rmon va qoya shovqiniga joy ta'siri qo'shiladi; ulushi o'zgarmaydi, faqat qayerda ekani o'zgaradi
+func _moist(f: PackedFloat32Array, tree: bool) -> void:
+	var far := PackedInt32Array()   # suvgacha (o'rmon) yoki jarlikkacha (qoya) masofa, 12 gacha
+	far.resize(N)
+	far.fill(12)
+	var q := PackedInt32Array()
+	for i in N:
+		if terrain[i] == EDGE: continue
+		var on := terrain[i] == WATER
+		if not tree:
+			on = false
+			for d: int in [1, W]:
+				var j := _near(i, d)
+				on = on or j >= 0 and terrain[j] != EDGE and height[j] != height[i]
+		if not on: continue
+		far[i] = 0
+		q.append(i)
+	var k := 0
+	while k < q.size():
+		for d: int in [1, -1, W, -W]:
+			var j := _near(q[k], d)
+			if j < 0 or far[j] <= far[q[k]] + 1: continue
+			far[j] = far[q[k]] + 1
+			q.append(j)
+		k += 1
+	var mean := 0.0
+	for v in f: mean += v / f.size()
+	var dev := 0.0
+	for v in f: dev += (v - mean) * (v - mean) / f.size()
+	dev = sqrt(dev)
+	var kb := _k(V)
+	var m := 2 * kb + 1
+	for i in f.size():
+		var c := clampi(a + (i / m - kb) * V, 0, H - 1) * W + clampi(a + (i % m - kb) * V, 0, W - 1)
+		f[i] += dev * (1.6 * (1 - far[c] / 12.0) - (0.7 * maxi(0, height[c]) if tree else 0.0))
 
 ## Faqat burchagi bilan tegib turgan bloklar bo'lmasin: balandi pasaytiriladi (tekis joy bo'lsa, pasti ko'tariladi)
 func _no_touch(f: PackedInt32Array, m: int, lock: PackedInt32Array) -> void:
@@ -512,6 +626,9 @@ func _edge_near(i: int) -> bool:
 func _plants(fields: Array[Array]) -> void:
 	var m := 2 * _k(V) + 1
 	var kinds: Array[Array] = [[_coarse(V, 9), [0.22, 0.3, 0.1, 0.16, 0.12][land], SAND], [_coarse(V, 7), [0.36, 0.14, 0.6, 0.34, 0.12][land], TREE], [_coarse(V, 10), [0.16, 0.24, 0.18, 0.24, 0.1][land], ROCK]]
+	if wild:
+		_moist(kinds[1][0], true)
+		_moist(kinds[2][0], false)
 	var free := PackedInt32Array()
 	free.resize(m * m)
 	for q in kinds:
@@ -630,6 +747,94 @@ func _ravines() -> void:
 		mirror.reverse()
 		bridges.append(span)
 		if not lop: bridges.append(mirror)
+
+## Yer yoriqlari: siniq chiziq bo'ylab, o'rtasi keng (3 katakkacha), uchlari bir katak
+func _rifts() -> void:
+	var want := maxi(2, size / 22) + (maxi(1, size / 50) if land == 1 else 0)
+	var made := 0
+	var open := _open_count()
+	for attempt in 2200:
+		if made >= want: return
+		var long := lerpf(clampf(size * 0.34, 18, 40), 8, minf(1, attempt / 1400.0)) * (0.85 + R.next() * 0.3)
+		var p := Vector2(R.next() * W, R.next() * H)
+		var cut := {}
+		if not _crack(cut, p, R.next() * TAU, long, 1.6 + R.next() * 0.7, true): continue
+		if cut.size() < 10: continue
+		var box := Rect2i(cut.keys()[0] % W, cut.keys()[0] / W, 1, 1)
+		for i: int in cut: box = box.merge(Rect2i(i % W, i / W, 1, 1))
+		if cut.size() > box.get_area() * 0.75: continue   # to'g'ri qutiga o'xshab qolmasin
+		var was := {}
+		for i: int in cut:
+			for d: int in [0, 1, -1, W, -W, W + 1, W - 1, 1 - W, -W - 1]:
+				if not was.has(i + d): was[i + d] = terrain[i + d]
+		for i: int in was: if terrain[i] != SAND: _set_t(i, GRASS)
+		for i: int in cut: _set_t(i, CHASM)
+		var now := _open_count()   # biror joyni butunlay o'rab qo'ymasin
+		if now < open - cut.size() - 6 and attempt < 2100 or not starts.all(func(s: Vector2i) -> bool: return _seen[_at(s)] == 1):
+			for i: int in was: _set_t(i, was[i])
+			continue
+		open = now
+		made += 1
+
+var _seen: PackedByteArray
+
+## Birinchi bazadan yetib boriladigan kataklar soni (o'simlik to'siq emas: `_open_ways` ochadi)
+func _open_count() -> int:
+	_seen = _reach(_at(starts[0]))[1]
+	return _seen.count(1)
+
+## Bitta yoriqni `cut` ga chizadi; yo'l qo'yilmaydigan joyga tegsa — false
+func _crack(cut: Dictionary, p: Vector2, way: float, long: float, wide: float, main: bool) -> bool:
+	var h := -99
+	var turn := 1.0 if R.next() < 0.5 else -1.0
+	var left := 0.0
+	var a := way
+	var twigs := []
+	var next := long * (0.25 + R.next() * 0.15)
+	var s := 0.0
+	while s <= long:
+		if left <= 0:
+			turn = -turn if R.next() < 0.8 else turn
+			a = way + turn * (0.25 + R.next() * 0.6)
+			left = 2.0 + R.next() * 3.5
+		var w := wide * pow(sin(PI * clampf(s / long, 0.03, 0.97)), 0.6) * (0.8 + R.next() * 0.35) if main else wide * (1 - 0.6 * s / long)
+		var c := Vector2i(floori(p.x), floori(p.y))
+		if h == -99:
+			if c.x < 3 or c.y < 3 or c.x > W - 4 or c.y > H - 4: return false
+			h = height[_at(c)]
+		for yy in range(-2, 3):
+			for xx in range(-2, 3):
+				var q := c + Vector2i(xx, yy)
+				if (xx or yy) and Vector2(q).distance_to(p - Vector2(0.5, 0.5)) > w / 2: continue
+				if not cut.has(q.y * W + q.x):
+					if not _whole(q, h): return false
+					cut[q.y * W + q.x] = true
+		if main and s > next and s < long * 0.85:
+			twigs.append([p, a - turn * (0.8 + R.next() * 0.6), 3.0 + R.next() * long * 0.16])
+			next += long * (0.2 + R.next() * 0.2)
+		p += Vector2.from_angle(a) * 0.5
+		s += 0.5
+		left -= 0.5
+	for t: Array in twigs:
+		var more := cut.duplicate()
+		if _crack(more, t[0], t[1], t[2], 0.9, false): cut.merge(more)   # sig'magan shoxcha tashlab ketiladi
+	if main:   # faqat burchagi tegib turgan kataklar tutashtiriladi
+		for i: int in cut.keys():
+			for d: int in [1, -1]:
+				if cut.has(i + W + d) and not cut.has(i + d) and not cut.has(i + W):
+					if not _whole(Vector2i((i + W) % W, (i + W) / W), h): return false
+					cut[i + W] = true
+	return true
+
+## Yoriq uchun yaroqli katak: o'zi va atrofi bir tekis, ochiq, bazadan uzoq
+func _whole(c: Vector2i, h: int) -> bool:
+	if c.x < 3 or c.y < 3 or c.x > W - 4 or c.y > H - 4: return false
+	for yy in range(c.y - 2, c.y + 3):
+		for xx in range(c.x - 2, c.x + 3):
+			var i := yy * W + xx
+			if terrain[i] == EDGE or terrain[i] == WATER or terrain[i] == CHASM or height[i] != h or ramp[i] or ore[i] > 0 or ice[i]: return false
+	for s in starts: if U.hyp(s.x - c.x, s.y - c.y) < 13: return false
+	return true
 
 # ---------- Yo'llar ----------
 ## Bazadan ikkinchi baza, konlar va qiyaliklargacha yo'l ochiq bo'lsin: to'sgan daraxt va qoyalar kesiladi

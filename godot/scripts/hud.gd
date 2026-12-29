@@ -61,8 +61,11 @@ func start(sim: Sim) -> void:
 	marks = []
 	_bar.clear()
 
+func _at(p: Vector2) -> Vector2:
+	return U.to_screen(p.x, p.y, Relief.of(S).at(p.x, p.y))
+
 func alert(p: Vector2) -> void:
-	_alert = U.to_screen(p.x, p.y)
+	_alert = _at(p)
 	_alert_t = Time.get_ticks_msec()
 
 func _process(dt: float) -> void:
@@ -133,7 +136,7 @@ func _chip(r: Rect2, k: int, l: Array) -> void:
 
 ## Hujum yoki vazifa joyi ekrandan tashqarida: chetda o'sha tomonni ko'rsatuvchi strelka
 func _warning() -> void:
-	for q in marks: _arrow(U.to_screen(q.x, q.y), Color("7fdc7f"), "flag", 0.9, 0)
+	for q in marks: _arrow(_at(q), Color("7fdc7f"), "flag", 0.9, 0)
 	var age := Time.get_ticks_msec() - _alert_t
 	if _alert != Vector2.INF and age <= WARN: _arrow(_alert, Color(1, 0.35, 0.28), "battle", minf(1, (WARN - age) / 1000.0), 3.0 * absf(sin(age / 160.0)))
 

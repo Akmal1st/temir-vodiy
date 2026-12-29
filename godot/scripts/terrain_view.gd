@@ -94,6 +94,10 @@ static func prepare(S: Sim) -> Dictionary:
 			he[i] = e - 3 if S.terrain[i] == U.Ter.CHASM else e
 	var look := PackedInt32Array()
 	for y in H: for x in W: look.append(_look(S, x, y))
+	var rim := Relief.of(S).rim
+	for i: int in rim:
+		look[i] = look[rim[i]]
+		he[i] = float(S.height[rim[i]]) - (3 if S.terrain[rim[i]] == U.Ter.CHASM else 0)
 	var data := PackedFloat32Array()
 	for y in H:
 		for x in W:
@@ -164,9 +168,14 @@ func build(S: Sim) -> void:
 	m.set_shader_parameter("noise_a", nt)
 	m.set_shader_parameter("roads", _tex(W * RoadNet.K, H * RoadNet.K, Image.FORMAT_R8, got.roads))
 	m.set_shader_parameter("noise_l", nt)
+	var rel := Relief.of(S)
+	rel.bind(got, S.gen == 1)
+	m.set_shader_parameter("lift", rel.texture())
+	m.set_shader_parameter("single", float(S.gen == 1))
+	m.set_shader_parameter("span", Vector2(rel.low, rel.top))
 	var q := Look.of(S.theme)
 	var sun: Array = Sprites.suns.get(S.theme, Sprites.suns.kun)
-	m.set_shader_parameter("fall", Vector2(sun[1] + sun[0] / 2, sun[1] - sun[0] / 2))
+	m.set_shader_parameter("fall", Vector2(sun[1] / (2 * U.KY) + sun[0] / 2, sun[1] / (2 * U.KY) - sun[0] / 2))
 	for k: String in ["grass", "sand", "forest", "rock", "water"]: m.set_shader_parameter(k, PackedVector3Array(q[k].map(_rgb)))
 	for k: Array in [["chasm", q.chasm], ["wall_l", q.left if sun[0] > 0 else q.right], ["wall_r", q.right if sun[0] > 0 else q.left], ["ramp", q.ramp], ["ink", q.ink], ["lip", q.lip], ["rim", q.rim], ["foam", q.foam]]: m.set_shader_parameter(k[0], _rgb(k[1]))
 	for k: String in ["cliff_shade", "slab", "drip", "grid", "flowers", "tufts"]: m.set_shader_parameter(k, q[k])

@@ -18,6 +18,7 @@ const SCENES: Array[Dictionary] = [
 
 var S: Sim
 var quality := 2
+var _shake := 1.0   # sozlamadagi ekran silkinishi
 var first := 0
 var last := SCENES.size() - 1
 var world := WorldView.new()
@@ -287,10 +288,10 @@ func _process(dt: float) -> void:
 		while not _plan.is_empty() and _t >= _plan[0][0]: _plan.pop_front()[1].call()
 		if dt > 0: _step(dt)
 		var k := smoothstep(0, 1, _t / q.len)
-		var at := U.to_screen((_c.x + lerpf(q.cam[0].x, q.cam[1].x, k)) * T, (_c.y + lerpf(q.cam[0].y, q.cam[1].y, k)) * T) - view / 2
+		var at := U.to_screen((_c.x + lerpf(q.cam[0].x, q.cam[1].x, k)) * T, (_c.y + lerpf(q.cam[0].y, q.cam[1].y, k)) * T, world.lift(_c.x * T, _c.y * T)) - view / 2
 		var c := at
 		if S.shake > 0.3:
-			c += Vector2(randf() - 0.5, randf() - 0.5) * S.shake * 0.6
+			c += Vector2(randf() - 0.5, randf() - 0.5) * S.shake * 0.6 * _shake
 			S.shake *= pow(0.05, dt)
 		var whole := c.floor()
 		world.position = -whole

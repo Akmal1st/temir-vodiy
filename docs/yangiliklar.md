@@ -1,3 +1,16 @@
+# Temir Vodiy 2.11.0: yangiliklar
+
+- **Yangi rakurs:** kamera 30° örniga 35,264° dan (haqiqiy izometriya) qaraydi, hamma obyekt şu burçakda qayta çizilgan.
+- **Haqiqiy balandlik:** tepaliklar endi ekranda ham baland, ustidagi bino, birlik va daraxtlar bilan birga kötarilgan. Jarlik va pastliklar çuqur körinadi. Otiş, köriş va yuriş qoidalari özgarmadi.
+- **Tepalik orti:** tepalik orqasidagi bino va birlikning pasti yopiladi, yopilgan qismi jamoa rangida körinib turadi. Jar devori terilgan toşdan yaxlit tabiiy qoyaga almaşdi.
+- **Yangi köprik:** hamma xaritada zirh plitali harbiy pölat köprik, binolar bilan bir uslubda.
+- **Yer yoriqlari:** tekis yerdagi töğri tört burçak jarliklar örnida egri-buğri, şoxçali tabiiy yoriqlar. Ustida köprik yöq, uçidan aylanib ötiladi. Eski saqlaşlardagi xaritalar özgarmaydi.
+- **Devor:** jar ustidan ulanmaydi, zinapoya bölib qurilgan devor tekis qiya devorga aylanadi.
+- **Saqlaş işonçliroq:** har saqlangan öyin va sozlamalarning oldingi nusxasi ham turadi. Fayl buzilsa, öyin öşa nusxani oçadi va buni aytadi. Avtosaqlaş işlamay qolsa ham ogohlantiradi.
+- **Ekran silkinişi:** Sozlamalarda kamaytirsa yoki butunlay öçirsa böladi.
+- **Musiqa va effektlar surgiçi:** balandlik surgiç böylab bir tekis özgaradi.
+- **Xato jurnali:** dastur versiyasi, kompyuter turi va xatolarni öz papkasidagi `logs/godot.log` ga yozadi. U heç qayerga yuborilmaydi.
+
 # Temir Vodiy 2.10.1: yangiliklar
 
 - **Köpriklar batafsilroq:** fonarlar, feruza gumbaz va koşin, qum qoplari, osilgan ötlar, soya, suvdagi aks. Tunda fonarlar yonadi.

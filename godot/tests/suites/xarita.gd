@@ -6,6 +6,7 @@ const TESTS := {
 	izlar = KERAK,
 	shaharcha = KERAK,
 	nosimmetrik = KERAK,
+	yoriqlar = KERAK,
 	jar_labi = KERAK,
 	qoidalar = KERAK,
 	muz = KERAK,
@@ -83,7 +84,7 @@ func _make(seed_: int, size: int, gen: int, slots := 2) -> MapGen2:
 	return MapGen3.new(seed_, size, true, gen, slots) if gen == 6 else MapGen4.new(seed_, size, true, gen, slots) if gen % 10 == 7 else MapGen2.new(seed_, size, true, gen, slots)
 
 func _rules(last: int, first := 1) -> void:
-	for kind: Array in [[48, 3], [64, 3], [80, 3], [48, 4], [64, 4], [48, 5], [64, 5], [48, 6], [64, 6], [74, 7], [112, 7], [74, 13], [74, 14], [74, 15], [74, 17], [112, 17]]:
+	for kind: Array in [[48, 3], [64, 3], [80, 3], [48, 4], [64, 4], [48, 5], [64, 5], [48, 6], [64, 6], [74, 7], [112, 7], [74, 23], [96, 23], [74, 13], [74, 14], [74, 15], [74, 17], [112, 17], [74, 33], [74, 34], [74, 35]]:
 		var size: int = kind[0]
 		var gen: int = kind[1]   # 3 — vodiy, 4 — cho'l, 5 — qish, 6 — yarim orol, 7 — marjon orollar (eski saqlashlar); 13-17 — shularning nosimmetrigi
 		var sum := [0, 0, 0, 0, 0]
@@ -97,7 +98,7 @@ func _rules(last: int, first := 1) -> void:
 			var seen: PackedByteArray = m._reach(m._at(m.starts[0]))[1]
 			ok(seen[m._at(m.starts[1])] == 1, n + "bazalar bog'lanmagan")
 			for w in m.wells: ok(seen[w] == 1 and m.ore[w] > 0, n + "konga yo'l yo'q")
-			if gen > 10: gen -= 10   # qolgan qoidalar bir xil
+			gen %= 10   # qolgan qoidalar bir xil
 			var bad := {}
 			var open := 0
 			var got := 0
@@ -128,9 +129,37 @@ func _rules(last: int, first := 1) -> void:
 			if gen == 6: _peninsula(m, n)
 			if gen == 7: _isles(m, n)
 			ok(got > open * 0.93, n + "yetib bo'lmaydigan yer %d%%" % (100 - got * 100 / open))
-			ok(m.bridges.size() > 0 or size == 48 or gen > 3, n + "ko'prik yo'q")
+			ok(m.bridges.size() > 0 or size == 48 or gen > 3 or m.rift, n + "ko'prik yo'q")
 		var all: int = sum[0] + sum[1] + sum[2] + sum[4]
 		print("xarita %s: suv %d%%, tepalik %d%%, pastlik %d%%, qiyalik kataklari o'rtacha %d, eng sekin %d ms" % [kind, sum[0] * 100 / all, sum[1] * 100 / all, sum[2] * 100 / all, sum[3] / (last - first + 1), slow])
+
+## Yer yoriqlari: to'g'ri quti emas, ko'priksiz, hech bir joyni o'rab qo'ymaydi
+func yoriqlar() -> void:
+	for q: Array in [[33, 74, 2], [33, 96, 4], [34, 96, 4], [35, 96, 4]]:
+		for seed_ in 3:
+			var m := MapGen2.new(seed_ * 37 + 5, q[1], true, q[0], q[2])
+			var n := "yoriq %s/%d: " % [q, seed_]
+			ok(m.lop and m.rift and m.land == q[0] - 33, n + "turi")
+			ok(m.bridges.is_empty(), n + "ko'prik bor")
+			var seen: PackedByteArray = m._reach(m._at(m.starts[0]))[1]
+			for s in m.starts: ok(seen[m._at(s)] == 1, n + "bazaga yo'l yo'q")
+			# har yoriq o'z qutisini to'ldirmaydi: egri
+			var done := {}
+			for at in m.N:
+				if m.terrain[at] != U.Ter.CHASM or done.has(at): continue
+				var part := [at]
+				done[at] = true
+				var box := Rect2i(at % m.W, at / m.W, 1, 1)
+				var k := 0
+				while k < part.size():
+					box = box.merge(Rect2i(part[k] % m.W, part[k] / m.W, 1, 1))
+					for d: int in [1, -1, m.W, -m.W]:
+						if m.terrain[part[k] + d] == U.Ter.CHASM and not done.has(part[k] + d):
+							done[part[k] + d] = true
+							part.append(part[k] + d)
+					k += 1
+				ok(part.size() >= 10 and part.size() < box.get_area() * 0.85, n + "to'g'ri quti: %d / %s" % [part.size(), box])
+			ok(not done.is_empty(), n + "yo'q")
 
 ## Muzdan yuriladi, lekin qurib bo'lmaydi; saqlashdan keyin ham
 func muz() -> void:

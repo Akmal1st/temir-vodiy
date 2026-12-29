@@ -212,8 +212,8 @@ func set_volume(v: float) -> void:
 
 ## Musiqa va effektlar ulushi (umumiy balandlik ustiga), 0..1
 func set_parts(music: float, effects: float) -> void:
-	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Musiqa"), music)
-	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Effekt"), effects)
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Musiqa"), music * music)   # kvadrat: surgich bo'ylab balandlik bir tekis o'zgaradi, 100% o'zgarmaydi
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Effekt"), effects * effects)
 
 func set_music(on: bool) -> void:
 	_on = on

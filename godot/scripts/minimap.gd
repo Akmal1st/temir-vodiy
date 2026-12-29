@@ -134,7 +134,7 @@ func _draw() -> void:
 		return
 	var k := size / S.rect.size
 	var T := U.TILE
-	draw_set_transform_matrix(Transform2D(Vector2(k.x, k.y / 2) * T, Vector2(-k.x, k.y / 2) * T, -S.rect.position * k))
+	draw_set_transform_matrix(Transform2D(Vector2(k.x, k.y * U.KY) * T, Vector2(-k.x, k.y * U.KY) * T, -S.rect.position * k))
 	draw_texture(_base, Vector2.ZERO)
 	for e in S.entities:
 		if not e.is_unit and e.kind != "bridge" and e.seen:

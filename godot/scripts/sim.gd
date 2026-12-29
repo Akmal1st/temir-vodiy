@@ -11,7 +11,7 @@ var size: int
 var faction: int
 var difficulty: String
 var relief := true
-var gen := 3              # xarita generatori: 1 — birinchisi, etalonli (kampaniya, eski saqlashlar), 2 va 3 — MapGen2 (3: kichik xaritada ko'proq tepalik), 4 — cho'l, 5 — qish, 7 — marjon orollar (MapGen4), 6 — yarim orol (faqat eski saqlashlar; MapGen3, chap-o'ng simmetrik)
+var gen := 3              # xarita generatori: 1 — birinchisi, etalonli (kampaniya, eski saqlashlar), 2 va 3 — MapGen2 (3: kichik xaritada ko'proq tepalik), 4 — cho'l, 5 — qish, 7 — marjon orollar (MapGen4), 6 — yarim orol (faqat eski saqlashlar; MapGen3, chap-o'ng simmetrik); 23 — tizmali vodiy (sinovda)
 var mission := {}                       # {id, done, failed}: kampaniya; bo'sh — tezkor jang
 var players: Array[Player] = []
 var ai: AI
@@ -90,7 +90,7 @@ func _init(p_seed: int, p_size: int, p_faction := 0, p_difficulty := "normal", c
 	W = m.W; H = m.H
 	terrain = m.terrain; ore = m.ore; height = m.height; ramp = m.ramp; ice = m.ice
 	tide = gen != 1
-	wells = m.wells; _all_spots = m.starts.duplicate(); starts = _seats(m.starts); rect = m.rect; bridge_spots = m.bridges
+	wells = m.wells; _all_spots = m.starts.duplicate(); starts = _seats(m.starts); rect = Rect2(m.rect.position.x, m.rect.position.y * 2 * U.KY, m.rect.size.x, m.rect.size.y * 2 * U.KY); bridge_spots = m.bridges
 	bld.resize(W * H)
 	brg.resize(W * H)
 	explored.resize(W * H)

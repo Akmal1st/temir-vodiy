@@ -5,6 +5,7 @@
 // Alfa ma'nosi (team.gdshader va Sprites.decode shuni o'qiydi):
 //   0..200 — chet (qoplash * 200); 210 — yonadigan piksel (oyna, chiroq); 215..255 — to'liq, jamoa rangi ulushi = (255 - a) / 40
 'use strict';
+const KY = 0.57735, KZ = 0.9428, KV = 2 * KY / KZ;   // kamera burchagi: util.gd dagi U.KY, U.KZ bilan bir xil
 const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), zlib = require('zlib');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const OUT = path.join(__dirname, '../godot/data/'), Z = 3, TAU = Math.PI * 2, QN = 32;
@@ -57,17 +58,17 @@ let TB, M, CARS3, DRESS, NEWB, MAIL, LEG;   // CARS3 — texnika modellari (godo
 // ---------- Quyosh ----------
 // Har mavzuda (look.gd) soyaning ekrandagi yo'nalishi va uzunligi: 1 birlik balandlikka [o'ngga, pastga] siljish. O'yin shu sonlarni sprites.json dan o'qiydi.
 const SUNS = { tong: [1.35, 0.16], kun: [0.814, -0.081], shom: [-1.3, 0.12], tun: [0.55, 0.3], kuz: [0.95, 0.12], qish: [1.15, -0.2] }, SUN = Object.keys(SUNS);
-const world = ([dx, dy]) => [dy + dx / 2, dy - dx / 2];   // yerdagi siljish (dunyo x, y)
+const world = ([dx, dy]) => [dy / (2 * KY) + dx / 2, dy / (2 * KY) - dx / 2];   // yerdagi siljish (dunyo x, y)
 // Obyektning o'zi ikki xil yoritiladi: DAY — quyosh chapda, DUSK — o'ngda (soyasi chapga ketadigan mavzular uchun alohida atlas)
 const DAY = [-0.28 / 0.997, 0.42 / 0.997, 0.86 / 0.997], DUSK = [DAY[1], DAY[0], DAY[2]]; let LIGHT = DAY;
 // ---------- Chizish ----------
 // o: { team, car (harbiy bo'yoq: 1 — texnika, 2 — bino, 3 — robot; bo'lmasa tabiat), cell (kamuflyaj katagi, birlikda), scale, line (kontur), fine (256 lik tasvir: mayda detallar), cast, lift, dark, snow, off (dog'lar surilishi), mud (loy, 0..1), gain, ink (yorqinlik va kontur rangi: ikonkalar qora panelda), noShadow }; m.k — voksel o'lchami, m.ant — antennalar
 function render(m, ang, o = {}) {
   const zoom = o.scale || 1, s = zoom * (m.k || 1), lift = o.lift || 0, ca = Math.cos(ang), sa = Math.sin(ang), rad = Math.hypot(m.sx, m.sy) / 2 * s + 2;
-  const W = Math.ceil(rad * 2.9) * 3 + 6, H = Math.ceil(rad * 1.5 + m.sz * s + lift + 22) * 3, ox = Math.ceil(W / 6) * 3, oy = Math.ceil(rad * 0.75 + m.sz * s + lift + 16) * 3, N = W * H;
+  const W = Math.ceil(rad * 2.9) * 3 + 6, H = Math.ceil(rad * 1.9 + m.sz * s + lift + 22) * 3, ox = Math.ceil(W / 6) * 3, oy = Math.ceil(rad * 0.95 + m.sz * s + lift + 16) * 3, N = W * H;
   const dep = new Float32Array(N).fill(-1e9), mat = new Uint8Array(N), nrm = new Float32Array(N * 3), mod = new Float32Array(N * 3), face = new Uint8Array(N), vox = o.fine || o.deep ? new Int32Array(N) : null;
   const F = [[0, 0, 1, 3]]; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const wx = a * ca - b * sa, wy = a * sa + b * ca; if (wx + wy > 0.02) F.push([a, b, 0, wx > wy ? 1 : 2]); }
-  const K = Math.max(2, Math.ceil(s * Z * 1.5)), L = LIGHT, side0 = L === DUSK, shp = SUN.map(() => []), fall = SUN.map((k) => world(SUNS[k]));
+  const K = Math.max(2, Math.ceil(s * Z * 1.7)), L = LIGHT, side0 = L === DUSK, shp = SUN.map(() => []), fall = SUN.map((k) => world(SUNS[k]));
   for (let z = 0; z < m.sz; z++) for (let y = 0; y < m.sy; y++) for (let x = 0; x < m.sx; x++) {
     const v = m.get(x, y, z); if (!v) continue; let n = null, open = false;
     for (const [a, b, c, side] of F) {
@@ -80,12 +81,12 @@ function render(m, ang, o = {}) {
       for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) {
         const u = (i + 0.5) / K, w = (j + 0.5) / K, lx = c ? x + u : a ? x + (a > 0 ? 1 : 0) : x + u, ly = c ? y + w : a ? y + u : y + (b > 0 ? 1 : 0), lz = c ? z + 1 : z + w;
         const cx = (lx - m.ox) * s, cy = (ly - m.oy) * s, wx = cx * ca - cy * sa, wy = cx * sa + cy * ca, wz = lz * s + lift;
-        const px = Math.floor(ox + (wx - wy) * Z), py = Math.floor(oy + ((wx + wy) / 2 - wz) * Z); if (px < 0 || py < 0 || px >= W || py >= H) continue;
-        const q = py * W + px, d = wx + wy + wz;
+        const px = Math.floor(ox + (wx - wy) * Z), py = Math.floor(oy + ((wx + wy) * KY - wz * KZ) * Z); if (px < 0 || py < 0 || px >= W || py >= H) continue;
+        const q = py * W + px, d = wx + wy + wz * KV;
         if (d > dep[q]) { dep[q] = d; mat[q] = v; nrm.set(n, q * 3); mod[q * 3] = cx; mod[q * 3 + 1] = cy; mod[q * 3 + 2] = lz * s; face[q] = side; if (vox) vox[q] = m.idx(x, y, z); }
       }
     }
-    if (open && !o.noShadow) { const X = (x + 0.5 - m.ox) * s, Y = (y + 0.5 - m.oy) * s, h = (z + 0.5) * s + lift; fall.forEach(([a, b], i) => { const wx = X * ca - Y * sa + a * h, wy = X * sa + Y * ca + b * h; shp[i].push(wx - wy, (wx + wy) / 2); }); }
+    if (open && !o.noShadow) { const X = (x + 0.5 - m.ox) * s, Y = (y + 0.5 - m.oy) * s, h = (z + 0.5) * s + lift; fall.forEach(([a, b], i) => { const wx = X * ca - Y * sa + a * h, wy = X * sa + Y * ca + b * h; shp[i].push(wx - wy, (wx + wy) * KY); }); }
   }
   // 256 lik tasvir: atrofiga qarab silliq normal, burchaklardagi xiralik (ao) va qo'shni qismlardan ham tushadigan soya
   let ao = null, sun = null, wear = null; const soft = o.fine || o.deep;   // deep — xarita sprite'i: shu yorug'lik, lekin tejamliroq hisob
@@ -204,7 +205,7 @@ function render(m, ang, o = {}) {
   // kontur
   const on = new Uint8Array(N), R = o.line || 2, dot = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < H && !on[y * W + x]) { on[y * W + x] = 1; if (!mat[y * W + x]) col.set(o.ink || INK, (y * W + x) * 3); } };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mat[y * W + x]) for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R + 1) dot(x + b, y + a);
-for (const [x, y, z, h] of m.ant || []) { const X = (x * ca - y * sa) * zoom, Y = (x * sa + y * ca) * zoom; for (let i = 0; i < h * zoom * Z; i++) for (let j = 0; j < Math.max(2, zoom * 1.4); j++) dot(Math.round(ox + (X - Y) * Z + i * 0.12) + j, Math.round(oy + ((X + Y) / 2 - lift - z * zoom) * Z) - i); }
+for (const [x, y, z, h] of m.ant || []) { const X = (x * ca - y * sa) * zoom, Y = (x * sa + y * ca) * zoom; for (let i = 0; i < h * zoom * Z; i++) for (let j = 0; j < Math.max(2, zoom * 1.4); j++) dot(Math.round(ox + (X - Y) * Z + i * 0.12) + j, Math.round(oy + ((X + Y) * KY - (lift + z * zoom) * KZ) * Z) - i); }
   return { ...shrink(W, H, col, on, tw, gl), ox: ox / 3, oy: oy / 3, sh: o.noShadow ? null : shp.map((q) => shade(q)) };
 }
 
@@ -262,7 +263,7 @@ function tip(m) {
 // ---------- Ro'yxat ----------
 // [kalit, model beruvchi, burchak, sozlama] — eski kalitlar tartibi va nomlari o'zgarmagan, faqat jamoa 0 (ko'k) va 2 (neytral) bor
 function list(ctx) {
-  const J = [], models = {}, U = TB.UNITS, V = TB.VXM, B = TB.VXB;
+  const leans = new Map(), drops = new Map(), J = [], models = {}, U = TB.UNITS, V = TB.VXM, B = TB.VXB;
   const put = (key, make, ang, o) => J.push([key, make, ang, o]);
   const hue = hues;
   for (const [kind, d] of Object.entries(U)) {
@@ -272,7 +273,7 @@ function list(ctx) {
     for (const [fly, lift] of d.plane ? [[1, TB.alt(d)], [0, 3]] : [[1, TB.alt(d)]]) for (let q = 0; q < QN; q++) {
       const a = q / QN * TAU, o = { car: 1, leg: legion(kind), off: hue(kind), mud: land ? 1 : d.naval ? 0 : 0.35 };
       if (tilts) for (let i = 0; i < (fly ? tilts.length : 1); i++) for (let s = 0; s < (fly ? spin : 1); s++) {   // kadr = og'ish * spin + parrak
-        const make = () => CARS3.lean(CARS3.get(kind, s).hull, tilts[i], d.naval), D = make()[1]; put(`u|${kind}|0|${q}|${i * spin + s}|0|${fly}`, () => make()[0], a, { ...o, lift: lift - D, z0: D });
+        const id = `${kind}|${s}|${i}`, make = () => leans.get(id) || (leans.size > 40 && leans.delete(leans.keys().next().value), leans.set(id, CARS3.lean(CARS3.get(kind, s).hull, tilts[i], d.naval)), leans.get(id)), D = drops.has(id) ? drops.get(id) : (drops.set(id, make()[1]), drops.get(id)); put(`u|${kind}|0|${q}|${i * spin + s}|0|${fly}`, () => make()[0], a, { ...o, lift: lift - D, z0: D });
       }
       else for (let f = 0; f < frames + legs; f++) for (let c = 0; c < (d.capacity ? 5 : 1); c++) put(`u|${kind}|0|${q}|${f}|${c}|${fly}`, () => CARS3.get(kind, f, c).hull, a, { ...o, lift });
       // o'tirgan artilleriya: yurish kadrlaridan keyin ikki kadr
@@ -284,7 +285,7 @@ function list(ctx) {
   }
   for (const [kind, make] of Object.entries(CARS3.crews)) { const leg = legion(kind), hull = leg ? 'scout_l' : 'scout', p = CARS3.get(hull).pivot, m = make(); models[kind] = { ...models[hull], turret: p, muzzle: tip(m) }; for (let q = 0; q < QN; q++) put(`ut|${kind}|0|${q}|1`, () => m, q / QN * TAU, { lift: TB.alt(U.scout) + p[2], car: 1, leg, mud: 0.5 }); }
   for (const [key, src, big] of [['rotor', 'heli_l', 0], ['rotorb', 'heli', 1]]) for (let f = 0; f < 4; f++) put(`${key}|${f}`, () => CARS3.rotor(f, big), 0, { car: 1, lift: TB.alt(U.heli) + CARS3.get(src).rotors[0][2], noShadow: true });
-  const kinds = Object.keys(TB.BUILDINGS).filter((k) => k !== 'bridge' && k !== 'wall').concat(ctx.GODOT_KINDS, ['house2', 'house3'], Array.from({ length: 16 }, (_, i) => 'wall' + i), ['wall5p', 'wall10p'], LEG.WALLS);
+  const kinds = Object.keys(TB.BUILDINGS).filter((k) => k !== 'bridge' && k !== 'wall').concat(ctx.GODOT_KINDS, ['house2', 'house3'], Array.from({ length: 16 }, (_, i) => 'wall' + i), ['wall5p', 'wall10p', 'wall3d', 'wall6d', 'wall9d', 'wall12d'], LEG.WALLS);
   for (const kind of kinds) {
     const d = TB.BUILDINGS[kind] || {}, info = B.get(kind, 5, 0, 0, 0); models[kind] = { turret: info.turretM ? info.pivot : null, part: info.part ? info.part.pivot : null }; if (info.turretM) models[kind].muzzle = tip(info.turretM); if (NEWB.FANS[kind]) models[kind].fans = NEWB.FANS[kind]; const hurt = kind.startsWith('wall') ? [] : B.get(kind, 5, 2, 0, 0).body.hurt; if (hurt && hurt.length) models[kind].hurt = hurt.filter((q) => q[2] < 90 /* machta uchi emas */).map((q) => q.map((v) => Math.round(v * 10) / 10));
     for (const team of /^(house|workshop|derrick|watchtower)/.test(kind) ? [0, 2] : [0]) {
@@ -355,7 +356,7 @@ function build(k, s, extra) {
   const im = [], fixed = TB.VXB.has(k) || k === 'well'; let b = [1e9, 1e9, -1e9, -1e9];
   const list = parts(k).map(([m, a, o, [X, Y, z]]) => { const h = fixed ? 0 : a; return { m, ang: a, o, at: [X * Math.cos(h) - Y * Math.sin(h), X * Math.sin(h) + Y * Math.cos(h), z] }; });
   for (const { m, ang, o, at } of list) {
-    const r = trim(render(m, ang, { noShadow: true, ...o, ...extra, scale: s, lift: at[2] * s, occ: list, at })), x = Math.round((at[0] - at[1]) * s), y = Math.round((at[0] + at[1]) / 2 * s); if (!r) continue;
+    const r = trim(render(m, ang, { noShadow: true, ...o, ...extra, scale: s, lift: at[2] * s, occ: list, at })), x = Math.round((at[0] - at[1]) * s), y = Math.round((at[0] + at[1]) * KY * s); if (!r) continue;
     im.push([r, x, y]); b = [Math.min(b[0], x - r.ox), Math.min(b[1], y - r.oy), Math.max(b[2], x - r.ox + r.w), Math.max(b[3], y - r.oy + r.h)];
   }
   return { im, b };

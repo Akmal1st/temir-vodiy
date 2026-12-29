@@ -9,10 +9,12 @@ static func _path(n: String) -> String:
 
 static func has(n: String) -> bool:
 	flush()
-	return FileAccess.file_exists(_path(n))
+	return FileAccess.file_exists(_path(n)) or FileAccess.file_exists(_path(n) + ".bak")
 
 # Fonda yozilayotgan saqlash: siqish va diskka yozish kadrni to'xtatmasin
 static var _job := -1
+static var failed := false     # fonda yozib bo'lmadi: main o'yinchiga aytadi
+static var from_bak := false   # oxirgi read zaxira nusxadan o'qidi
 
 # Avtosaqlash: obyektlar bir necha kadrda baytlarga o'raladi, shu orada o'yin qadami boshlanmaydi (holat bir butun bo'lsin)
 static var _snap := {}
@@ -38,7 +40,7 @@ static func save_step(until: int) -> void:
 				var all: Dictionary = bytes_to_var(base)
 				all.sim.entities = []
 				for p: PackedByteArray in parts: all.sim.entities.append_array(bytes_to_var(p))
-				if not write("save_" + slot, all) or not write("meta_" + slot, info): push_warning("Avtosaqlash ishlamadi"))
+				if not write("save_" + slot, all) or not write("meta_" + slot, info): failed = true)
 		if Time.get_ticks_usec() >= until: return
 
 static func flush() -> void:
@@ -50,7 +52,13 @@ static func flush() -> void:
 static func read(n: String) -> Variant:
 	flush()
 	if not has(n): return null
-	var f := FileAccess.open_compressed(_path(n), FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var v: Variant = _get_var(_path(n))
+	from_bak = not v is Dictionary
+	return _get_var(_path(n) + ".bak") if from_bak else v   # buzilgan: oldingi yaxshi nusxasi
+
+static func _get_var(path: String) -> Variant:
+	if not FileAccess.file_exists(path): return null
+	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	return f.get_var() if f else null
 
 ## Avval vaqtinchalik faylga yoziladi: yozish uzilsa, eski nusxa buzilmaydi
@@ -65,11 +73,14 @@ static func _put(n: String, fill: Callable) -> bool:
 	fill.call(f)
 	var good := f.get_error() == OK
 	f.close()
-	return good and DirAccess.rename_absolute(tmp, _path(n)) == OK
+	if not good: return false
+	# eskisi zaxira bo'lib qoladi; meta saqlashning o'zi bilan mos bo'lsin, shuning uchun ikkalasida ham
+	if FileAccess.file_exists(_path(n)): DirAccess.rename_absolute(_path(n), _path(n) + ".bak")
+	return DirAccess.rename_absolute(tmp, _path(n)) == OK
 
 static func remove(n: String) -> void:
 	flush()
-	if has(n): DirAccess.remove_absolute(_path(n))
+	for p: String in [_path(n), _path(n) + ".bak"]: if FileAccess.file_exists(p): DirAccess.remove_absolute(p)
 
 # ---------- Saqlangan o'yinlar (meta alohida: ro'yxat tez ochiladi) ----------
 static func save_game(slot: String, S: Sim, cam: Vector2, groups := {}, wait := true) -> bool:
@@ -94,7 +105,7 @@ static func remove_game(slot: String) -> void:
 
 # ---------- Sozlamalar va statistika ----------
 static func settings() -> Dictionary:
-	var s := {volume = 0.6, music_vol = 1.0, fx_vol = 1.0, full = false, scroll = 1.0, music = true, march = true, speed = 1.0, fps = true, gfx = 2, hp = false, classic = true}
+	var s := {volume = 0.6, music_vol = 1.0, fx_vol = 1.0, full = false, scroll = 1.0, shake = 1.0, music = true, march = true, speed = 1.0, fps = true, gfx = 2, hp = false, classic = true}
 	var d: Variant = read("settings")
 	if d is Dictionary: s.merge(d, true)
 	return s

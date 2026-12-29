@@ -2,14 +2,14 @@
 
 Godot 4 da yozilgan original izometrik real vaqt strategiya (RTS) öyini: baza quriş, ruda yiğiş va qöşin tayyorlaş. Nomi, fraksiyalari, birliklari, grafikasi va ovozlari original.
 
-![Kunduzgi jang: baza va hujum](docs/kadrlar/kunduz.jpg)
+![Kunduzgi baza va ruda yiğiş](docs/kadrlar/kunduz.jpg)
 
 | | |
 |---|---|
 | ![Şom](docs/kadrlar/shom.jpg) | ![Tun](docs/kadrlar/tun.jpg) |
 | ![Qiş](docs/kadrlar/qish.jpg) | ![Missiya dialogi](docs/kadrlar/missiya.jpg) |
 | ![Çöl xaritasi](docs/kadrlar/chol.jpg) | ![Marjon orollar xaritasi](docs/kadrlar/orol.jpg) |
-| ![Qişki xarita](docs/kadrlar/qishki.jpg) | ![Aerodromli baza hujum ostida](docs/kadrlar/baza.jpg) |
+| ![Qişki xarita](docs/kadrlar/qishki.jpg) | ![Tepaliklar va yer yoriği](docs/kadrlar/tepalik.jpg) |
 
 Kadrlar öyinning özidan olingan.
 

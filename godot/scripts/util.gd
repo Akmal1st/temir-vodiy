@@ -1,6 +1,10 @@
 class_name U
 ## Umumiy yordamchilar. Hash va tasodifiy sonlar natijasi o'zgarmasin: xaritalar shunga bog'liq
 
+## Kamera burchagi 35.264 gradus (haqiqiy izometriya): yer chuqurligi sin(burchak), balandlik 1.1547 * cos(burchak).
+## Shaderlarda (terrain, fog) va tools/godot-sprites.js, godot-nature.js da ham shu ikki son: birga o'zgartiring, atlasni qayta yasang.
+const KY := 0.57735
+const KZ := 0.9428
 const TILE := 32
 const TICK := 1.0 / 30.0
 
@@ -42,10 +46,10 @@ static func turn(a: float, target: float, step: float) -> float:
 	return target if absf(d) <= step else a + signf(d) * step
 
 static func to_screen(wx: float, wy: float, z: float = 0.0) -> Vector2:
-	return Vector2(wx - wy, (wx + wy) / 2.0 - z)
+	return Vector2(wx - wy, (wx + wy) * KY - z * KZ)
 
 static func to_world(s: Vector2) -> Vector2:
-	return Vector2(s.y + s.x / 2.0, s.y - s.x / 2.0)
+	return Vector2(s.y / (2 * KY) + s.x / 2.0, s.y / (2 * KY) - s.x / 2.0)
 
 static func fmt_time(sec: float) -> String:
 	var s := int(sec)

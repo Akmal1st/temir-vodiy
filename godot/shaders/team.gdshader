@@ -4,6 +4,7 @@ shader_type canvas_item;
 // Sprite chizilayotgani modulate.r ga qo'shilgan 4 * raqam bilan bildiriladi (oddiy qiymatlar 4 dan kichik):
 // 0 — sprite emas (chiziq, yozuv), 1 — ko'kligicha, 2.. — DB.HUES dagi rang.
 // modulate.b ga qo'shilgan 4 — sprite piksel ulushiga siljigan: to'rt qo'shni piksel yechilgan holida aralashtiriladi (harakat silliq).
+// modulate.a ga qo'shilgan 2 — tepalik yopib turgan qism: modulate rangidagi (jamoa) to'r soya.
 // modulate.g ga qo'shilgan 4 * sahifa — rasm `pages` ning qaysi qatlamida (0 — oddiy tekstura, masalan tasvir kartochkasi).
 uniform sampler2DArray pages : filter_nearest, repeat_disable;
 uniform vec3 hue[9];     // ko'kning tusi o'rniga qo'yiladigan yo'nalish
@@ -13,6 +14,7 @@ varying flat int code;
 varying flat int page;
 varying vec4 tone;
 varying flat int soft;
+varying flat int ghost;
 
 void vertex() {
 	code = int(floor(COLOR.r / 4.0));
@@ -21,6 +23,8 @@ void vertex() {
 	COLOR.g -= 4.0 * float(page);
 	soft = COLOR.b >= 4.0 ? 1 : 0;
 	COLOR.b -= 4.0 * float(soft);
+	ghost = COLOR.a >= 2.0 ? 1 : 0;
+	COLOR.a -= 2.0 * float(ghost);
 	tone = COLOR;
 }
 
@@ -54,5 +58,10 @@ void fragment() {
 		COLOR = vec4((a.rgb * k.x + b.rgb * k.y + c.rgb * k.z + d.rgb * k.w) / max(sum, 0.001), sum) * tone;
 	} else if (code > 0) {
 		COLOR = decode(page > 0 ? texture(pages, vec3(UV, float(page - 1))) : texture(TEXTURE, UV)) * tone;
+	}
+	if (ghost == 1) {
+		float lum = dot(COLOR.rgb / max(tone.rgb, vec3(0.05)), vec3(0.3, 0.5, 0.2));
+		ivec2 q = ivec2(floor(UV * vec2(textureSize(pages, 0).xy)));
+		COLOR = vec4(tone.rgb * (0.62 + 0.75 * lum), COLOR.a * ((q.x + q.y) % 2 == 0 ? 1.0 : 0.5));
 	}
 }

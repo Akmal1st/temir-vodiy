@@ -49,6 +49,10 @@ func _menus() -> void:
 	ok(m.demo != null and m.S == null, "menyu fonidagi jang")
 	await _wait(1.0)
 	ok(m.demo.time > 0.5, "fon jangi yuradi")
+	for i in 200:
+		if m.world.visible: break
+		await _wait(0.1)
+	ok(m.world.visible and m.world.terrain.done(), "menyu foni yer chizilgach ko'rinadi")
 	_shot("menu")
 	for q in [["Statistika", "stats"], ["Sozlamalar", "settings"], ["Qöllanma", "help"], ["Yuklaş", "load"], ["Tezkor jang", "new"]]:
 		await _press(q[0])
@@ -310,7 +314,7 @@ func _colors() -> void:
 	S.create_building(0, "geotherm", S.starts[0].x - 6, S.starts[0].y - 3)
 	S.compute_visibility()
 	m.paused = true
-	m.cam = U.to_screen(S.starts[0].x * 32.0, S.starts[0].y * 32.0) - m._view_size() / 2
+	m.cam = m.world.pt(S.starts[0].x * 32.0, S.starts[0].y * 32.0) - m._view_size() / 2
 	await _wait(0.5)
 	_shot("ranglar")
 	m.paused = false
@@ -436,7 +440,7 @@ func _battle() -> void:
 		pts[0].owner = 0
 		S.create_unit(0, "rifle", pts[0].x + 40, pts[0].y + 40)
 		S.compute_visibility()
-		m.cam = U.to_screen(pts[0].x, pts[0].y) - m._view_size() / 2
+		m.cam = m.world.pt(pts[0].x, pts[0].y) - m._view_size() / 2
 		await _wait(0.35)
 		m.world.selected = {pts[0].id: true}
 		await _wait(0.3)
@@ -514,7 +518,7 @@ func _battle() -> void:
 	await _hit(KEY_Q)
 	ok(m.placing == "power", "Q: tayyor bino joylashga olindi")
 	var spot := Vector2i(S.starts[0].x - 5, S.starts[0].y - 1)
-	var sp: Vector2 = (U.to_screen((spot.x + 1) * 32, (spot.y + 1) * 32) - m.cam)
+	var sp: Vector2 = (m.world.pt((spot.x + 1) * 32, (spot.y + 1) * 32) - m.cam)
 	Input.warp_mouse(sp)
 	await _wait(0.2)
 	_shot("joylash")
@@ -609,7 +613,7 @@ func _battle() -> void:
 	for r in range(4, 14): for y in range(st.y - r, st.y + r): for x in range(st.x - r, st.x + r): if tw == null and S.can_place("cannon", x, y): tw = S.create_building(0, "cannon", x, y)
 	m.center_on(tw.x, tw.y)
 	await _wait(0.2)
-	await _click(MOUSE_BUTTON_LEFT, (U.to_screen(tw.x, tw.y) - m.cam))
+	await _click(MOUSE_BUTTON_LEFT, (m.world.pt(tw.x, tw.y) - m.cam))
 	await _wait(0.2)
 	ok(m.world.selected.has(tw.id) and m.world.ranges_of(tw)[0][0] == DB.buildings.cannon.weapon.range, "minora masofasi")
 	_shot("masofa1")
@@ -676,7 +680,7 @@ func _battle() -> void:
 	m.world.selected = {bot.id: true}
 	await _wait(0.2)
 	# ichiga kirish belgisi: mashina, fuqaro binosi (joy bor va to'la), muhandis; mos kelmasa oddiy kursor
-	var cp: Vector2 = U.to_screen(car.x, car.y, 7) - m.cam
+	var cp: Vector2 = m.world.pt(car.x, car.y, 7) - m.cam
 	ok(m._enter_state(m.pick(cp)) == "enter", "mashinaga kirish belgisi")
 	ok(m._cursor(car, false) == "board" and m._cursor(null, false) == "move", "mashinaga kirish kursori")
 	var hs := S.create_building(2, "house", spot3.x, spot3.y + 2)
@@ -695,7 +699,7 @@ func _battle() -> void:
 	m.world.selected = {minr.id: true}
 	var ot := Array(S.ore).find(Array(S.ore).max())
 	S.explored[ot] = 1
-	ok(m._cursor(null, false, U.to_screen((ot % S.W + 0.5) * 32, (ot / S.W + 0.5) * 32) - m.cam) == "harvest", "ruda ustida cho'kich")
+	ok(m._cursor(null, false, m.world.pt((ot % S.W + 0.5) * 32, (ot / S.W + 0.5) * 32) - m.cam) == "harvest", "ruda ustida cho'kich")
 	m.world.selected = {}
 	ok(m._cursor(null, false) == "arrow" and m._cursor(minr, false) == "select", "tanlovsiz kursor")
 	m.world.selected = {bot.id: true}
@@ -712,7 +716,7 @@ func _battle() -> void:
 	ok(m._enter_state(own_b) == "" and m._enter_state(car) == ("enter" if Combat.can_board(eng, car) else ""), "butun binoda belgi yo'q")
 	eng.dead = true
 	m.world.selected = {bot.id: true}
-	await _click(MOUSE_BUTTON_LEFT, (U.to_screen(car.x, car.y, 7) - m.cam))
+	await _click(MOUSE_BUTTON_LEFT, (m.world.pt(car.x, car.y, 7) - m.cam))
 	ok(bot.order == "enter", "robotga chiqish buyrug'i")
 	m.paused = true
 	await _wait(0.2)
@@ -820,8 +824,8 @@ func _convenience(S: Sim, units: Array[Ent]) -> void:
 	await _wait(0.1)   # yangi birlik ekrandagi ro'yxatga tushsin
 	m.paused = false
 	hv.order = "idle"
-	m.command(U.to_screen(foe.x, foe.y, 9) - m.cam)
-	ok(hv.order == "idle", "yig'uvchi hujumga bormaydi: %s, nishon %s" % [hv.order, m.pick(U.to_screen(foe.x, foe.y, 9) - m.cam)])
+	m.command(m.world.pt(foe.x, foe.y, 9) - m.cam)
+	ok(hv.order == "idle", "yig'uvchi hujumga bormaydi: %s, nishon %s" % [hv.order, m.pick(m.world.pt(foe.x, foe.y, 9) - m.cam)])
 	foe.dead = true
 	hv.dead = true
 	# radar: o'ng tugma buyruq beradi, kamera joyida qoladi
@@ -843,7 +847,7 @@ func _convenience(S: Sim, units: Array[Ent]) -> void:
 	# ta'mirlash va sotish rejimlari: kursor va binoni bosish
 	m.center_on(rd.x, rd.y)
 	rd.hp = rd.max_hp * 0.3
-	var at: Vector2 = U.to_screen(rd.x, rd.y) - m.cam
+	var at: Vector2 = m.world.pt(rd.x, rd.y) - m.cam
 	await _move(at)
 	await _hit(KEY_G)
 	await _wait(0.2)
@@ -861,10 +865,10 @@ func _convenience(S: Sim, units: Array[Ent]) -> void:
 	ok(m.tool == "sell" and m.cursor_now.begins_with("sell"), "sotish tugmasi va kursori")
 	var ps := S.create_building(1, "power", S.starts[0].x - 5, S.starts[0].y + 10)
 	ps.seen = true
-	m._tool_click(U.to_screen(ps.x, ps.y) - m.cam)
+	m._tool_click(m.world.pt(ps.x, ps.y) - m.cam)
 	ok(not ps.dead, "raqib binosi sotilmaydi")
 	ps.dead = true
-	await _click(MOUSE_BUTTON_LEFT, U.to_screen(pl.x, pl.y) - m.cam)
+	await _click(MOUSE_BUTTON_LEFT, m.world.pt(pl.x, pl.y) - m.cam)
 	ok(pl.dead and not rd.dead, "bosilgan bino sotildi")
 	await _hit(KEY_ESCAPE)
 	ok(m.tool == "" and not m.menu.visible, "Esc rejimni tugatdi")
@@ -906,7 +910,7 @@ func _convenience(S: Sim, units: Array[Ent]) -> void:
 ## Devor chizish, minora yo'nalishi va ponton: haqiqiy sichqoncha bilan
 func _defence(st: Vector2i) -> void:
 	var S: Sim = m.S
-	var scr := func(x: float, y: float) -> Vector2: return U.to_screen((x + 0.5) * 32, (y + 0.5) * 32) - m.cam
+	var scr := func(x: float, y: float) -> Vector2: return m.world.pt((x + 0.5) * 32, (y + 0.5) * 32) - m.cam
 	var walls := func() -> int: return S.entities.filter(func(e: Ent) -> bool: return e.kind == "wall" and e.owner == 0 and not e.dead).size()
 	m._cancel_modes()
 	m._acc = -1e6   # simulyatsiya to'xtab turadi: yurgan birliklar natijani o'zgartirmasin
@@ -1058,7 +1062,7 @@ func _aid() -> void:
 		m.side._sup.icon_id = d.id
 		m.side._sup.tint = Color(d.color)
 		m.side._sup._look = []
-		m.cam = U.to_screen(at.x, at.y) - m._view_size() / 2
+		m.cam = m.world.pt(at.x, at.y) - m._view_size() / 2
 		m._clamp_cam()
 		await _wait(0.3)
 		var b: Control = m.side._sup
@@ -1066,7 +1070,7 @@ func _aid() -> void:
 		await _click(MOUSE_BUTTON_LEFT, b.get_global_rect().get_center())
 		if d.aim:
 			ok(m.support_mode, id + ": joy tanlash rejimi")
-			await _click(MOUSE_BUTTON_LEFT, U.to_screen(foe.x, foe.y) - m.cam)
+			await _click(MOUSE_BUTTON_LEFT, m.world.pt(foe.x, foe.y) - m.cam)
 		ok(p.sup < 5 and not m.support_mode, id + ": yordam ishladi")
 		await _wait(0.7 if d.id == "frost" else 1.3 if d.id == "tremor" else 1.7 if d.id in ["drop", "barrage", "tunnel", "cargo"] else 0.2)
 		_shot("yordam_" + d.id)
@@ -1097,11 +1101,11 @@ func _fell() -> void:
 	S.compute_visibility()
 	var old: Dictionary = m.world.selected.duplicate()
 	m._select(us)
-	m.cam = U.to_screen(at.x, at.y) - m._view_size() / 2
+	m.cam = m.world.pt(at.x, at.y) - m._view_size() / 2
 	m._clamp_cam()
 	await _wait(0.3)
 	var t := S.get_ent(S.tree_id(i, 0))
-	var q: Vector2 = U.to_screen(t.x, t.y, 8) - m.cam
+	var q: Vector2 = m.world.pt(t.x, t.y, 8) - m.cam
 	t = m.pick_tree(q)
 	ok(t != null, "daraxtni tanlash")
 	m.do_action("amove")
@@ -1143,7 +1147,7 @@ func _fog_ok() -> void:
 ## Sichqoncha: chap tugma tanlaydi va buyruq beradi, o'ng tugma bekor qiladi; sozlama bilan eski tartib
 func _mouse(S: Sim, units: Array[Ent]) -> void:
 	var u := units[0]
-	var scr := func(e: Ent) -> Vector2: return U.to_screen(e.x, e.y, 9.0 if e.infantry else 7.0) - m.cam
+	var scr := func(e: Ent) -> Vector2: return m.world.pt(e.x, e.y, 9.0 if e.infantry else 7.0) - m.cam
 	m.paused = true
 	await _wait(0.5)
 	var held: Dictionary = m.world.selected.duplicate()

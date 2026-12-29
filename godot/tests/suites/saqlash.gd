@@ -4,7 +4,7 @@ extends "res://tests/suite.gd"
 const TESTS := {
 	eski_fayllar = KERAK,
 	toliq_holat = KERAK,
-	buzilgan_fayl = KERAK,
+	buzilgan_fayl = KERAK, zaxira = KERAK, yozilmadi = KERAK,
 }
 
 ## Eski versiyalarda yozilgan haqiqiy fayllar (tests/saves) o'sha holatda ochiladi va davom etadi.
@@ -58,3 +58,37 @@ func buzilgan_fayl() -> void:
 	f.store_string("buzilgan")
 	f.close()
 	ok(Store.load_game("2").is_empty() and Store.load_game("3").is_empty(), "buzilgan saqlash")
+
+## Asosiy fayl buzilsa yoki yo'qolsa, oldingi yaxshi nusxasi ochiladi; o'chirilsa ikkalasi ham ketadi
+## Papkaga yozib bo'lmasa, fondagi avtosaqlash buni bildiradi
+func yozilmadi() -> void:
+	var was := Store.dir
+	var S := Sim.new(7, 64, 0, "normal")
+	Store.dir = was.path_join("zaxira_fayl")
+	DirAccess.make_dir_recursive_absolute(was)
+	var f := FileAccess.open(Store.dir, FileAccess.WRITE)   # papka o'rnida fayl turibdi
+	f.close()
+	ok(not Store.save_game("auto", S, Vector2.ZERO), "darhol yozish xatoni qaytaradi")
+	Store.failed = false
+	Store.save_game("auto", S, Vector2.ZERO, {}, false)
+	Store.flush()
+	ok(Store.failed, "fonda yozilmagani bildiriladi")
+	Store.failed = false
+	DirAccess.remove_absolute(Store.dir)
+	Store.dir = was
+	S.close()
+
+func zaxira() -> void:
+	Store.remove("zaxira")
+	ok(Store.write("zaxira", {n = 1}) and Store.write("zaxira", {n = 2}) and Store.read("zaxira").n == 2, "yozish")
+	for bad: String in ["buzilgan", ""]:
+		var f := FileAccess.open(Store._path("zaxira"), FileAccess.WRITE)
+		f.store_string(bad)
+		f.close()
+		var got: Variant = Store.read("zaxira")
+		ok(got is Dictionary and got.n == 1 and Store.from_bak, "buzilganda zaxirasi: %s" % str(got))
+	DirAccess.remove_absolute(Store._path("zaxira"))
+	ok(Store.has("zaxira") and Store.read("zaxira").n == 1, "asosiysi yo'qolganda zaxirasi")
+	ok(Store.write("zaxira", {n = 3}) and Store.read("zaxira").n == 3 and not Store.from_bak, "butun fayl: zaxira emas")
+	Store.remove("zaxira")
+	ok(not Store.has("zaxira") and Store.read("zaxira") == null, "o'chirish")

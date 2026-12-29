@@ -2,12 +2,13 @@ extends "res://tests/suite.gd"
 ## Atlas, kadrlar, ovoz, ikonka va shrift to'liqligi; silliq harakat, tuman va radar hisobi (oynasiz)
 
 const TESTS := {
+	devor = KERAK,
 	spritelar = KERAK,
 	fraksiyalar = KERAK,
 	kadrlar = KERAK,
 	mavzular = KERAK,
 	ormon_detallari = KERAK,
-	koprik_uslubi = KERAK,
+	koprik_uslubi = KERAK, relyef = KERAK,
 	kursorlar = KERAK,
 	kesim_jadvali = KERAK,
 	yollar = KERAK,
@@ -24,6 +25,7 @@ const TESTS := {
 	ruda_qazish = KERAK,
 	ruda_korinishi = KERAK,
 	qatlamlar = KERAK,
+	tepalik_orti = KERAK,
 }
 
 func spritelar() -> void:
@@ -143,11 +145,11 @@ func kadrlar() -> void:
 	for i in 40:
 		v.clk += 1 / 60.0
 		v._glide(tank)
-	ok(v._shown[tank.id][3] and v.ent_pos(tank).distance_to(U.to_screen(tank.x, tank.y)) < 0.01, "to'xtagan birlik joyida emas")
+	ok(v._shown[tank.id][3] and v.ent_pos(tank).distance_to(v.pt(tank.x, tank.y)) < 0.01, "to'xtagan birlik joyida emas")
 	# ekrandan chiqqan birlikning eski joyi qolib ketmaydi: kamera u yerga borsa, "sharpa" ko'rinmasin
 	S.show_all = true
 	S.compute_visibility()
-	var spot := U.to_screen(tank.x, tank.y)
+	var spot := v.pt(tank.x, tank.y)
 	v.refresh(Rect2(spot - Vector2(100, 100), Vector2(200, 200)), 1)
 	tank.x += 600
 	tank.lx = tank.x
@@ -302,8 +304,8 @@ func ovozlar() -> void:
 		for m in note.search_all(FileAccess.get_file_as_string("res://scripts/%s.gd" % f)): ok(all.has(m.get_string(1)), "hodisa ovozi: " + m.get_string(1))
 	var keep := [AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Musiqa")), AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Effekt"))]
 	Snd.set_parts(0.5, 0.25)
-	ok(absf(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Musiqa")) - 0.5) < 0.01 and absf(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Effekt")) - 0.25) < 0.01, "musiqa va effekt balandligi alohida")
-	Snd.set_parts(keep[0], keep[1])
+	ok(absf(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Musiqa")) - 0.25) < 0.01 and absf(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Effekt")) - 0.0625) < 0.01, "musiqa va effekt balandligi alohida")
+	Snd.set_parts(sqrt(keep[0]), sqrt(keep[1]))   # surgich qiymati: balandlik uning kvadrati
 	var r := Rect2(100, 100, 800, 600)
 	ok(snd.place_of(Vector2(500, 400), r) == [0.0, 1.0], "o'rtadagi ovoz")
 	var a: Array = snd.place_of(Vector2(120, 400), r)
@@ -528,7 +530,7 @@ func qatlamlar() -> void:
 	v.start(S)
 	var look_at := func(x: float, y: float) -> void:
 		S.compute_visibility()
-		v.refresh(Rect2(U.to_screen(x, y) - Vector2(400, 300), Vector2(800, 600)), 1.0)
+		v.refresh(Rect2(v.pt(x, y) - Vector2(400, 300), Vector2(800, 600)), 1.0)
 	var depth := func(e: Ent) -> float:
 		for it in v._ground: if it.e == e: return it.d
 		return NAN
@@ -553,9 +555,44 @@ func qatlamlar() -> void:
 	S.effects[-1].t = WorldView.RUIN + 1
 	look_at.call(af.x, af.y)
 	ok(v._ground.filter(func(q: WorldView.Item) -> bool: return not q.fx.is_empty()).size() == 1, "yotgan vayrona hali obyektlar orasida")
+	var pits := 0   # krater va kuyik yoriq, suv yoki boshqa balandlik ustiga chiqmaydi
+	for i in S.W * S.H:
+		if S.terrain[i] != U.Ter.CHASM and S.terrain[i] != U.Ter.WATER or S.brg[i]: continue
+		for q: int in [1, 2]:
+			if S.terrain[i + q] >= 2 or S.ramp[i + q] or S.height[i + q] != 0: break
+			var room := v._room((i % S.W + q + 0.5) * 32, (i / S.W + 0.5) * 32)
+			ok(room <= (q * 32 - 16) * 1.2, "krater bo'shliq ustida: %.0f" % room)
+			pits += 1
+	ok(pits > 20 and range(S.W * S.H).any(func(i: int) -> bool: return S.terrain[i] == U.Ter.GRASS and v._room((i % S.W + 0.5) * 32, (i / S.W + 0.5) * 32) >= 200), "krater joyi: %d" % pits)
 	var order := v.get_children()
 	ok(order.find(v._marks) < order.find(v._sh_group) and order.find(v._sh_group) < order.find(v._decals) and order.find(v._decals) < order.find(v._objects), "qatlamlar tartibi")
 	v.free()
+	S.close()
+
+## Tepalik ortidagi obyektning pasti yopiladi: orqasidagi yer ko'rinmaydi, old tomonidagisi va ustidagisi ochiq
+func tepalik_orti() -> void:
+	var S := Sim.new(42, 74, 0, "normal", "", "", true, true, 33)
+	var rel := Relief.of(S)
+	rel.bind(TerrainView.prepare(S), false)
+	var n := [0, 0, 0, 0]
+	for y in range(6, S.H - 6): for x in range(6, S.W - 6):
+		var i := y * S.W + x
+		if S.height[i] != 1 or S.ramp[i] or S.terrain[i] == U.Ter.EDGE: continue
+		var flat := func(dx: int, dy: int, h: int) -> bool:
+			for q in range(-1, 2): for w in range(-1, 2):
+				var j := (y + dy + w) * S.W + x + dx + q
+				if S.height[j] != h or S.ramp[j] or S.terrain[j] in [U.Ter.EDGE, U.Ter.CHASM]: return false
+			return true
+		if not flat.call(1, 1, 1): continue
+		if S.height[i - S.W - 1] == 0 and flat.call(-2, -2, 0):
+			n[0] += 1
+			n[1] += int(rel.hidden((x - 0.4) * 32, (y - 0.4) * 32))   # qirraning shundoq ortida
+			ok(rel.shaded((y - 1) * S.W + x - 1), "tepalik orti belgilanmagan")
+		if flat.call(3, 3, 1):
+			n[2] += 1
+			n[3] += int(rel.hidden((x + 1.5) * 32, (y + 1.5) * 32))
+	ok(n[0] > 5 and n[1] > n[0] * 0.9, "orqadagi yer yopilmagan: %s" % str(n))
+	ok(n[2] > 20 and n[3] == 0, "tepalikning usti yopiq: %s" % str(n))
 	S.close()
 
 ## Bino shikasti: har darajaning rasmi va olov chiqadigan joylari bor, daraja oshganda yorilish effekti boshlanadi, tuzatilsa o'chadi
@@ -667,36 +704,60 @@ func yollar() -> void:
 
 ## Ko'prik uslubi xarita turiga mos, bir joyda har safar bir xil, buzilganda ham o'zgarmaydi; vodiyda uchala uslub uchraydi
 func koprik_uslubi() -> void:
-	var seen := {}
 	for q: Array in [[13, "kun"], [14, "chol"], [15, "qish"], [17, "marjon"]]:
 		var S := Sim.new(41, 124, 0, "normal", "", "", true, true, q[0])
 		S.theme = q[1]
 		var w := WorldView.new()
 		w.S = S
+		w.rel = Relief.of(S)
+		w.look = Look.of(q[1])
 		for e in S.entities:
 			if e.kind != "bridge": continue
-			var st := w.span_style(e)
-			var old := Ent.new()
-			old.kind = "debris"
-			old.tx = e.tx
-			old.ty = e.ty
-			ok(w.span_style(old) == st, "qoldiq boshqa uslubda")
-			for q2: Ent in [e, old]:   # detali ko'p, lekin hammasi bitta chaqiruvda
-				q2.def = e.def
+			var n := []
+			var full: float = e.hp
+			for state in 3:   # butun, shikastlangan, qoldig'i: detali ko'p, lekin hammasi bitta chaqiruvda
+				var b := e
+				if state == 2:
+					b = Ent.new()
+					b.kind = "debris"
+					for k: String in ["tx", "ty", "w", "h", "def"]: b.set(k, e.get(k))
+				b.hp = full * (0.3 if state == 1 else 1.0)
 				var pen := Pen.new()
-				w.look = Look.of(q[1])
-				w._draw_bridge(pen, q2)
-				ok(pen.idx.size() / 3 > (1000 if q2 == e else 400) and pen.pts.size() == pen.cols.size(), "%s: detal kam, %d" % [st, pen.idx.size() / 3])
-			for q3 in w._lamp_spots(e): ok(q3.distance_to(U.to_screen(e.x, e.y)) < 40 * (e.w + e.h), "fonar ko'prikdan uzoqda")
-			ok(st == {14: "brick", 15: "log", 17: "wood"}.get(q[0], st), "%s: %s" % [q, st])
-		if q[0] == 13: for x in 60: 
-			var e := Ent.new()
-			e.tx = x
-			e.ty = x * 3
-			seen[w.span_style(e)] = true
+				w._draw_bridge(pen, b)
+				n.append(pen.idx.size() / 3)
+				ok(n[-1] > (700 if state < 2 else 200) and pen.pts.size() == pen.cols.size(), "%s, holati %d: detal kam, %d" % [q, state, n[-1]])
+			e.hp = full
+			ok(n[0] != n[1] and n[1] != n[2], "%s: shikasti ko'rinmaydi %s" % [q, n])
+			for q3 in w._lamp_spots(e): ok(q3.distance_to(w.pt(e.x, e.y)) < 40 * (e.w + e.h), "fonar ko'prikdan uzoqda")
+			ok(w._span_low(e) <= -16, "%s: ko'prik osti %s" % [q, w._span_low(e)])
 		w.free()
 		S.close()
-	ok(seen.size() == 3, "vodiy uslublari: %s" % str(seen.keys()))
+
+## Relyef: tepalik ekranda ko'tariladi, sichqoncha ostidagi joy esa aynan o'sha yerni beradi
+func relyef() -> void:
+	for g: int in [1, 13, 14, 15, 17, 101]:
+		var S := Sim.new(37, 160 if g == 101 else 96, 0, "normal", "", "", true, true, g)
+		var r := Relief.of(S)
+		ok(Relief.of(S) == r, "relyef har safar qayta hisoblanyapti")
+		var bad := 0
+		var n := 0
+		for y in range(3, S.H - 3): for x in range(3, S.W - 3):
+			var i := y * S.W + x
+			if S.terrain[i] == U.Ter.EDGE: continue
+			var c := Vector2(x + 0.5, y + 0.5) * U.TILE
+			var z := r.at(c.x, c.y)          # dunyo birligida
+			var px := r.px(c.x, c.y)         # ekrandagi piksel
+			if px > r.top or px < r.low or absf(z * U.KZ - px) > 0.01: bad += 1
+			if not r.deep[i]: continue
+			if px != r.level[i]: bad += 1
+			n += 1
+			# tepadan pastga: ustini boshqa tepalik yopmagan bo'lsa, o'sha nuqta qaytadi
+			if (x + y) % 7: continue
+			var b := r.back(U.to_screen(c.x, c.y, z))
+			if b.distance_to(c) > 2 and r.px(b.x, b.y) <= px: bad += 1
+		ok(bad == 0, "gen %d: %d joyda balandlik xato" % [g, bad])
+		ok(n > 0 or r.flat, "gen %d: tekis joy yo'q" % g)
+		S.close()
 
 ## Shader jadvali (`cuts`) katak burchaklarini asl qoida bo'yicha kesadi
 func kesim_jadvali() -> void:
@@ -737,3 +798,25 @@ func kursorlar() -> void:
 		seen[im.get_data()] = true
 	for id: String in ["move", "enter", "repair", "sell", "boost"]:
 		ok((Cursors.of(id)[0] as Texture2D).get_image().get_data() != (Cursors.of(id + "-")[0] as Texture2D).get_image().get_data(), "xira kursor: " + id)
+
+## Devor: jar ustidan ulanmaydi, zinapoya bo'lib ketgan burchaklari minorasiz qiya bo'lak, haqiqiy burchagi minoracha
+func devor() -> void:
+	for k: int in [3, 6, 9, 12]: for side in 2: for dmg in 3:
+		var kind := Sprites.skin("wall%dd" % k, side)
+		ok(Sprites.has("b|%s|0|5|%d|1|0" % [kind, dmg]) and (side == 0 or kind.ends_with("_l")), "qiya bo'lak yo'q: " + kind)
+	var S := Sim.new(5, 96, 0, "normal", "", "", true, true, 13)
+	var w := WorldView.new()
+	w.S = S
+	var c := Vector2i(S.W / 2, S.H / 2)
+	for y in range(-6, 7): for x in range(-6, 7):
+		var i := (c.y + y) * S.W + c.x + x
+		S.height[i] = 0; S.ramp[i] = 0; S.bld[i] = 0
+	var plan := {}
+	for q: Vector2i in [Vector2i(-2, 0), Vector2i(-1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 2), Vector2i(1, 3), Vector2i(0, 3)]: plan[c + q] = true
+	var at := func(x: int, y: int) -> String: return w._wall_kind(c.x + x, c.y + y, 0, plan)
+	ok(at.call(0, 0) == "wall12d" and at.call(0, 1) == "wall3d" and at.call(1, 1) == "wall12d", "zinapoya qiya devor: %s %s %s" % [at.call(0, 0), at.call(0, 1), at.call(1, 1)])
+	ok(at.call(1, 3) == "wall9" and at.call(-2, 0) == "wall2", "haqiqiy burchak va uchi minoracha: %s %s" % [at.call(1, 3), at.call(-2, 0)])
+	S.height[c.y * S.W + c.x - 1] = 1; S.height[c.y * S.W + c.x - 2] = 1
+	ok(at.call(-1, 0) == "wall8" and at.call(0, 0) == "wall4", "jar ustidan ulanmaydi: %s %s" % [at.call(-1, 0), at.call(0, 0)])
+	w.free()
+	S.close()

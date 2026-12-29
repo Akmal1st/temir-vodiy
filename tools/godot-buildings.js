@@ -180,11 +180,17 @@ module.exports = (TB) => {
   // Devor. mask — ulangan tomonlar (1: -y, 2: +x, 4: +y, 8: -x). To'g'ri bo'lak (5, 10) yaxlit devor, `p` — ustunlisi (uzun devorda har 4-katak);
   // burchak, uchi va tutashgan joyi — sakkiz qirrali minoracha.
   // Devor: ikki yuzi qiya po'lat panel, tepasi silliq qalqon; ustun va tugunlari sakkiz qirrali minoracha, himoya inshootlari bilan bir uslubda
-  const wall = (mask, post) => {
-    const m = VX.model(35, 35, 28), F = TB.FINE, straight = mask === 5 || mask === 10, E = 17;   // E: qo'shni bo'lakka 1 birlik kiradi, orasida tirqish qolmaydi
+  // Qiya bo'lak (`d`): zinapoya bo'lib ketgan burchaklar ikki qo'shni chegara o'rtasini tutashtiradi, birga tekis diagonal devor bo'ladi.
+  // fn(u, v, z): u — bo'lak o'rtasidan (0..17), v — o'qdan masofa: to'g'ri bo'lakdagi naqsh shu yerga ham tushadi
+  const slant = (m, mask) => {
+    const cx = mask & 2 ? 8 : -8, cy = mask & 4 ? 8 : -8, s = cx * cy > 0 ? -1 : 1;
+    return (u0, u1, z0, z1, mat, fn) => m.fill(-17, 17, -17, 17, z0, z1, mat, (x, y, z) => { const a = x - cx, b = (y - cy) * s, u = Math.min(16.9, Math.abs(a + b)), v = Math.abs(a - b) * Math.SQRT1_2; return u >= u0 && u <= u1 && fn(u, v, z); });
+  };
+  const wall = (mask, post, diag) => {
+    const m = VX.model(35, 35, 28), F = TB.FINE, straight = mask === 5 || mask === 10 || diag, E = 17;   // E: qo'shni bo'lakka 1 birlik kiradi, orasida tirqish qolmaydi
     const dirs = [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]].filter(([bit]) => mask & bit);
     const run = ([, dx, dy]) => {
-      const sg = dx + dy, W = (z) => (z < 3 ? 6.4 : z < 12 ? 5 - (z - 3) * 0.16 : 4.3), put = (u0, u1, z0, z1, mat, fn) => { const A = Math.min(u0 * sg, u1 * sg), Z = Math.max(u0 * sg, u1 * sg), t = (u, v, z) => fn(u * sg, Math.abs(v), z); return dx ? m.fill(A, Z, -8, 8, z0, z1, mat, (x, y, z) => t(x, y, z)) : m.fill(-8, 8, A, Z, z0, z1, mat, (x, y, z) => t(y, x, z)); };
+      const sg = dx + dy, W = (z) => (z < 3 ? 6.4 : z < 12 ? 5 - (z - 3) * 0.16 : 4.3), put = diag ? slant(m, mask) : (u0, u1, z0, z1, mat, fn) => { const A = Math.min(u0 * sg, u1 * sg), Z = Math.max(u0 * sg, u1 * sg), t = (u, v, z) => fn(u * sg, Math.abs(v), z); return dx ? m.fill(A, Z, -8, 8, z0, z1, mat, (x, y, z) => t(x, y, z)) : m.fill(-8, 8, A, Z, z0, z1, mat, (x, y, z) => t(y, x, z)); };
       put(0, E, 0, 13, M.dark, (u, v, z) => v <= W(z)); put(0, E, 0, 2.4, M.concrete, (u, v) => v <= 6.6);
       put(0.7, 15.3, 3, 12, M.steel, (u, v, z) => v <= W(z) + 0.8 && v > W(z) - 1 && (u < 7.6 || u > 8.4));                 // katakka ikki yirik panel
       put(2, 14, 5, 8.6, M.teamB, (u, v, z) => v <= W(z) + 1.3 && v > W(z) - 0.4 && (u < 6.4 || u > 9.6));
@@ -192,7 +198,7 @@ module.exports = (TB) => {
       put(5.4, 10.6, 12.6, 13.6, M.lightB, (u, v) => v > 4.4 && v <= 5.8);
       if (F) { put(0, E, 10.4, 11, M.dark, (u, v, z) => v <= W(z) + 0.9 && v > W(z) - 0.4); for (const c of [1.6, 6.6, 9.4, 14.4]) for (const h of [3.8, 9.4]) put(c - 0.3, c + 0.3, h, h + 0.6, M.white, (u, v, z) => v <= W(z) + 1.2 && v > W(z)); } if (F === 2) { put(0, E, 3.2, 4, M.rust, (u, v, z) => v > W(z) + 0.4 && v <= W(z) + 1.4); for (const c of [3, 11.4]) { put(c, c + 2, 2.8, 4.4, M.dark, (u, v, z) => v > W(z) && v <= W(z) + 1.7); for (const h of [5.6, 6.6, 7.6]) put(c - 0.6, c + 2.2, h, h + 0.35, M.dark, (u, v, z) => v > W(z) + 0.6 && v <= W(z) + 1.5); } put(0, E, 15, 15.4, M.steel, (u, v) => v < 0.5); for (const c of [0.8, 4.4, 8, 11.6, 15.2]) { put(c - 0.25, c + 0.25, 14, 16.8, M.steel, (u, v) => v > 3.4 && v < 4); } put(0, E, 16.4, 16.9, M.steel, (u, v) => v > 3.4 && v < 4); }
     };
-    dirs.forEach(run);
+    (diag ? dirs.slice(0, 1) : dirs).forEach(run);
     if (straight && post) {   // ustun
       const [hx, hy] = mask === 10 ? [3.2, 6.8] : [6.8, 3.2]; m.fill(-8, 8, -8, 8, 0, 16.4, M.dark, (x, y, z) => { const c = z * 0.09; return Math.abs(x) <= hx + 1 - c && Math.abs(y) <= hy + 1 - c; }); m.fill(-8, 8, -8, 8, 2, 16.4, M.steel, (x, y, z) => { const c = z * 0.09; return Math.abs(x) <= (mask === 10 ? 2.2 : hx + 1.5 - c) && Math.abs(y) <= (mask === 10 ? hy + 1.5 - c : 2.2); });
       m.box(-hx - 0.8, hx + 0.8, -hy + 0.4, hy - 0.4, 16.4, 17.8, M.steel); if (mask === 10) m.box(-1.2, 1.2, -hy - 0.4, hy + 0.4, 9, 13, M.teamB); else m.box(-hx - 0.4, hx + 0.4, -1.2, 1.2, 9, 13, M.teamB); m.box(-1.8, 1.8, -1.8, 1.8, 17.8, 18.8, M.dark); m.box(-1.1, 1.1, -1.1, 1.1, 18.8, 20.2, M.lightB);
@@ -201,6 +207,7 @@ module.exports = (TB) => {
   };
   let bastion = null;
   for (let k = 0; k < 16; k++) DEF['wall' + k] = () => wall(k);
+  for (const k of [3, 6, 9, 12]) DEF[`wall${k}d`] = () => wall(k, false, true);
   DEF.wall5p = () => wall(5, true); DEF.wall10p = () => wall(10, true);
   DEF.wall = () => wall(10, true);
 
@@ -550,5 +557,5 @@ module.exports = (TB) => {
     const c = charge > 0.99 ? 1 : charge > 0.5 ? 0.6 : 0, w = whole(k, on, c); if (!w || (stage >= 5 && !dmg)) return w;
     const key = [k, stage, dmg, on ? 1 : 0, c].join('|'); if (!cache.has(key)) cache.set(key, { ...w, body: stage < 5 ? scaffold(w.body, (stage + 1) / 6) : damaged(w.body, dmg, [...k].reduce((q, h) => (q * 31 + h.charCodeAt(0)) % 9973, 7)) }); return cache.get(key);
   };
-  return { surf: { at3, sideOf, topOf, cube, rivets, rungs, gearT }, FANS, DEF, fresh: (k) => k in DEF };
+  return { slant, surf: { at3, sideOf, topOf, cube, rivets, rungs, gearT }, FANS, DEF, fresh: (k) => k in DEF };
 };

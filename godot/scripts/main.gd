@@ -53,6 +53,8 @@ var _roster := Control.new()      # uch va undan ko'p tomonli jangda ishtirokchi
 var _auto_t := 60.0
 
 func _ready() -> void:
+	# user://logs dagi jurnalning boshi: xato haqida yozganlar shu faylni yuborsa, qaysi dastur va kompyuter ekani ko'rinadi
+	print("Temir Vodiy %s | %s %s | %s | %s" % [ProjectSettings.get_setting("application/config/version"), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name(), Engine.get_version_info().string])
 	add_child(world)
 	Cursors.setup()
 	var ui := CanvasLayer.new()
@@ -343,6 +345,7 @@ func start_mission(id: String, difficulty: String) -> void:
 func play_intro(then: Callable) -> void:
 	_leave()
 	_cut = Cutscene.new()
+	_cut._shake = settings.shake
 	_cut.quality = settings.gfx
 	_cut.done.connect(func() -> void:
 		_cut.queue_free()
@@ -372,11 +375,13 @@ func _begin_mission(id: String, difficulty: String) -> void:
 func load_slot(slot: String) -> bool:
 	var d := Store.load_game(slot)
 	if d.is_empty(): return false
+	var old := Store.from_bak
 	launch(func() -> Sim: return Sim.restore(d.sim), func() -> void:
 		cam = d.cam
 		groups = d.get("groups", {})
 		_clamp_cam()
-		notify("Öyin yuklandi"))
+		if old: notify("Saqlaş fayli buzilgan ekan, oldingi nusxasi oçildi", Color("ffb070"))
+		else: notify("Öyin yuklandi"))
 	return true
 
 func start_sim(sim: Sim) -> void:
@@ -425,7 +430,7 @@ func _share_map() -> void:
 
 ## wait: fayl yozilib bo'lguncha kutadi (menyuga chiqish, yopish); o'yin ichida fonda yoziladi
 func autosave(wait := true) -> void:
-	if S and S.over == "" and not Store.save_game("auto", S, cam, groups, wait): push_warning("Avtosaqlash ishlamadi")
+	if S and S.over == "" and not Store.save_game("auto", S, cam, groups, wait): Store.failed = true
 
 ## Asosiy menyuga: o'yin avtosaqlanadi va yopiladi
 func quit_to_menu() -> void:
@@ -510,7 +515,7 @@ func _clamp_cam() -> void:
 	cam.y = r.get_center().y - v.y / 2 if v.y > r.size.y else clampf(cam.y, r.position.y, r.end.y - v.y)
 
 func center_on(x: float, y: float) -> void:
-	cam = U.to_screen(x, y) - _view_size() / 2
+	cam = world.pt(x, y) - _view_size() / 2
 	_clamp_cam()
 
 func home() -> void:
@@ -520,7 +525,7 @@ func home() -> void:
 	if best: center_on(best.x, best.y)
 
 func to_world(m: Vector2) -> Vector2:
-	return U.to_world(cam + m)
+	return world.rel.back(cam + m)
 
 var _cam_v := Vector2.ZERO   # kamera tezligi: silliq oladi va silliq to'xtaydi
 func _move_cam(dt: float) -> void:
@@ -596,7 +601,7 @@ func _process(dt: float) -> void:
 	var c := cam
 	if S.shake > 0.3:
 		var t := Time.get_ticks_msec() / 1000.0
-		c += Vector2(sin(t * 67) + sin(t * 41), sin(t * 59 + 1) + sin(t * 37 + 2)) * 0.25 * S.shake
+		c += Vector2(sin(t * 67) + sin(t * 41), sin(t * 59 + 1) + sin(t * 37 + 2)) * 0.25 * S.shake * settings.shake
 		S.shake *= pow(0.05, dt)
 	world.position = -c.round()
 	var v := Rect2(cam, _view_size())
@@ -731,6 +736,7 @@ func _show_demo(d: Sim) -> void:
 func _stop_demo() -> void:
 	_drop_job()
 	if demo == null: return
+	world.visible = true
 	world.stop()
 	demo.close()
 	demo = null
@@ -750,6 +756,7 @@ func _run_demo(dt: float) -> void:
 	var at := demo.rect.get_center() + Vector2(cos(_demo_a) * room.x * 0.6, sin(_demo_a * 1.7) * room.y * 0.6) - v / 2
 	world.position = -at.round()
 	world.refresh(Rect2(at, v), clampf(_acc / U.TICK, 0, 1))
+	world.visible = world.terrain.done()   # yer to'liq chizilguncha qora joylar ko'rinmasin
 
 ## O'yin tezligi: + va - tugmalari yoki Sozlamalar
 const SPEEDS: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0]
@@ -767,6 +774,10 @@ func _run(dt: float) -> void:
 		Store.save_step(Time.get_ticks_usec() + 5000)   # shu payt qadam hisoblanmaydi: uning vaqti saqlashga ketadi
 		_acc = minf(_acc + dt * settings.speed, U.TICK)
 	else: _advance(S, dt * settings.speed, 10)
+	if Store.failed:
+		Store.failed = false
+		push_warning("Avtosaqlash ishlamadi")
+		_warn("Avtosaqlaş işlamadi: diskda joy yoki ruxsat yöq")
 	for ev in S.events:
 		if ev.type == "say":
 			talk.say(ev.who, ev.text)
@@ -892,7 +903,7 @@ func pick(m: Vector2) -> Ent:
 		var e := it.e
 		if e == null or not e.is_unit or e.dead: continue
 		var z := e.alt() + 4 if e.is_air() else 9.0 if e.infantry else 7.0
-		var d := ((p - U.to_screen(e.x, e.y, z)) * Vector2(0.8, 1)).length()
+		var d := ((p - world.pt(e.x, e.y, z)) * Vector2(0.8, 1)).length()
 		if d < bd and d < (11.0 if e.infantry else e.radius * 1.4 + 4) and S.visible_to_player(e):
 			bd = d
 			best = e
@@ -901,21 +912,21 @@ func pick(m: Vector2) -> Ent:
 ## Sichqoncha ostidagi daraxt: tanasi va shoxlari
 func pick_tree(m: Vector2) -> Ent:
 	var p := cam + m
-	var c := U.to_world(p) / T
+	var c := world.rel.back(p) / T
 	var best: Ent = null
 	for y in range(maxi(0, int(c.y) - 1), mini(S.H, int(c.y) + 3)):
 		for x in range(maxi(0, int(c.x) - 1), mini(S.W, int(c.x) + 3)):
 			var i := y * S.W + x
 			if not S.explored[i]: continue
 			if S.tree_up(i, Sim.ROCK_K):
-				var c0 := U.to_screen((x + 0.5) * T, (y + 0.5) * T)
+				var c0 := world.pt((x + 0.5) * T, (y + 0.5) * T)
 				if Rect2(c0 - Vector2(18, 20), Vector2(36, 30)).has_point(p) and (best == null or (x + y + 1) * T > best.x + best.y): best = S.get_ent(S.tree_id(i, Sim.ROCK_K))
 			if S.terrain[i] != U.Ter.TREE: continue
 			for k in S.trees_at(i):
 				if not S.tree_up(i, k): continue
 				var q := S.tree_pos(i, k)
 				# ustma-ust tushsa, oldindagisi
-				if Rect2(U.to_screen(q.x, q.y) - Vector2(10, 26), Vector2(20, 30)).has_point(p) and (best == null or q.x + q.y > best.x + best.y): best = S.get_ent(S.tree_id(i, k))
+				if Rect2(world.pt(q.x, q.y) - Vector2(10, 26), Vector2(20, 30)).has_point(p) and (best == null or q.x + q.y > best.x + best.y): best = S.get_ent(S.tree_id(i, k))
 	return best
 
 func pick_building(m: Vector2) -> Ent:
@@ -928,14 +939,14 @@ func pick_building(m: Vector2) -> Ent:
 	for e in near:
 		if e.dead or not e.seen or (best and e.x + e.y <= best.x + best.y): continue
 		for z: float in ([0.0] if e.kind == "bridge" or e.kind == "wall" else [0.0, 14.0, 28.0]):
-			if Rect2(e.tx, e.ty, e.w, e.h).has_point(U.to_world(p + Vector2(0, z)) / T):
+			if Rect2(e.tx, e.ty, e.w, e.h).has_point(U.to_world(p + Vector2(0, z + (world.rel.deck.get(e.ty * S.W + e.tx, 0.0) if e.kind == "bridge" else world.rel.px(e.x, e.y)))) / T):
 				best = e
 				break
 	return best
 
 func _own_in(r: Rect2, kind := "") -> Array[Ent]:
 	return S.entities.filter(func(e: Ent) -> bool:
-		return e.is_unit and e.owner == 0 and (kind == "" or e.kind == kind) and r.has_point(U.to_screen(e.x, e.y, e.alt())))
+		return e.is_unit and e.owner == 0 and (kind == "" or e.kind == kind) and r.has_point(world.pt(e.x, e.y, e.alt())))
 
 # ---------- Buyruqlar ----------
 func _mark(p: Vector2, col: Color) -> void:

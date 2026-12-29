@@ -514,10 +514,10 @@ module.exports = (TB, CARS, NEWB, BOTS) => {
   deco('flakT', (m) => { if (TB.FINE !== 2) return; for (const s of [1, -1]) { rivets(m, 0, s, -5, 3.6, 1.3, 7.6, 13, 0.26); for (let i = 0; i < 7; i++) { const a = i / 6 * 1.7; m.box(-1.6 - X(a) * 3.4, -0.6 - X(a) * 3.4, s * 4 - 0.7, s * 4 + 0.7, 2.6 + Y(a) * 3.4, 3.2 + Y(a) * 3.4, M.gold); } } for (const z of [2.6, 4]) for (const s of [1, -1]) cube(m, 3.4 - z * 0.3, s * 2.6, z, 0.28, M.white); m.cylZ(-6, 0, 0.3, 9, 17, M.dark); m.box(-3.6, -2.8, -2.6, 2.6, 9.8, 10.4, M.dark); });
   for (const [k, hx, hy] of [['hq_l', 48, 48], ['refinery_l', 48, 48], ['factory_l', 48, 48], ['power_l', 32, 32], ['barracks_l', 32, 32], ['depot_l', 32, 32], ['tech_l', 32, 32], ['superradar_l', 32, 32], ['radar_l', 32, 32], ['howitzer', 32, 32], ['missile', 32, 32]]) deco(k, (m, on) => yard2(m, hx, hy, on));
   deco('howitzer', (m) => { if (TB.FINE !== 2) return; for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; cube(m, X(a) * 19.6, Y(a) * 19.6, 11.2, 0.32, M.dark); } for (const q of [0, 1]) rivets(m, q, 1, -10, 10, 2.5, 8, 30, 0.3); m.box(-12, -6, -13, -9, 2.4, 4, M.wood); for (let i = 0; i < 4; i++) { m.cylX(-11.6, -7.4, -12.4 + i * 1.1, 4.6, 0.55, D2); m.cylX(-7.4, -6.2, -12.4 + i * 1.1, 4.6, 0.45, M.gold); } });
-  const wall2 = (mask, post) => {
-    const m = VX.model(35, 35, 32), E = 17, straight = mask === 5 || mask === 10;
-    for (const [, dx, dy] of [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]].filter(([b]) => mask & b)) {
-      const s = dx + dy, a0 = Math.min(0, E * s), a1 = Math.max(0, E * s), put = (w, z0, z1, mat, fn) => (dx ? m.fill(a0, a1, -w, w, z0, z1, mat, (x, y, z) => fn(x * s, Math.abs(y), z)) : m.fill(-w, w, a0, a1, z0, z1, mat, (x, y, z) => fn(y * s, Math.abs(x), z)));
+  const wall2 = (mask, post, diag) => {
+    const m = VX.model(35, 35, 32), E = 17, straight = mask === 5 || mask === 10 || diag;
+    for (const [, dx, dy] of [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]].filter(([b]) => mask & b).slice(0, diag ? 1 : 4)) {
+      const s = dx + dy, a0 = Math.min(0, E * s), a1 = Math.max(0, E * s), sl = diag && NEWB.slant(m, mask), put = diag ? (w, z0, z1, mat, fn) => sl(0, 17, z0, z1, mat, (u, v, z) => v <= w && fn(u, v, z)) : (w, z0, z1, mat, fn) => (dx ? m.fill(a0, a1, -w, w, z0, z1, mat, (x, y, z) => fn(x * s, Math.abs(y), z)) : m.fill(-w, w, a0, a1, z0, z1, mat, (x, y, z) => fn(y * s, Math.abs(x), z)));
       put(5.6, 0, 3, M.tread, (u, v, z) => v <= 5.8 - z * 0.4); put(4.4, 3, 12, D2, () => true); put(5.2, 3, 12, M.concrete, (u, v) => mod(u, 5.67) < 1.4); put(4.8, 6.6, 8.8, M.teamB, (u, v) => v > 4 && mod(u, 5.67) > 1.9 && mod(u, 5.67) < 5.2 && u % 11.34 > 5.67); put(4.8, 6.6, 8.2, A, (u, v) => v > 4 && mod(u, 5.67) > 2.2 && mod(u, 5.67) < 4.8 && u % 11.34 < 5.67);
       put(5.6, 12, 14, W, (u, v) => v > 3.4); put(3.6, 12, 13, M.tread, () => true); put(5.8, 12, 14.8, M.concrete, (u, v) => v > 3 && mod(u, 5.67) < 1.6); put(5.4, 4, 5.2, M.steel, (u, v) => v > 4.2 && mod(u, 5.67) > 1.8 && mod(u, 5.67) < 5.4); put(5.5, 9.6, 10.4, M.steel, (u, v) => v > 4.2); put(1.6, 13, 13.8, M.steel, (u) => mod(u, 5.67) > 2.4 && mod(u, 5.67) < 4.6); if (TB.FINE === 2) put(5.7, 9.8, 10.2, M.dark, (u, v) => v > 5.4 && mod(u, 2.83) < 0.5);
     }
@@ -691,7 +691,7 @@ module.exports = (TB, CARS, NEWB, BOTS) => {
     q.fill(13, 20, -9.4, 9.4, 1.6, 7.4, G, (x, y, z) => { const e = 19.6 - Math.abs(y) * 0.32 - Math.abs(z - 4) * 0.5; return x <= e && x > e - 2; }); q.fill(13, 20.4, -9, 9, 3.2, 4.8, M.white, (x, y) => { const e = 20 - Math.abs(y) * 0.32; return x <= e && x > e - 0.6 && mod(y, 3) < 1.6; });
     t.antenna(-8, 5, 6, 8); t.antenna(-8.6, -5, 6, 6); return { hull: q, turret: t, pivot: [-1, 0, 9.2] };
   };
-  const WALLS = Array.from({ length: 16 }, (_, k) => 'wall' + k); WALLS.forEach((k, i) => { N[k + '_l'] = () => wall2(i); }); for (const i of [5, 10]) { N[`wall${i}p_l`] = () => wall2(i, true); WALLS.push(`wall${i}p`); } N.wall_l = () => wall2(10, true);
+  const WALLS = Array.from({ length: 16 }, (_, k) => 'wall' + k); WALLS.forEach((k, i) => { N[k + '_l'] = () => wall2(i); }); for (const i of [5, 10]) { N[`wall${i}p_l`] = () => wall2(i, true); WALLS.push(`wall${i}p`); } for (const i of [3, 6, 9, 12]) { N[`wall${i}d_l`] = () => wall2(i, false, true); WALLS.push(`wall${i}d`); } N.wall_l = () => wall2(10, true);
 
   for (const k of UNITS) TB.UNITS[k + '_l'] = { ...TB.UNITS[k] };
   for (const k of BUILDINGS) TB.BUILDINGS[k + '_l'] = { ...TB.BUILDINGS[k] };

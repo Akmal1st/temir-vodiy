@@ -11,10 +11,11 @@ config_version=5
 [application]
 
 config/name="Temir Vodiy"
-config/version="2.10.1"
+config/version="2.11.0"
 run/main_scene="res://main.tscn"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
+run/flush_stdout_on_print=true
 config/icon="res://icon.png"
 
 [autoload]

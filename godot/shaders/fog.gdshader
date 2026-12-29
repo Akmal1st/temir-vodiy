@@ -3,7 +3,10 @@ render_mode unshaded, blend_disabled;
 // Tuman: katak qiymatlari (alfa 0, 120, 255) kubik B-splayn bilan silliqlanadi, chet arra tishli bo'lmaydi.
 // Qimmat hisob (har nuqtaga 16 o'qish), shuning uchun faqat tuman o'zgarganda kichik teksturaga chiziladi
 // (WorldView._fog_vp, katakka FOG_K nuqta); ekranga uni fog_show.gdshader chiqaradi.
+const float KY = 0.57735;   // U.KY
 uniform sampler2D cur : filter_linear, repeat_disable;
+uniform sampler2D lift : filter_linear, repeat_disable;   // relief.gd: tepalik ekranda ko'tarilgan, tumani ham
+uniform vec2 span;
 
 float soft(sampler2D t, vec2 p) {
 	vec2 sz = vec2(textureSize(t, 0));
@@ -26,5 +29,16 @@ float fog(sampler2D t, vec2 p) {
 }
 
 void fragment() {
-	COLOR = vec4(fog(cur, UV * vec2(textureSize(cur, 0))), 0.0, 0.0, 1.0);
+	vec2 p = UV * vec2(textureSize(cur, 0));
+	if (span.y > span.x) {
+		vec2 n = vec2(textureSize(lift, 0)) / 4.0;
+		float z = span.y;
+		for (int i = 0; i < 80; i++) {
+			vec2 r = texture(lift, (p - 2.0 + z / (64.0 * KY)) / n).rg;
+			if (min(r.r, r.g) >= z - 1.0 || z <= span.x) break;
+			z -= 2.0;
+		}
+		p += max(z, span.x) / (64.0 * KY);
+	}
+	COLOR = vec4(fog(cur, p), 0.0, 0.0, 1.0);
 }

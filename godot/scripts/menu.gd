@@ -423,6 +423,7 @@ func _settings_page() -> void:
 		_apply_settings())
 	_part("Öyin")
 	_slider("Kamera tezligi", "scroll", 0.4, 2.5)
+	_slider("Ekran silkinişi", "shake", 0, 1)
 	var r := HBoxContainer.new()
 	r.add_theme_constant_override("separation", 12)
 	_box.add_child(r)
@@ -443,10 +444,13 @@ func _settings_page() -> void:
 	gq.custom_minimum_size.x = 230
 	gq.tooltip_text = "Past: soya, nur va izlar yöq, suv harakatsiz, tutun kam. Örta: suv harakatsiz, tutun kam. Yuqori: hammasi."
 	gq.item_selected.connect(func(i: int) -> void: m.set_gfx(i))
-	_check("Butun ekran (F11)", m.settings.full, func(on: bool) -> void: m.set_full(on))
+	var two := HBoxContainer.new()   # ikkitasi bir qatorda: sahifa past oynaga ham sig'sin
+	two.add_theme_constant_override("separation", 24)
+	_box.add_child(two)
+	_check("Butun ekran (F11)", m.settings.full, func(on: bool) -> void: m.set_full(on)).reparent(two)
 	_check("Buyruq çap tugma bilan", m.settings.classic, func(on: bool) -> void: m.set_classic(on)).tooltip_text = "Oçiq: çap tugma tanlaydi va buyruq beradi, öng tugma bekor qiladi. Oçirilsa: çap tugma faqat tanlaydi, buyruq öng tugma bilan beriladi."
 	_check("HP çiziği doim körinsin (F4)", m.settings.hp, func(on: bool) -> void: m.show_hp(on)).tooltip_text = "Oçiq bölsa, HP çiziği hamma birlik va binoda turadi, raqibnikida ham. Oçirilsa, faqat tanlangan va şikastlanganlarda."
-	_check("FPS hisoblagiçi (F3)", m.settings.fps, func(on: bool) -> void: m.show_fps(on))
+	_check("FPS hisoblagiçi (F3)", m.settings.fps, func(on: bool) -> void: m.show_fps(on)).reparent(two)
 	_button("Orqaga", back)
 
 func _help_page() -> void:

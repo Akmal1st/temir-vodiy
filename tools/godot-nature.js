@@ -1,9 +1,10 @@
 // Tabiat: daraxtlar, qoyalar va ruda. Voksel emas: qavariq ko'pyoqlar (kristall, xarsang, tana) va ellipsoidlar (barg to'plami) nur bilan aniq chiziladi,
+const KY = 0.57735, KZ = 0.9428, KV = 2 * KY / KZ;   // kamera burchagi: util.gd dagi U.KY, U.KZ bilan bir xil
 // shuning uchun qirralar 1x sprite'da ham, 256 lik tasvirda ham toza chiqadi. godot-sprites.js chaqiradi.
 // Koordinatalar dunyo birligida: ekran x = X - Y, y = (X + Y) / 2 - Z; tomoshabin (1, 1, 1) tomonda, quyosh L tomonda (light(): boshqa sprite'lar bilan bir xil; soyalari har mavzu uchun, falls).
 'use strict';
 module.exports = ({ n3, hex, clip, shrink, shade, INK, light, dusk, falls }) => {
-  const Z = 3, TAU = Math.PI * 2, VIEW = [1, 1, 1];
+  const Z = 3, TAU = Math.PI * 2, VIEW = [1, 1, KV];
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const unit = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const ramp = (c, t) => { t = clip(t, 0, 0.9999) * (c.length - 1); const i = Math.floor(t); return mix(c[i], c[i + 1], t - i); };
@@ -44,17 +45,17 @@ module.exports = ({ n3, hex, clip, shrink, shade, INK, light, dusk, falls }) => 
   // S — jismlar, paint(jism, nuqta, normal, yorug'lik ma'lumoti) -> [r, g, b, yonadimi]
   function draw(S, s, paint, line = 2) {
     const L = light();
-    let a = 1e9, b = 1e9, c = -1e9, e = -1e9; for (const q of S) { const x = q.c[0] - q.c[1], y = (q.c[0] + q.c[1]) / 2 - q.c[2], r = q.r * 1.45; a = Math.min(a, x - r); c = Math.max(c, x + r); b = Math.min(b, y - r); e = Math.max(e, y + r); }
+    let a = 1e9, b = 1e9, c = -1e9, e = -1e9; for (const q of S) { const x = q.c[0] - q.c[1], y = (q.c[0] + q.c[1]) * KY - q.c[2] * KZ, r = q.r * 1.55; a = Math.min(a, x - r); c = Math.max(c, x + r); b = Math.min(b, y - r); e = Math.max(e, y + r); }
     const ox = Math.ceil(-a * s + 3) * 3, oy = Math.ceil(-b * s + 3) * 3, W = ox + Math.ceil(c * s + 3) * 3, H = oy + Math.ceil(Math.max(e, 0) * s + 3) * 3, N = W * H, G = s * Z;
     const dep = new Float32Array(N).fill(-1e9), id = new Int16Array(N).fill(-1), pl = new Uint8Array(N), col = new Float32Array(N * 3), on = new Uint8Array(N), gl = new Uint8Array(N), bare = new Uint8Array(N);   // soft jism (tuproq): konturi yo'q, paint null qaytargan joyi shaffof
-    const at = (x, y) => { const px = (x + 0.5 - ox) / G, py = (y + 0.5 - oy) / G; return [py + px / 2, py - px / 2, 0]; };
+    const at = (x, y) => { const px = (x + 0.5 - ox) / G, py = (y + 0.5 - oy) / G; return [py / (2 * KY) + px / 2, py / (2 * KY) - px / 2, 0]; };
     S.forEach((q, i) => {
-      const x = q.c[0] - q.c[1], y = (q.c[0] + q.c[1]) / 2 - q.c[2], r = q.r * 1.45;
+      const x = q.c[0] - q.c[1], y = (q.c[0] + q.c[1]) * KY - q.c[2] * KZ, r = q.r * 1.55;
       for (let Y = Math.max(0, Math.floor(oy + (y - r) * G)); Y < Math.min(H, oy + (y + r) * G); Y++) for (let X = Math.max(0, Math.floor(ox + (x - r) * G)); X < Math.min(W, ox + (x + r) * G); X++) { const o = at(X, Y), k = Y * W + X; if (cast(q, o, VIEW) && hit[1] > dep[k] && hit[1] >= 0) { dep[k] = hit[1]; id[k] = i; pl[k] = hit[3]; } }
     });
     const AO = [[0.5, 0.2, 0.85], [-0.6, 0.4, 0.7], [0.1, -0.7, 0.7], [0.85, -0.35, 0.4], [-0.3, 0.9, 0.35], [0.6, 0.75, 0.3]].map(unit);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const k = y * W + x; if (id[k] < 0) continue; const q = S[id[k]], o = at(x, y), t = dep[k], p = [o[0] + t, o[1] + t, t]; let n, edge = 9;
+      const k = y * W + x; if (id[k] < 0) continue; const q = S[id[k]], o = at(x, y), t = dep[k], p = [o[0] + t, o[1] + t, t * KV]; let n, edge = 9;
       if (q.P) { n = q.P[pl[k]][0]; q.P.forEach(([m, d], i) => { if (i !== pl[k]) { const c = dot(m, n); if (c < 0.985) edge = Math.min(edge, (d - dot(m, p)) / Math.sqrt(1 - c * c)); } }); }
       else { const d = [p[0] - q.c[0], p[1] - q.c[1], p[2] - q.c[2]]; n = [0, 0, 0]; for (const f of q.f) { const v = dot(f, d); n = n.map((g, i) => g + f[i] * v); } n = unit(n); }
       const h = [p[0] + n[0] * 0.12, p[1] + n[1] * 0.12, p[2] + n[2] * 0.12], sun = dot(n, L) > 0 && !blocked(S, h, L, 1e9, q) ? 1 : 0; let ao = 0; for (const d of AO) if (dot(d, n) > 0 && blocked(S, h, d, 4.5, q)) ao++;
@@ -67,7 +68,7 @@ module.exports = ({ n3, hex, clip, shrink, shade, INK, light, dusk, falls }) => 
       const top = Math.max(...S.map((q) => q.c[2] + q.r)) * s, R = c - a;
       sh = falls.map(([dx, dy]) => {
         const pts = [], sun = unit([-(dy + dx / 2), -(dy - dx / 2), 1]);
-        for (let y = Math.floor(b * s + Math.min(0, dy) * top); y <= e * s + 2 + Math.max(0, dy) * top; y++) for (let x = Math.floor(a * s + Math.min(0, dx) * top); x <= c * s + Math.max(0, dx) * top; x++) { const u = (x + 0.5) / s, v = (y + 0.5) / s; if (v >= -R && blocked(S, [v + u / 2, v - u / 2, 0.01], sun, 1e9)) pts.push(x, y); }
+        for (let y = Math.floor(b * s + Math.min(0, dy) * top); y <= e * s + 2 + Math.max(0, dy) * top; y++) for (let x = Math.floor(a * s + Math.min(0, dx) * top); x <= c * s + Math.max(0, dx) * top; x++) { const u = (x + 0.5) / s, v = (y + 0.5) / s; if (v >= -R && blocked(S, [v / (2 * KY) + u / 2, v / (2 * KY) - u / 2, 0.01], sun, 1e9)) pts.push(x, y); }
         return shade(pts);
       });
     }
