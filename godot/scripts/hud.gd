@@ -28,7 +28,7 @@ class Note extends PanelContainer:
 		mouse_filter = MOUSE_FILTER_STOP if link else MOUSE_FILTER_IGNORE
 		if link:
 			mouse_default_cursor_shape = CURSOR_POINTING_HAND
-			tooltip_text = "Bosing: voqea joyiga ötiş (V)"
+			tooltip_text = "Bosing: voqea joyiga ötiş (Probel)"
 			mouse_entered.connect(func() -> void: l.add_theme_color_override("font_color", Color.WHITE))
 			mouse_exited.connect(func() -> void: l.add_theme_color_override("font_color", c))
 		draw.connect(func() -> void:

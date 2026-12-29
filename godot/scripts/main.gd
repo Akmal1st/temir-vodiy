@@ -10,7 +10,8 @@ var _demo_a := 0.0
 var cam := Vector2.ZERO           # ko'rinishning chap-yuqori burchagi (proyeksiya koordinatalarida)
 var paused := false
 var groups := {}                  # raqam -> birliklar id lari (saqlanadi)
-var last_event := Vector2.INF      # oxirgi ogohlantirish joyi (V)
+var last_event := Vector2.INF      # oxirgi ogohlantirish joyi (Probel)
+var _event_t := -INF             # shu ogohlantirish vaqti: yangisiga Probel birinchi bo'lib o'tadi
 var _sell := [[], 0]               # sotishni tasdiqlash: [bino id lari, vaqt]
 var _obj_key := ""
 var placing := ""
@@ -19,12 +20,8 @@ var support_mode := false    # koloniya yordami uchun joy tanlanyapti
 var attack_mode := false
 var patrol_mode := false
 var tool := ""                   # "repair", "sell" yoki "boost": bosilgan o'z binosiga shu amal qo'llanadi (G, Y, U)
-## Rejimdagi kursorlar: [nishon to'g'ri, xira]. Tizimning ishlatilmaydigan shakllari o'rniga ikonkalar qo'yiladi
-const TOOL_CURSOR := {repair = [Input.CURSOR_DRAG, Input.CURSOR_FDIAGSIZE], sell = [Input.CURSOR_CAN_DROP, Input.CURSOR_BDIAGSIZE], boost = [Input.CURSOR_MOVE, Input.CURSOR_HELP]}
 var edge_scroll := true         # sinovda o'chiriladi (haqiqiy sichqoncha xalaqit bermasin)
-## Tanlangan birlik nishonning ichiga kira oladi (yoki joy yo'q: xira); muhandis o'z binosini ta'mirlaydi
-const ENTER_CURSOR := {enter = Input.CURSOR_VSPLIT, full = Input.CURSOR_HSPLIT, repair = Input.CURSOR_DRAG}
-const ENTER_COLOR := Color("9cff9c")
+var cursor_now := ""              # ekrandagi kursor nomi (Cursors)
 var _acc := 0.0
 var _edge_t := 0.0
 var _ui_t := 0.0
@@ -57,9 +54,7 @@ var _auto_t := 60.0
 
 func _ready() -> void:
 	add_child(world)
-	for k: String in TOOL_CURSOR:
-		for i in 2: Input.set_custom_mouse_cursor(Icons.cursor(k, Sidebar.TOOLS[k][2], i == 1), TOOL_CURSOR[k][i], Vector2(14, 14))
-	for i in 2: Input.set_custom_mouse_cursor(Icons.cursor("enter", ENTER_COLOR, i == 1), ENTER_CURSOR["full" if i else "enter"], Vector2(14, 14))
+	Cursors.setup()
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -170,7 +165,7 @@ func _notification(what: int) -> void:
 		NOTIFICATION_EXIT_TREE:
 			_stop_demo()
 			# dastur yopilishidan oldin umumiy rasmlar bo'shatiladi, aks holda jurnalga "leaked" xatosi yoziladi
-			for shape: int in TOOL_CURSOR.repair + TOOL_CURSOR.sell + TOOL_CURSOR.boost + ENTER_CURSOR.values(): Input.set_custom_mouse_cursor(null, shape)
+			Cursors.clear()
 			Icons._cache.clear()
 			Icons._hi.clear()
 			WorldView._glow_tex = null
@@ -395,6 +390,7 @@ func start_sim(sim: Sim) -> void:
 	for c in _notes.get_children(): c.queue_free()
 	groups = {}
 	last_event = Vector2.INF
+	_event_t = -INF
 	hud.start(S)
 	_obj_key = ""
 	_cancel_modes()
@@ -591,7 +587,10 @@ func _process(dt: float) -> void:
 	world.hover = h.id if h else 0
 	var tree: Ent = pick_tree(m) if h == null and not over_ui and (attack_mode or Input.is_key_pressed(KEY_CTRL)) and not _own_units().is_empty() else null
 	world.aim_tree = tree.id if tree else 0
-	Input.set_default_cursor_shape(_cursor(h, over_ui))
+	var want := _cursor(h, over_ui, m)
+	if want != cursor_now:
+		cursor_now = want
+		Cursors.put(want, Color(Support.info(S.players[0]).get("color", "f1e7da")) if support_mode else Color.WHITE)
 	_update_ghost(m, over_ui)
 	world.marker_t += dt
 	var c := cam
@@ -775,6 +774,7 @@ func _run(dt: float) -> void:
 		notify(ev.text, Color("ff8a6a") if ev.type == "alert" or ev.get("snd", "") == "blackout" else Color("9cff9c") if ev.type == "ready" else Color("f1e7da"), Vector2(ev.get("x", INF), ev.get("y", INF)))
 		if ev.get("x", INF) != INF:
 			last_event = Vector2(ev.x, ev.y)
+			if ev.type == "alert": _event_t = Time.get_ticks_msec()
 			side.mini.ping(last_event)
 			_radar.ping(last_event)
 			if ev.type == "alert": hud.alert(last_event)
@@ -967,15 +967,38 @@ func _attack(units: Array[Ent], t: Ent, more: bool) -> void:
 func _give(u: Ent, type: String, target: int, more: bool) -> void:
 	S.give(u, {type = type, target = target}, more)
 
-## Sichqoncha ostidagi obyekt va yoniq rejimga mos kursor
-func _cursor(h: Ent, over_ui: bool) -> Input.CursorShape:
-	if menu.visible: return Input.CURSOR_ARROW
-	if tool != "": return TOOL_CURSOR[tool][0 if h or over_ui else 1]
-	if attack_mode or patrol_mode or super_mode or support_mode: return Input.CURSOR_CROSS
-	if h == null: return Input.CURSOR_ARROW
-	var inside := _enter_state(h) if placing == "" and not Input.is_key_pressed(KEY_CTRL) else ""
-	if inside != "": return ENTER_CURSOR[inside]
-	return Input.CURSOR_CROSS if S.is_enemy(h.owner, 0) and not _own_units().is_empty() else Input.CURSOR_POINTING_HAND
+## Kursor nomi: hozir bosilsa nima bo'lishi. Shartlari `_orders_at` va `command` bilan bir xil bo'lsin
+func _cursor(h: Ent, over_ui: bool, m := Vector2.INF) -> String:
+	if menu.visible: return "arrow"
+	if _panned and _pan != Vector2.INF: return "pan"
+	if tool != "": return tool if h or over_ui else tool + "-"
+	if over_ui or placing != "": return "arrow"
+	if super_mode: return "target"
+	if support_mode: return Support.info(S.players[0]).get("id", "target")
+	if patrol_mode: return "patrol"
+	var units := _own_units()
+	var ctrl := Input.is_key_pressed(KEY_CTRL)
+	if attack_mode or ctrl and not units.is_empty(): return "attack" if h and (S.is_enemy(h.owner, 0) or h.owner == 2) or world.aim_tree else "amove"
+	var ground := h == null or h.kind == "bridge" or h.def.has("hold") and not S.is_enemy(h.owner, 0)
+	if units.is_empty():
+		if h: return "select"
+		return "rally" if selected().any(func(b: Ent) -> bool: return not b.is_unit and b.owner == 0 and b.def.has("produces")) else "arrow"
+	if ground: return _ground_cursor(units, m)
+	match _enter_state(h):
+		"enter": return "board" if h.is_unit else "capture" if units.any(func(u: Ent) -> bool: return u.flag("engineer")) and h.kind != "house" else "enter"
+		"full": return "enter-"
+		"repair": return "repair"
+	if S.is_enemy(h.owner, 0): return "attack" if units.any(func(u: Ent) -> bool: return not u.weapon.is_empty() and Combat.can_hit(u.weapon, h)) else "block"
+	return "select"
+
+func _ground_cursor(units: Array[Ent], m: Vector2) -> String:
+	if m == Vector2.INF: return "move"
+	var w := to_world(m)
+	if not Rect2(0, 0, S.W * T, S.H * T).has_point(w): return "move-"
+	var i := S.tile_of(w.x, w.y)
+	if not S.explored[i]: return "move"          # ochilmagan joy oshkor qilinmaydi
+	if S.ore[i] > 0 and units.any(func(u: Ent) -> bool: return u.kind == "harvester"): return "harvest"
+	return "move" if units.any(func(u: Ent) -> bool: return u.mode == Pathfinder.AIR or S.path.passable(i, u.way)) else "move-"
 
 ## O'ng tugma bosilsa tanlanganlar shu nishonning ichiga kiradimi: "enter", "full" (joy yo'q), "repair" yoki "". Shartlari command() bilan bir xil
 func _enter_state(t: Ent) -> String:
@@ -1087,36 +1110,37 @@ func do_action(a: String) -> void:
 			attack_mode = a == "amove"
 			patrol_mode = a == "patrol"
 			Snd.play("aim")
-		"hold", "cease":
-			var st := Ent.HOLD if a == "hold" else Ent.CEASE
+		"stance":
+			# bitta tugma, navbat bilan: odatdagi -> joyida turadi -> o't ochmaydi -> odatdagi; har xil bo'lsa hammasi joyida turadi
 			var units := _own_units()
 			if units.is_empty(): return
-			# hammasi shu holatda bo'lsa, odatdagiga qaytadi
-			var on := units.any(func(u: Ent) -> bool: return u.stance != st)
-			Snd.play("safety" if a == "cease" else "hold")
+			var st := units[0].stance
+			if units.any(func(u: Ent) -> bool: return u.stance != st): st = Ent.HUNT
+			var to: int = {Ent.HUNT: Ent.HOLD, Ent.HOLD: Ent.CEASE}.get(st, Ent.HUNT)
+			Snd.play("safety" if to == Ent.CEASE else "hold")
 			for u in units:
-				u.stance = st if on else Ent.HUNT
+				u.stance = to
 				u.gx = u.x; u.gy = u.y
-			notify(("Joyida turadi" if a == "hold" else "Buyruqsiz öt oçmaydi") if on else "Odatdagi holat")
+			notify({Ent.HOLD: "Joyida turadi", Ent.CEASE: "Buyruqsiz öt oçmaydi"}.get(to, "Odatdagi holat"))
 		"march":
 			settings.march = not settings.march
 			Snd.play("march" if settings.march else "click")
 			Store.write("settings", settings)
 			notify("Saf: teng tezlikda yuriş" if settings.march else "Saf öçirildi: har kim öz tezligida")
-		"board":
-			# robot va bo'sh mashina birga tanlangan bo'lsa chiqadi, aks holda tushadi
-			var units := _own_units()
-			var cars := units.filter(func(v: Ent) -> bool: return v.def.has("crew"))
-			if S.board(units, cars) == 0:
-				for v in units:
-					if v.garrison.is_empty(): continue
-					var u := Combat.unload(S, v)
-					if u: world.selected[u.id] = true
-					else: _warn("Robot tuşadigan joy yöq")
 		"deploy":
-			for u in _own_units():
-				if u.kind == "mcv" and not Economy.deploy(S, u): _warn("Joy yetarli emas")
-			S.dig_in(_own_units())
+			var units := _own_units()
+			match Sim.special(units):
+				"deploy":
+					for u in units: if u.kind == "mcv" and not Economy.deploy(S, u): _warn("Joy yetarli emas")
+					S.dig_in(units)
+				"board": S.board(units.filter(func(u: Ent) -> bool: return not u.dug), units.filter(func(v: Ent) -> bool: return v.def.has("crew")))
+				"dig": S.dig_in(units)
+				"unload":
+					for v in units:
+						if v.garrison.is_empty(): continue
+						var u := Combat.unload(S, v)
+						if u: world.selected[u.id] = true
+						else: _warn("Robot tuşadigan joy yöq")
 		_:
 			if a == "sell" and not _sell_sure(): return
 			for b in selected():
@@ -1393,34 +1417,40 @@ func _key(ev: InputEventKey) -> void:
 		KEY_D: do_action("deploy")
 		KEY_Z: do_action("patrol")
 		KEY_TAB: do_action("kind")
-		KEY_X: do_action("hold")
-		KEY_C: do_action("cease")
+		KEY_X: do_action("stance")
 		KEY_F: do_action("march")
 		KEY_G: set_tool("repair")
 		KEY_Y: set_tool("sell")
 		KEY_U: set_tool("boost")
 		KEY_DELETE: do_action("sell")
-		KEY_H: home()
-		KEY_J: do_action("home")
+		KEY_H:
+			if ev.shift_pressed: do_action("home")
+			else: home()
 		KEY_M: toggle_radar()
 		KEY_N: _idle_miner()
-		KEY_B: do_action("board")
-		KEY_V:
-			if last_event != Vector2.INF: center_on(last_event.x, last_event.y)
-			else: notify("Hali voqea yöq")
 		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD: _speed_step(1)
 		KEY_MINUS, KEY_KP_SUBTRACT: _speed_step(-1)
 		KEY_P:
 			paused = not paused
 		KEY_SPACE:
-			var sel := selected()
-			if not sel.is_empty(): center_on(sel[0].x, sel[0].y)
+			_go()
 		KEY_Q: _tab("building")
 		KEY_W: _tab("defense")
 		KEY_E: _tab("infantry")
 		KEY_R: _tab("vehicle")
 		KEY_T: _tab("airsea")
 		_: if ev.keycode >= KEY_1 and ev.keycode <= KEY_9: _group(ev.keycode, ev.ctrl_pressed, ev.shift_pressed)
+
+## Probel: yangi voqea joyiga, keyingi bosishda tanlanganga; tanlov bo'sh bo'lsa oxirgi voqeaga
+const EVENT_MS := 10000.0
+func _go() -> void:
+	var sel := selected()
+	var fresh := Time.get_ticks_msec() - _event_t < EVENT_MS
+	if last_event != Vector2.INF and (fresh or sel.is_empty()):
+		_event_t = -INF
+		center_on(last_event.x, last_event.y)
+	elif not sel.is_empty(): center_on(sel[0].x, sel[0].y)
+	else: notify("Hali voqea yöq")
 
 ## Ochiq bo'limning harfi yana bosilsa, tayyor inshoot joylashga olinadi
 func _tab(t: String) -> void:

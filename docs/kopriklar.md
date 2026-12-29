@@ -14,6 +14,8 @@ Tosh va g'ishtniki ham tuproq yo'lli: g'ishtga o'xshash yer foydalanuvchiga yoqm
 
 Har g'isht, tosh, taxta va parchin alohida chiziladi (`_courses`, `_truss`, `_trestle`), hammasi `Pen` orqali bitta chizish buyrug'ida.
 
+Jihozlari: toshda fonar va osilgan o't, g'ishtda feruza gumbaz va koshin, po'latda qum qopi, belgi va truba, g'o'lada fonar, bochka va muz, taxtada to'r va halqa; hammasida soya va suvdagi aks.
+
 ## Manbalar
 - Qarshi ko'prigi: https://en.wikipedia.org/wiki/Qarshi_Bridge
 - Zarafshon ko'prigi: https://en.wikipedia.org/wiki/Zarafshan_Bridge

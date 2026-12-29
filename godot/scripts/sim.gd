@@ -1279,6 +1279,18 @@ func order_stop(u: Ent) -> void:
 	if u.kind == "harvester": u.hs = "idle"
 
 ## Androidlar o'rnashadi, artilleriya o'tiradi; hammasi o'rnashgan bo'lsa, turadi. Nechta birlikka tegishli bo'lganini qaytaradi
+## `D` shu tanlovda nima qiladi (bitta tugma, foydalanuvchi qarori): "deploy" — shtab joylashadi, "board" — robot bo'sh mashinaga chiqadi,
+## "dig" — o'rnashadi yoki turadi, "unload" — robotlar mashinadan tushadi (faqat boshqa ish bo'lmasa: bexosdan tushib qolmasin)
+static func special(units: Array) -> String:
+	if units.any(func(u: Ent) -> bool: return u.kind == "mcv"): return "deploy"
+	# har tur va holatdan bittasi yetadi: katta guruhda hamma juftlik tekshirilmaydi
+	var uniq := {}
+	for u: Ent in units: uniq[[u.kind, u.garrison.is_empty(), u.owner, u.dug]] = u
+	var some := uniq.values()
+	if some.any(func(v: Ent) -> bool: return some.any(func(u: Ent) -> bool: return not u.dug and Combat.can_board(u, v))): return "board"
+	if some.any(func(u: Ent) -> bool: return u.def.has("dig")): return "dig"
+	return "unload" if some.any(func(v: Ent) -> bool: return not v.garrison.is_empty()) else ""
+
 func dig_in(units: Array[Ent]) -> int:
 	var list := units.filter(func(u: Ent) -> bool: return u.def.has("dig") and not u.dead and not wading(u))
 	var on := list.any(func(u: Ent) -> bool: return not u.dug)

@@ -33,6 +33,18 @@ func draw_rect(r: Rect2, c: Color) -> void:
 func dot(p: Vector2, c: Color, w := 1, h := 1) -> void:
 	draw_rect(Rect2(p.round(), Vector2(w, h)), c)
 
+## Qo'lda chizilgan piksel rasm: har harf — `pal` dagi rang, nuqta — bo'sh joy. `p` — rasm pastki chetining o'rtasi
+func art(p: Vector2, rows: Array, pal: Dictionary) -> void:
+	var o := (p - Vector2((rows[0] as String).length() / 2, rows.size())).round()
+	for y in rows.size():
+		var row: String = rows[y]
+		var x := 0
+		while x < row.length():
+			var ch := row[x]
+			var from := x
+			while x < row.length() and row[x] == ch: x += 1
+			if ch != ".": draw_rect(Rect2(o + Vector2(from, y), Vector2(x - from, 1)), pal[ch])
+
 func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, col: Color) -> void:
 	var k := pts.size()
 	pts.append_array([a, b, c, d])

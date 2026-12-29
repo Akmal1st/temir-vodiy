@@ -418,7 +418,7 @@ func _battle() -> void:
 	ok(units.all(func(e: Ent) -> bool: return e.queue.size() == 2), "Shift bilan navbat (%d)" % units[0].queue.size())
 	await _wait(0.2)
 	_shot("navbat")
-	for q in [["patrol", "patrul rejimi"], ["hold", "joyida tur"]]:
+	for q in [["patrol", "patrul rejimi"], ["stance", "joyida tur"]]:
 		await _click(MOUSE_BUTTON_LEFT, m.side._act_btn[q[0]].get_global_rect().get_center())
 		if q[0] == "patrol":
 			ok(m.patrol_mode, q[1])
@@ -678,12 +678,29 @@ func _battle() -> void:
 	# ichiga kirish belgisi: mashina, fuqaro binosi (joy bor va to'la), muhandis; mos kelmasa oddiy kursor
 	var cp: Vector2 = U.to_screen(car.x, car.y, 7) - m.cam
 	ok(m._enter_state(m.pick(cp)) == "enter", "mashinaga kirish belgisi")
-	ok(m._cursor(car, false) == m.ENTER_CURSOR.enter and m._cursor(null, false) == Input.CURSOR_ARROW, "mashinaga kirish kursori")
+	ok(m._cursor(car, false) == "board" and m._cursor(null, false) == "move", "mashinaga kirish kursori")
 	var hs := S.create_building(2, "house", spot3.x, spot3.y + 2)
 	ok(m._enter_state(hs) == "enter", "binoga kirish belgisi")
 	for i in hs.gar_cap(): hs.garrison.append({kind = "rifle", owner = 0, hp = 1.0, kills = 0, cool = 0.0})
-	ok(m._enter_state(hs) == "full" and m._cursor(hs, false) == m.ENTER_CURSOR.full, "bino to'la belgisi")
+	ok(m._enter_state(hs) == "full" and m._cursor(hs, false) == "enter-", "bino to'la belgisi")
 	hs.garrison.clear()
+	# kursor bosilganda nima bo'lishini aytadi
+	var foe := S.create_unit(1, "ltank", sc.x + 60, sc.y + 40)
+	var fly := S.create_unit(1, "heli", sc.x + 60, sc.y + 60)
+	var gren := S.create_unit(0, "grenad", sc.x - 60, sc.y)
+	var minr := S.create_unit(0, "harvester", sc.x - 60, sc.y + 40)
+	ok(m._cursor(foe, false) == "attack", "dushman ustida nishon: %s" % m._cursor(foe, false))
+	m.world.selected = {gren.id: true}
+	ok(m._cursor(fly, false) == "block", "ota olmaydigan nishonda taqiq: %s" % m._cursor(fly, false))
+	m.world.selected = {minr.id: true}
+	var ot := Array(S.ore).find(Array(S.ore).max())
+	S.explored[ot] = 1
+	ok(m._cursor(null, false, U.to_screen((ot % S.W + 0.5) * 32, (ot / S.W + 0.5) * 32) - m.cam) == "harvest", "ruda ustida cho'kich")
+	m.world.selected = {}
+	ok(m._cursor(null, false) == "arrow" and m._cursor(minr, false) == "select", "tanlovsiz kursor")
+	m.world.selected = {bot.id: true}
+	ok(m._cursor(null, true) == "arrow", "panel ustida strelka")
+	for gone: Ent in [foe, fly, gren, minr]: gone.dead = true
 	S.mark_bld(hs, 0)
 	hs.dead = true
 	var eng := S.create_unit(0, "engineer", sc.x - 40, sc.y)
@@ -705,13 +722,13 @@ func _battle() -> void:
 	ok(car.kind == "scout_rocket", "mashina aylandi: " + car.kind)
 	m.world.selected = {car.id: true}
 	await _wait(0.3)
-	ok(m.side._act_btn.has("board"), "tushirish tugmasi")
-	await _hit(KEY_B)
-	ok(car.kind == "scout" and m.selected().size() == 2, "B: robot tushdi")
+	ok(not m.side._act_btn.deploy.disabled and not m.side._act_btn.has("board"), "D tugmasi bitta, tushirishga tayyor")
+	await _hit(KEY_D)
+	ok(car.kind == "scout" and m.selected().size() == 2, "D: robot tushdi")
 	await _wait(0.2)
-	await _hit(KEY_B)
+	await _hit(KEY_D)
 	_fast(4)
-	ok(car.kind == "scout_rocket", "B: robot chiqdi")
+	ok(car.kind == "scout_rocket", "D: robot chiqdi")
 	var i7 := 0
 	for k: String in DB.units:
 		if not DB.units[k].has("pilot"): continue
@@ -774,8 +791,23 @@ func _convenience(S: Sim, units: Array[Ent]) -> void:
 	Store.remove_game("3")
 	S.alert("sinov", S.starts[1].x * 32.0, S.starts[1].y * 32.0)
 	await _wait(0.2)
-	await _hit(KEY_V)
-	ok(m.cam.distance_to(c0) > 200, "voqea joyiga o'tish")
+	await _hit(KEY_SPACE)
+	ok(m.cam.distance_to(c0) > 200, "Probel: yangi voqea joyiga")
+	var c1: Vector2 = m.cam
+	await _hit(KEY_SPACE)
+	ok(m.cam.distance_to(c1) > 200, "Probel yana: tanlangan birliklarga")
+	var st0 := []
+	for q in 3:
+		await _hit(KEY_X)
+		st0.append(m._own_units()[0].stance)
+	ok(st0 == [Ent.HOLD, Ent.CEASE, Ent.HUNT], "X: joyida, o't ochmaydi, odatdagi: %s" % [st0])
+	var c2: Vector2 = m.cam
+	m.center_on(S.starts[1].x * 32.0, S.starts[1].y * 32.0)
+	await _hit(KEY_H, false, true)
+	ok(m.cam.distance_to(c2) > 200 and m._own_units().all(func(u: Ent) -> bool: return u.order != "idle"), "Shift+H: birliklar bazaga, kamera joyida")
+	for u: Ent in m._own_units(): S.order_stop(u)
+	await _hit(KEY_H)
+	ok(m.cam.distance_to(c2) < 900, "H: kamera bazada")
 	var hv := S.create_unit(0, "harvester", units[0].x + 40, units[0].y)
 	hv.hs = "idle"
 	await _hit(KEY_N)
@@ -816,7 +848,7 @@ func _convenience(S: Sim, units: Array[Ent]) -> void:
 	await _hit(KEY_G)
 	await _wait(0.2)
 	ok(m.tool == "repair" and m.side._tool_btn.repair.button_pressed, "G: ta'mir rejimi")
-	ok(Input.get_current_cursor_shape() in m.TOOL_CURSOR.repair, "kursor kalitga aylandi")
+	ok(m.cursor_now.begins_with("repair") and Input.get_current_cursor_shape() in Cursors.SLOTS, "kursor kalitga aylandi: %s %d" % [m.cursor_now, Input.get_current_cursor_shape()])
 	await _click(MOUSE_BUTTON_LEFT, at)
 	ok(rd.repairing and m.tool == "repair", "bosilgan bino ta'mirlanmoqda, rejim yoniq")
 	_shot("tamir")
@@ -824,9 +856,9 @@ func _convenience(S: Sim, units: Array[Ent]) -> void:
 	ok(m.tool == "", "o'ng tugma rejimni tugatdi")
 	await _click(MOUSE_BUTTON_LEFT, m.side._tool_btn.sell.get_global_rect().get_center())
 	await _wait(0.2)
-	ok(Input.get_current_cursor_shape() == Input.CURSOR_ARROW, "panel ustida oddiy kursor")
+	ok(Input.get_current_cursor_shape() == Input.CURSOR_ARROW, "panel ustida oddiy kursor: %s %d" % [m.cursor_now, Input.get_current_cursor_shape()])
 	await _move(at)
-	ok(m.tool == "sell" and Input.get_current_cursor_shape() in m.TOOL_CURSOR.sell, "sotish tugmasi va kursori")
+	ok(m.tool == "sell" and m.cursor_now.begins_with("sell"), "sotish tugmasi va kursori")
 	var ps := S.create_building(1, "power", S.starts[0].x - 5, S.starts[0].y + 10)
 	ps.seen = true
 	m._tool_click(U.to_screen(ps.x, ps.y) - m.cam)

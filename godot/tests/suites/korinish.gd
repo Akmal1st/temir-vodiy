@@ -8,6 +8,7 @@ const TESTS := {
 	mavzular = KERAK,
 	ormon_detallari = KERAK,
 	koprik_uslubi = KERAK,
+	kursorlar = KERAK,
 	kesim_jadvali = KERAK,
 	yollar = KERAK,
 	effektlar = KERAK,
@@ -686,6 +687,7 @@ func koprik_uslubi() -> void:
 				w.look = Look.of(q[1])
 				w._draw_bridge(pen, q2)
 				ok(pen.idx.size() / 3 > (1000 if q2 == e else 400) and pen.pts.size() == pen.cols.size(), "%s: detal kam, %d" % [st, pen.idx.size() / 3])
+			for q3 in w._lamp_spots(e): ok(q3.distance_to(U.to_screen(e.x, e.y)) < 40 * (e.w + e.h), "fonar ko'prikdan uzoqda")
 			ok(st == {14: "brick", 15: "log", 17: "wood"}.get(q[0], st), "%s: %s" % [q, st])
 		if q[0] == 13: for x in 60: 
 			var e := Ent.new()
@@ -722,3 +724,16 @@ func kesim_jadvali() -> void:
 				cut += int(want != v)
 		ok(bad == 0 and cut > 100, "tur %d: xato %d, kesilgan %d" % [g, bad, cut])
 		S.close()
+
+## Har amalning o'z kursori bor: rasmi to'liq, uchi rasm ichida, xirasi asosiysidan farq qiladi
+func kursorlar() -> void:
+	var seen := {}
+	for id: String in Cursors.names() + DB.c.COLONIES.map(func(q: Dictionary) -> String: return q.perks.support.id):
+		var c := Cursors.of(id)
+		var im: Image = (c[0] as Texture2D).get_image()
+		ok(im.get_size() == Vector2i(28, 28) and not im.is_invisible(), "kursor rasmi: " + id)
+		ok(Rect2(0, 0, 28, 28).has_point(c[1]), "kursor uchi: " + id)
+		ok(not seen.has(im.get_data()), "bir xil kursor: " + id)
+		seen[im.get_data()] = true
+	for id: String in ["move", "enter", "repair", "sell", "boost"]:
+		ok((Cursors.of(id)[0] as Texture2D).get_image().get_data() != (Cursors.of(id + "-")[0] as Texture2D).get_image().get_data(), "xira kursor: " + id)

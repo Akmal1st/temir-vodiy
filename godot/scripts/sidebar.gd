@@ -659,27 +659,25 @@ func _refresh_actions(sel: Array[Ent]) -> void:
 		else: b = e
 	var own := sel.filter(func(e: Ent) -> bool: return e.owner == 0 and e.is_unit)
 	if units:
-		# har tur va holatdan bittasi yetadi: katta guruhda hamma juftlik tekshirilmaydi
-		var uniq := {}
-		for e: Ent in own: uniq[[e.kind, e.garrison.is_empty(), e.owner]] = e
-		var some: Array = uniq.values()
-		var crew := own.any(func(v: Ent) -> bool: return not v.garrison.is_empty())
-		var up := some.any(func(v: Ent) -> bool: return some.any(func(u: Ent) -> bool: return Combat.can_board(u, v)))
-		var special := ["deploy", "armor", "Örnaşiş: Android, artilleriya yoki Köçma ştab uçun (D)", "D", GOLD, false, true]
-		if own.any(func(e: Ent) -> bool: return e.kind == "mcv"): special = ["deploy", "deploy", "Ştabni joylaştiriş (D)", "D", GOLD, false, false]
-		elif own.any(func(e: Ent) -> bool: return e.def.has("dig")):
-			special = ["deploy", "armor", ("Androidlar örnaşsin: qalqon ortida kuçli otadi, yurmaydi (D)" if own.any(func(e: Ent) -> bool: return e.kind == "rifle") else "Artilleriya ötirsin: uzoqroqqa otadi, yurmaydi (D)"), "D", GOLD, not own.any(func(e: Ent) -> bool: return e.def.has("dig") and not e.dug), false]
+		var special: Array = ["deploy", "armor", "Maxsus amal: örnaşiş, maşinaga çiqiş va tuşiş, ştabni joylaştiriş (D)", "D", GOLD, false, true]
+		match Sim.special(own):
+			"deploy": special = ["deploy", "deploy", "Ştabni joylaştiriş (D)", "D", GOLD, false, false]
+			"board": special = ["deploy", "board", "Robotlar maşinalarga çiqsin (D)", "D", GOLD, false, false]
+			"unload": special = ["deploy", "unboard", "Robotni maşinadan tuşiriş (D)", "D", GOLD, false, false]
+			"dig": special = ["deploy", "armor", ("Androidlar örnaşsin: qalqon ortida kuçli otadi, yurmaydi (D)" if own.any(func(e: Ent) -> bool: return e.kind == "rifle") else "Artilleriya ötirsin: uzoqroqqa otadi, yurmaydi (D)"), "D", GOLD, not own.any(func(e: Ent) -> bool: return e.def.has("dig") and not e.dug), false]
+		var all := func(st: int) -> bool: return own.all(func(e: Ent) -> bool: return e.stance == st)
+		var stance: Array = ["stance", "hold", "Holat: odatdagi. Bosing: joyida turadi, faqat yetgan nişonga otadi (X)", "X", BLUE, false, false]
+		if all.call(Ent.HOLD): stance = ["stance", "hold", "Holat: joyida turadi. Bosing: buyruqsiz öt oçmaydi (X)", "X", BLUE, true, false]
+		elif all.call(Ent.CEASE): stance = ["stance", "cease", "Holat: buyruqsiz öt oçmaydi. Bosing: odatdagi holat (X)", "X", Color("ff8a5a"), true, false]
 		# buyruq, ikonka, tooltip, harf, rang, yoqiqmi, xirami. Har buyruqning o'z katagi bor: tanlov o'zgarsa ham joyidan siljimaydi
 		a = [["amove", "amove", "Hujumkor yuriş: yölda uçragan duşmanga otadi (A)", "A", Color("ff8a5a"), false, false],
 			["patrol", "patrol", "Patrul: hozirgi joy va nuqta orasida (Z), Shift: yana nuqta", "Z", BLUE, false, false],
 			["stop", "stop", "Töxtaş, navbatni bekor qiliş (S)", "S", RED, false, false],
 			special,
-			["board", "unboard" if crew and not up else "board", "Robotni maşinadan tuşiriş (B)" if crew and not up else "Robotlar maşinalarga çiqsin (B)", "B", GOLD, false, not up and not crew],
-			["hold", "hold", "Joyida tur: faqat yetgan nişonga otadi (X)", "X", BLUE, own.all(func(e: Ent) -> bool: return e.stance == Ent.HOLD), false],
-			["cease", "cease", "Öt oçma: buyruqsiz otmaydi (C)", "C", Color("ff8a5a"), own.all(func(e: Ent) -> bool: return e.stance == Ent.CEASE), false],
-			["march", "march", "Saf: guruh teng tezlikda yuradi (F)", "F", GREEN, march, false],
 			["kind", "select", "Şu turdagi hamma birlikni tanlaş (Tab)", "Tab", GREEN, false, false],
-			["home", "building", "Ştabga qaytiş: tanlangan birliklar bazaga yuradi (J)", "J", GREEN, false, false]]
+			stance,
+			["march", "march", "Saf: guruh teng tezlikda yuradi (F)", "F", GREEN, march, false],
+			["home", "building", "Ştabga qaytiş: tanlangan birliklar bazaga yuradi (Shift+H)", "+H", GREEN, false, false]]
 	elif b:
 		if b.kind == "house":
 			if not b.garrison.is_empty(): a = [["evac", "evac", "Robotlarni çiqariş", "", GOLD]]

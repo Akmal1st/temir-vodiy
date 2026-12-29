@@ -1,3 +1,13 @@
+# Temir Vodiy 2.10.1: yangiliklar
+
+- **Köpriklar batafsilroq:** fonarlar, feruza gumbaz va koşin, qum qoplari, osilgan ötlar, soya, suvdagi aks. Tunda fonarlar yonadi.
+- **Kursorlar:** har amalning öz ikonkasi bor, bosilsa nima böliş oldindan körinadi.
+- **Kamroq tugma:** törtta tugma böşadi (B, C, J, V).
+  - **D:** örnaşiş, maşinaga çiqiş va tuşiş, ştabni joylaştiriş
+  - **X:** holatlarni almaştiradi: joyida turiş, öt oçmaslik, odatdagi
+  - **Probel:** yangi voqea joyiga, yana bosilsa tanlangan birliklarga ötadi
+  - **H:** kamera bazaga ötadi, **Shift+H:** birliklar bazaga qaytadi
+
 # Temir Vodiy 2.10.0: yangiliklar
 
 2.9.0 dan keyingi hamma özgarişlar.

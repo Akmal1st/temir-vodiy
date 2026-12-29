@@ -3,6 +3,7 @@ extends "res://tests/suite.gd"
 
 const TESTS := {
 	ornashish = KERAK,
+	maxsus_amal = KERAK,
 	artilleriya_otirishi = KERAK,
 	energiya = KERAK,
 	relsli_top = KERAK,
@@ -1084,4 +1085,25 @@ func qoya() -> void:
 	ai.S.vis[1].fill(1)
 	ai._rocks([gun] as Array[Ent])
 	ok(ai.used.get("rocks", 0) == 1 and gun.target < 0, "raqib qoyani urmadi")
+	S.close()
+
+## Bitta `D` tugmasi: tanlovga qarab to'g'ri amalni tanlaydi
+func maxsus_amal() -> void:
+	var S := Sim.new(7, 74, 0, "normal", "", "", true, true, 13)
+	var c := S.starts[0] * 32
+	var mk := func(kind: String, k: int) -> Ent: return S.create_unit(0, kind, c.x + 60 + k * 30, c.y + 120)
+	var rifle: Ent = mk.call("rifle", 0)
+	var rocket: Ent = mk.call("rocket", 1)
+	var car: Ent = mk.call("scout", 2)
+	var tank: Ent = mk.call("ltank", 3)
+	ok(Sim.special([tank]) == "" and Sim.special([]) == "", "tankda maxsus amal yo'q")
+	ok(Sim.special([rifle, tank]) == "dig" and Sim.special([mk.call("arty", 4)]) == "dig", "o'rnashish")
+	ok(Sim.special([rocket, car]) == "board", "mashinaga chiqish")
+	ok(Sim.special([mk.call("mcv", 5), rifle, rocket, car]) == "deploy", "shtab birinchi")
+	Combat._board(S, rocket, car)
+	rocket.dead = true
+	ok(Sim.special([car, tank]) == "unload", "mashinadan tushish")
+	ok(Sim.special([car, rifle]) == "dig", "o'rnashtirganda robotlar tushib qolmaydi")
+	rifle.dug = true
+	ok(Sim.special([rifle, mk.call("scout", 6)]) == "dig", "o'rnashgani mashinaga chiqmaydi, avval turadi")
 	S.close()

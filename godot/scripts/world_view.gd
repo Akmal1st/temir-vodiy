@@ -1663,6 +1663,7 @@ func _draw_glow() -> void:
 	_draw_flames()
 	_draw_orbs()
 	_draw_flares()
+	if look.glow > 0.05: for e in _yard_e: if e.kind == "bridge" and e.hp >= e.def.hp * 0.5: for q in _lamp_spots(e): _spill(q, 34, look.glow * 0.7)
 	for it in _ground:
 		var e := it.e
 		if e == null: continue
@@ -2960,6 +2961,7 @@ func _masonry(n: Pen, e: Ent, L: int, B: int, at: Callable, quad: Callable, face
 	var soil := Color(look.sand[0]).lerp(Color("8a6844"), 0.35)
 	quad.call(-14.0, L + 14.0, 5.0, B - 5.0, 0.0, soil)
 	for v: float in [B * 0.34, B * 0.66]: quad.call(-14.0, L + 14.0, v - 4, v + 4, 0.0, soil.darkened(0.13))
+	var pal := _trim(m, look.wood.map(func(c: String) -> Color: return Color(c)))
 	for v: float in [B * 0.34, B * 0.66]:   # g'ildirak izi: ikki qirrasi va ko'ndalang tish izlari
 		for k in int((L + 28) / 3.0):
 			var u := -14 + k * 3.0
@@ -2985,6 +2987,7 @@ func _masonry(n: Pen, e: Ent, L: int, B: int, at: Callable, quad: Callable, face
 				var g := Color(look.grass[1]).darkened(0.15 * (k % 2))
 				n.dot(q - Vector2(0, 1), g, 1, 2)
 				n.dot(q + Vector2(1, -2), g.lightened(0.18), 1, 2)
+	_deck_shade(n, at, -10.0, L + 10.0, 5.0, B - 5.0, 7.0)
 	if hurt:
 		for k in 3:
 			var c := Vector2(L * (0.2 + 0.3 * k), B * (0.3 + 0.4 * U.hash2(k, e.tx, 356)))
@@ -3017,7 +3020,120 @@ func _masonry(n: Pen, e: Ent, L: int, B: int, at: Callable, quad: Callable, face
 			k += 1
 	n.draw_line(at.call(-14, B, 7), at.call(L + 14, B, 7), (m[1] as Color).lightened(0.2), 1.0)
 	n.draw_line(at.call(-14, 0, 7), at.call(L + 14, 0, 7), Color(ink, 0.7), 1.0)
-	for v: float in [0.0, B - 5.0]: for u: float in [-18.0, L + 10.0]: _pillar(n, at, quad, face, u, v - 1.5, m)
+	var feet := []
+	for k in cnt + 1: feet.append(clampf(bay * k, 1.0, L - 1.0))
+	if style == "brick":   # koshin: feruza va oq naqsh, tirgak ustida ravoqcha
+		face.call(-14.0, L + 14.0, B + 1.2, 0.0, 5.5, Color("1f4f7a"))
+		for k in int((L + 28) / 6.0):
+			var u := -14 + k * 6.0
+			if hurt and U.hash2(k, e.tx + e.ty, 484) > 0.6:
+				face.call(u, u + 6, B + 1.2, 0.0, 5.5, m[2] if k % 2 else m[0])
+				continue
+			n.draw_colored_polygon(PackedVector2Array([at.call(u, B + 1.2, 2.8), at.call(u + 3, B + 1.2, 5.3), at.call(u + 6, B + 1.2, 2.8), at.call(u + 3, B + 1.2, 0.3)]), Color("37b3b0"))
+			n.dot(at.call(u + 3, B + 1.2, 3.4), Color("f3ead0"), 2, 2)
+			n.dot(at.call(u, B + 1.2, 4.6), Color("e0b04a"))
+			n.dot(at.call(u, B + 1.2, 1.2), Color("7fdcd2"))
+		for z: float in [0.0, 6.0]: n.draw_line(at.call(-14, B + 1.2, z), at.call(L + 14, B + 1.2, z), Color("f0dcae") if z > 1 else ink, 1.0)
+	else:
+		for k in int(L / 26.0) + 1:   # suv tarnovi va tomchilari
+			var o: Vector2 = at.call(8 + k * 26.0, B + 2, -2)
+			if feet.any(func(f: float) -> bool: return absf(f - 8 - k * 26.0) < 12): continue
+			n.draw_rect(Rect2(o.round() - Vector2(2, 1), Vector2(5, 4)), ink)
+			n.draw_rect(Rect2(o.round() - Vector2(1, 1), Vector2(3, 2)), m[1])
+			for q in 3: n.dot(o + Vector2(0, 5 + q * 4), Color("bfe3ee", 0.8 - q * 0.2), 1, 2)
+		if drip_(): for k in 5:   # devordan osilib o'sgan o't, gullari bilan
+			var h := U.hash2(k, e.tx * 5 + e.ty, 485)
+			var u := -10 + (k + h * 0.7) * (L + 16) / 5.0
+			var o: Vector2 = at.call(u, B + 1, 7)
+			for q in int(6 + h * 11):
+				var side := roundi(sin(q * 0.9 + h * 6) * 1.6)
+				n.dot(o + Vector2(side, q * 1.6), pal.g if q % 2 else pal.G, 3 if q < 5 else 2, 2)
+				if q % 4 == 2: n.dot(o + Vector2(side + (2 if q % 8 == 2 else -2), q * 1.6), Color("f4e7ff") if h > 0.5 else Color("ffd65c"), 2, 2)
+	_mirror(n, e, L, B, at, LOW - 1, m[0], feet)
+	_banks(n, e, L, B, at, LOW, pal, 2.2)
+	for v: float in [0.0, B - 5.0]: for u: float in [-18.0, L + 10.0]:
+		_pillar(n, at, quad, face, u, v - 1.5, m)
+		if style == "brick": n.art(at.call(u + 4, v + 2.5, 13), CUPOLA, pal.merged({T = Color("7fe0d4"), t = Color("2fa6a4"), d = Color("1b6f7c"), b = Color("2a62a0")}, true))
+	if style == "stone": for q in _lamp_spots(e): n.art(q + Vector2(0, 2), LAMP, pal.merged({g = Color("59616e"), d = Color("343a46")}, true))
+
+# Ko'prik jihozlari (piksel rasmlar): i — kontur, qolgani `_trim` dagi ranglar
+const LAMP := ["..ii..", ".iggi.", "igggdi", "iyYyoi", "iYWYyi", "iyYyoi", "igggdi", ".idgi.", "..gi.."]
+const CUPOLA := ["....y....", "....i....", "...iTi...", "..iTttii.", ".iTTttdi.", ".iTttddi.", "iTTtttddi", "iTtttdddi", "iwbwbwbwi", "iiiiiiiii"]
+const BAG := [".iiiiiii.", "iSSsssssi", "iSssssdsi", "issssdddi", ".iiiiiii."]
+const BARREL := [".iiiiii.", "iAaaaaci", "iiiiiiii", "iAAaaaci", "iggggggi", "iAAaaaci", "iAaaaaci", "iggggggi", "iAaaacci", ".iiiiii."]
+const SIGN := ["..iiiii..", ".iyyyyyi.", "iyyiyiyyi", "iyyiiiyyi", "iyyiyiyyi", ".iyyyyyi.", "..iiiii..", "...igi...", "...igi...", "...igi...", "...igi..."]
+const ROCK_ := ["...iiii..", "..iLLmmi.", ".iLLmmmdi", "iLLmmmddi", "iLmmmdddi", ".iiiiiii."]
+const REED := [".b...b...", ".b.g.b.g.", ".g.g.g.g.", "gg.gGg.Gg", ".g.GgG.g.", ".GgGgGgG.", "..GgGgG.."]
+const RING := [".iiiii.", "iwwrwwi", "iwiiiwi", "iri.iri", "iwiiiwi", "iwwrwwi", ".iiiii."]
+
+func _trim(m: Array, wood: Array) -> Dictionary:
+	var g := Color(look.grass[1])
+	return {i = Color(look.ink), g = g.darkened(0.12), G = g.lightened(0.18), b = Color("7a4e2c"), y = Color("f2b13c"), Y = Color("ffdc78"), W = Color("fffbe0"), o = Color("c97a2a"),
+		d = (m[2] as Color).darkened(0.1), L = m[1], m = m[0], w = Color("eef0e6"), r = Color("c8442e"), a = wood[1], A = wood[0], c = wood[2], S = Color("d8c398"), s = Color("b89f70")}
+
+## Ko'prik bo'ylab k-katakning old yoni suvmi
+func _wet_at(e: Ent, k: float) -> bool:
+	var x := e.tx + int(k) if e.w >= e.h else e.tx + e.w
+	var y := e.ty + e.h if e.w >= e.h else e.ty + int(k)
+	return x >= 0 and y >= 0 and x < S.W and y < S.H and S.terrain[y * S.W + x] == U.Ter.WATER
+
+## Fonarlar joyi: to'rt burchakdagi ustun uchi
+func _lamp_spots(e: Ent) -> Array[Vector2]:
+	var along := e.w >= e.h
+	var L := maxi(e.w, e.h) * T
+	var B := mini(e.w, e.h) * T
+	var st := span_style(e)
+	if st == "brick" or st == "steel": return []
+	var end := 14.0 if st == "stone" else 3.0 if st == "log" else 6.0
+	var out: Array[Vector2] = []
+	for v: float in ([2.5, B - 2.5] if st == "stone" else [0.0, B]): for u: float in [-end, L + end]:
+		out.append((U.to_screen(e.tx * T + u, e.ty * T + v) if along else U.to_screen(e.tx * T + v, e.ty * T + u)) - Vector2(0, 17 if st == "stone" else 16))
+	return out
+
+## Quyoshdan tushgan soya: orqa devor yoki panjara (balandligi h) yo'l ustiga soladi
+func _deck_shade(n: Pen, at: Callable, u0: float, u1: float, v: float, vmax: float, h: float, gaps := 0) -> void:
+	var f := Sprites.fall(h)
+	var axis: Vector2 = at.call(0.0, 1.0) - at.call(0.0, 0.0)
+	var way: Vector2 = at.call(1.0, 0.0) - at.call(0.0, 0.0)
+	var det := axis.x * way.y - axis.y * way.x
+	var dv := clampf((f.x * way.y - f.y * way.x) / det, 0.0, vmax - v)      # soya siljishi yo'l o'qlarida
+	var du := (axis.x * f.y - axis.y * f.x) / det
+	var c := Color(look.ink, 0.3)
+	if gaps == 0:
+		n.draw_colored_polygon(PackedVector2Array([at.call(u0, v), at.call(u1, v), at.call(u1 + minf(0, du), v + dv), at.call(u0 + maxf(0, du), v + dv)]), c)
+		return
+	n.draw_line(at.call(u0 + maxf(0, du), v + dv), at.call(u1 + minf(0, du), v + dv), c, 2.0)
+	for k in gaps + 1:
+		var u := lerpf(u0, u1, float(k) / gaps)
+		if u + du > u0 and u + du < u1: n.draw_line(at.call(u, v), at.call(u + du, v + dv), c, 2.0)
+
+## Suvdagi aks (to'lqinda uzilgan chiziqlar) va tirgak tagidagi ko'pik; jarda yo'q
+func _mirror(n: Pen, e: Ent, L: int, B: int, at: Callable, low: float, c: Color, feet: Array) -> void:
+	if S.terrain[(e.ty + e.h / 2) * S.W + e.tx + e.w / 2] != U.Ter.WATER: return
+	for r in 7:
+		for k in int(L / 7.0):
+			var h := U.hash2(k + r * 13, e.tx + e.ty * 3, 481)
+			if h < 0.25 + r * 0.07: continue
+			var u := 8 + k * 7.0 + h * 4
+			if u > L - 12: continue
+			n.draw_line(at.call(u, B, low - 3 - r * 2.6), at.call(minf(L - 6, u + 4 + h * 5), B, low - 3 - r * 2.6), Color(c if r % 2 else c.darkened(0.35), 0.42 - r * 0.05), 1.0)
+	for f: float in feet:
+		if f < 8 or f > L - 8: continue
+		for q in 7:
+			var h := U.hash2(q, int(f) + e.tx, 482)
+			var o: Vector2 = at.call(f - 10 + q * 3.2, B + 5, low + sin(q * 1.4) * 2)
+			n.dot(o, Color(0.93, 0.98, 1, 0.85 if h > 0.4 else 0.5), 2 + int(h * 3))
+
+## Qirg'oqdagi tosh, qamish va uyumlar: ko'prik yerga qo'yilgandek emas, joyiga o'rnashgandek ko'rinsin
+func _banks(n: Pen, e: Ent, L: int, B: int, at: Callable, low: float, pal: Dictionary, step := 5.0) -> void:
+	for side in 2:
+		for k in 4:
+			var h := U.hash2(k + side * 7, e.tx * 3 + e.ty, 483)
+			var u: float = -16 + k * step if side == 0 else L + 16 - k * step
+			var o: Vector2 = at.call(u, B + 3 + h * 4, low + 1)
+			if h > 0.5: n.art(o, ROCK_, pal)
+			elif drip_(): n.art(o, REED, pal)
+			else: n.dot(o, pal.d, 4, 2)
 
 ## Terim: har tosh yoki g'isht alohida — o'z tusi, yorug' usti, soya tagi, ora-orada ko'chgan joyi. p(u, z) — yuzadagi nuqta
 func _courses(n: Pen, p: Callable, u0: float, u1: float, z0: float, z1: float, style: String, m: Array, sd: int) -> void:
@@ -3128,7 +3244,31 @@ func _bailey(n: Pen, e: Ent, L: int, B: int, at: Callable, quad: Callable, face:
 			n.dot(at.call(-2 + k * 8.0, v, 1), STEEL[2])
 			if U.hash2(k, e.tx + int(v), 423) > 0.72: n.dot(at.call(k * 8.0, v, 1), Color("8a5230"), 2)   # zang
 	for v: float in [B * 0.34, B * 0.66]: quad.call(-4.0, L + 4.0, v - 3, v + 3, 0.0, Color(ink, 0.13))
+	_deck_shade(n, at, -4.0, L + 4.0, 3.0, B - 8.0, 13.0, maxi(2, int(L / 10)))
 	for v: float in [2.0, B - 1.0]: _truss(n, at, v, -4.0, L + 4.0, e, hurt, ink)
+	var pal := _trim([con, con.lightened(0.25), con.darkened(0.3)], wood)
+	for k in int(L / 12.0) + 1:   # truba va osilgan kabel
+		var a: Vector2 = at.call(k * 12.0 - 4, B + 3, -8)
+		var b: Vector2 = at.call(minf(L + 4, k * 12.0 + 8), B + 3, -8)
+		for q: Array in [[ink, 4.0], [Color("9a4a32"), 2.0]]: n.draw_line(a, b, q[0], q[1])
+		n.draw_line(a - Vector2(0, 1), b - Vector2(0, 1), Color("cf7a58"), 1.0)
+		n.draw_rect(Rect2(a.round() - Vector2(1, 2), Vector2(2, 5)), STEEL[1])
+	if not hurt: for k in maxi(1, int(L / 20.0)):
+		var seg := (L + 8.0) / maxi(1, int(L / 20.0))
+		var was: Vector2 = at.call(-4 + k * seg, B, 11)
+		for q in range(1, 7):
+			var o: Vector2 = at.call(-4 + (k + q / 6.0) * seg, B, 11 - 6 * sin(PI * q / 6.0))
+			n.draw_line(was, o, Color("20242a"), 1.0)
+			was = o
+	var feet := []
+	for k in range(1, piers + 1): feet.append(L * k / float(piers + 1))
+	_mirror(n, e, L, B, at, -22.0, STEEL[0], feet)
+	_banks(n, e, L, B, at, -10.0, pal)
+	for side in 2:   # qum qoplari: ikki uchida, uch qavat
+		var u: float = -13.0 if side == 0 else L + 13.0
+		for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, 2)]:
+			n.art(at.call(u, B + 2 - q.x * 6 - q.y * 3, q.y * 4 - 2), BAG, pal.merged({d = Color("8f784e")}, true))
+	n.art(at.call(L + 12, 3, 0), SIGN, pal.merged({g = STEEL[1]}, true))
 	for v: float in [2.0, B - 1.0]: for u: float in [-6.0, L + 6.0]:   # chetidagi ogohlantiruvchi ustun
 		var c: Vector2 = (at.call(u, v) as Vector2).round() - Vector2(3, 17)
 		n.draw_rect(Rect2(c - Vector2.ONE, Vector2(8, 20)), ink)
@@ -3204,6 +3344,20 @@ func _trestle(n: Pen, e: Ent, L: int, B: int, at: Callable, quad: Callable, face
 		n.dot(c + Vector2(0, 7), Color("8a8f96"), 2, 2)
 	_abutments(n, e, L, B, at, quad, face, Color(look.left).lerp(Color(look.rock[2]), 0.5))
 	for v: float in [B * 0.5, B]: log.call(at.call(-4, v, -5), at.call(L + 4, v, -5), 5.0)
+	var feet := []
+	for k in bents: feet.append(L * (k + 0.5) / bents)
+	_mirror(n, e, L, B, at, -22.0, wood[2], feet)
+	for k in bents:   # ustun tagidagi muz va qor uyumi (faqat suvda)
+		if not _wet_at(e, feet[k] / T): continue
+		var o: Vector2 = at.call(feet[k], B + 2, -22)
+		n.draw_colored_polygon(PackedVector2Array([o + Vector2(-13, 1), o + Vector2(-6, -2), o + Vector2(5, -3), o + Vector2(13, 0), o + Vector2(7, 4), o + Vector2(-7, 4)]), Color("b9d6ee"))
+		n.draw_polyline(PackedVector2Array([o + Vector2(-13, 1), o + Vector2(-6, -2), o + Vector2(5, -3), o + Vector2(13, 0)]), Color.WHITE, 1.0)
+		n.draw_line(o + Vector2(-4, 1), o + Vector2(3, 3), Color("7fa8cc"), 1.0)
+	for side in 2: for k in 5:   # tayanch ustidagi qor
+		var h := U.hash2(k + side * 5, e.tx + e.ty, 486)
+		var u: float = -14 + h * 6 if side == 0 else L + 6 + h * 6
+		quad.call(u, u + 5 + h * 4, B * k / 5.0 - 1, B * (k + 0.8) / 5.0, 1.0, snow)
+		n.draw_line(at.call(u, B * (k + 0.8) / 5.0, 1), at.call(u + 5 + h * 4, B * (k + 0.8) / 5.0, 1), Color("a9bcd6"), 1.0)
 	var cnt := int((L + 8) / 8)
 	for k in cnt:   # ko'ndalang g'o'lalar
 		var h := U.hash2(e.tx * 7 + k, e.ty, 363)
@@ -3238,6 +3392,7 @@ func _trestle(n: Pen, e: Ent, L: int, B: int, at: Callable, quad: Callable, face
 				var q: Vector2 = at.call(k * 5.0, B + 3, -6)
 				n.draw_line(q, q + Vector2(0, 2 + h * 5), Color("cfe4f7"), 1.0)
 				n.dot(q, snow, 3)
+	_deck_shade(n, at, 0.0, L, 1.0, B - 2.0, 12.0, maxi(2, int(L / 24)))
 	for v: float in [0.0, B]:
 		var m := maxi(2, int(L / 24))
 		for k in m + 1:
@@ -3256,6 +3411,7 @@ func _trestle(n: Pen, e: Ent, L: int, B: int, at: Callable, quad: Callable, face
 				n.draw_rect(Rect2(top + Vector2(-3, -17), Vector2(7, 3)), snow)
 				n.draw_rect(Rect2(top + Vector2(-3, -15), Vector2(7, 1)), Color("b4c6de"))
 			for q in 2: n.draw_rect(Rect2(top + Vector2(-3, -7 + q * 2), Vector2(6, 1)), Color("cbb184").darkened(0.15 * q))   # arqon
+	_fit_wood(n, e, L, B, at, wood, Color(look.left).lerp(Color(look.rock[2]), 0.5), hurt)
 
 ## Buzilgan arka: ikki chetda qolgan devor, singan tirgaklar va pastda uyum
 func _rubble(n: Pen, e: Ent, L: int, B: int, at: Callable, quad: Callable, face: Callable, style: String) -> void:
@@ -3441,6 +3597,7 @@ func _draw_bridge(n: Pen, e: Ent) -> void:
 		if h > 0.75: n.draw_colored_polygon(PackedVector2Array([at.call(u + w * 0.3, v1 - 3), at.call(u + w * 0.7, v1 - 3), at.call(u + w * 0.5, v1)]), ink)   # yorilgan uchi
 		for q: float in [6.0, B - 6.0]: n.draw_rect(Rect2((at.call(u + w * 0.45, q) as Vector2).round(), Vector2.ONE), ink)
 	for v: float in [B * 0.34, B * 0.66]: quad.call(0, L, v - 3, v + 3, 0, Color(ink, 0.1))   # g'ildirak izi
+	_deck_shade(n, at, 0.0, L, 1.0, B - 2.0, 11.0, maxi(2, int(L / 22)))
 	# panjara: orqada yog'och tutqich, oldinda osilgan arqon
 	var rope := Color("cbb184").lerp(wood[0], 0.3)
 	for v: float in [0.0, B]:
@@ -3464,6 +3621,30 @@ func _draw_bridge(n: Pen, e: Ent) -> void:
 			_stake(n, at.call(u, v), 12, 5, wood, ink)
 			for q in 3: n.draw_rect(Rect2((at.call(u, v) as Vector2).round() + Vector2(-3, -11 + q), Vector2(6, 1)), rope.darkened(0.14 * q))
 	_posts(n, L, B, at, ink, stone)
+	_fit_wood(n, e, L, B, at, wood, stone, hurt)
+
+## Yog'och ko'priklar jihozi: burchak fonarlari, orolda to'r, qutqaruv halqasi va bochka
+func _fit_wood(n: Pen, e: Ent, L: int, B: int, at: Callable, wood: Array, stone: Color, hurt: bool) -> void:
+	var pal := _trim([stone, stone.lightened(0.25), stone.darkened(0.3)], wood)
+	var iron := pal.merged({g = Color("59616e"), d = Color("343a46")}, true)
+	if span_style(e) == "wood":
+		var feet := []
+		for k in range(1, maxi(2, int(L / 32))): feet.append(L * k / float(maxi(2, int(L / 32))))
+		_mirror(n, e, L, B, at, -19.0, wood[2], feet)
+		_banks(n, e, L, B, at, -10.0, pal)
+		if not hurt:   # quritishga osilgan to'r
+			var u0 := L * 0.3
+			for k in 9:
+				var u := u0 + k * 2.6
+				var deep := 9 + 4 * sin(k * 1.1)
+				n.draw_line(at.call(u, B + 1, 8), at.call(u + 2, B + 1, 8 - deep), Color("e3d6b0", 0.8), 1.0)
+				n.draw_line(at.call(u + 2, B + 1, 8), at.call(u, B + 1, 8 - deep), Color("b9a77c", 0.8), 1.0)
+				if k % 2: n.dot(at.call(u, B + 1, 8 - deep), Color("d8643c"), 2, 2)
+			for z: float in [6.0, 2.0]: n.draw_line(at.call(u0, B + 1, z), at.call(u0 + 23, B + 1, z), Color("d0c090", 0.7), 1.0)
+		n.art(at.call(L - 8, B + 1, 0), RING, pal)
+	n.art(at.call(-11, 5, 0), BARREL, iron)
+	n.art(at.call(-12, 13, 0), BARREL, iron)
+	for q in _lamp_spots(e): if not hurt or U.hash2(int(q.x), int(q.y), 487) > 0.4: n.art(q, LAMP, iron)
 
 ## Tosh tayanchlar: egilgan qirg'oqni yopib, quruqlikka kirib turadi (ko'prik buzilsa ham qoladi)
 func _abutments(n: Pen, e: Ent, L: int, B: int, at: Callable, quad: Callable, face: Callable, stone: Color) -> void:
