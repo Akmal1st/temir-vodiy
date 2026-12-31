@@ -92,6 +92,10 @@ var _decals := Node2D.new()          # yerda yotadigan narsalar: ruda, vayrona, 
 var _still_shadows := Node2D.new()   # daraxt va qoyalarniki: faqat ro'yxati o'zgarganda chiziladi
 var _objects := Node2D.new()
 var _upper := Node2D.new()           # havodagilar
+var _clouds := Sprite2D.new()         # yer va obyektlar ustidan suzib o'tadigan bulut soyasi (faqat ko'rinish)
+const CLOUD_PX := 5.0                 # bulut rasmining bir pikseli ekranda
+const CLOUD_WIND := Vector2(11, 4)    # ekran pikseli / soniya
+static var _cloud_tex: ImageTexture
 var _glow := Node2D.new()
 var look := Look.of("")        # kun vaqti ranglari (Look)
 static var _glow_tex: GradientTexture2D
@@ -102,7 +106,7 @@ var _over := Node2D.new()
 ## Qatlamlar pastdan yuqoriga. Balandligi bor va yerda turgan har narsa `_objects` da, chuqurlik (x + y) tartibida bo'lsin:
 ## aks holda orqadagisi oldindagining ustiga chiqib qoladi
 func _init() -> void:
-	for n: Node2D in [terrain, _bridges, _marks, _sh_group, _decals, _objects, _upper, _glow, _fx, _fog, _over]: add_child(n)
+	for n: Node2D in [terrain, _bridges, _marks, _sh_group, _decals, _objects, _upper, _clouds, _glow, _fx, _fog, _over]: add_child(n)
 	_sh_group.add_child(_still_shadows)
 	_sh_group.add_child(_shadows)
 	_marks.material = DB.team_mat
@@ -125,6 +129,13 @@ func _init() -> void:
 	_upper.draw.connect(_draw_upper)
 	_over.draw.connect(_draw_over)
 	_fx.draw.connect(_draw_fx)
+	_clouds.centered = false
+	_clouds.texture = _cloud_image()
+	_clouds.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	_clouds.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_clouds.region_enabled = true
+	_clouds.scale = Vector2(CLOUD_PX, CLOUD_PX)
+	_clouds.visible = false
 	_fog.centered = false
 	_fog_mat.shader = preload("res://shaders/fog_show.gdshader")
 	_fog.material = _fog_mat
@@ -361,6 +372,7 @@ func refresh(p_view: Rect2, p_alpha: float) -> void:
 	view = p_view
 	alpha = p_alpha
 	clk = S.time + _time_lag()
+	_drift_clouds()
 	var big := view.grow_individual(150, 180, 150, 140)   # yonlari keng: ekrandan tashqaridagi obyektning uzun soyasi ham kiradi
 	_air.clear()
 	_yard.clear()
@@ -1860,7 +1872,33 @@ func set_quality(q: int) -> void:
 	quality = q
 	_sh_group.visible = q > 0
 	_glow.visible = q > 0
+	if q == 0: _clouds.visible = false
 	terrain.set_calm(q < 2)
+
+## Choksiz takrorlanadigan bulut dog'lari, qolgan grafikadek qirrali: ikki daraja, cheti nuqta-nuqta
+static func _cloud_image() -> ImageTexture:
+	if _cloud_tex: return _cloud_tex
+	var noise := FastNoiseLite.new()
+	noise.seed = 7
+	noise.frequency = 0.011
+	noise.fractal_octaves = 3
+	var src := noise.get_seamless_image(384, 384)
+	var img := Image.create(384, 384, false, Image.FORMAT_RGBA8)
+	for y in 384:
+		for x in 384:
+			var v := src.get_pixel(x, y).r + (0.012 if (x + y) % 2 == 0 else -0.012)
+			var a := 0.24 if v > 0.64 else (0.13 if v > 0.56 else 0.0)
+			img.set_pixel(x, y, Color(0.07, 0.08, 0.2, a))
+	_cloud_tex = ImageTexture.create_from_image(img)
+	return _cloud_tex
+
+## Tunda bulut soyasi yo'q, past sifatda ham
+func _drift_clouds() -> void:
+	_clouds.visible = quality > 0 and S.theme != "tun"
+	if not _clouds.visible: return
+	var from := view.position.floor()
+	_clouds.position = from
+	_clouds.region_rect = Rect2((from - (CLOUD_WIND * clk).floor()) / CLOUD_PX, view.size / CLOUD_PX + Vector2.ONE)
 
 var _lag := 0.0                        # effekt va o'qlar vaqtiga tuzatma: ular ham qadamlar orasida silliq yuradi
 var _bits := PackedVector2Array()      # uchqun va parchalar: hammasi bitta chaqiruvda chiziladi
