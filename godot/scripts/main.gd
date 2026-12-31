@@ -29,6 +29,12 @@ var _last_group := [0, 0]
 var _drag := Vector2.INF          # ramka boshi (ekran)
 var _pan := Vector2.INF           # o'ng/o'rta tugma bosilgan joy
 var _panned := false
+## Telefon boshqaruvi (faqat mobil qurilmada): bosish — buyruq, surish — xarita, bosib turib surish — ramka, ikki barmoq — bekor qilish
+var touch := OS.has_feature("mobile")
+var _tp := Vector2.ZERO        # barmoq tegkan joy
+var _tt := 0
+var _tmode := "off"            # "" hali aniq emas, "pan", "box", "wall", "off" — bu bosish hisobga olinmaydi
+var _tdouble := false
 var _pan_t := 0                   # tugma bosilgan vaqt (ms)
 var world := WorldView.new()
 var side := Sidebar.new()
@@ -56,6 +62,11 @@ func _ready() -> void:
 	# user://logs dagi jurnalning boshi: xato haqida yozganlar shu faylni yuborsa, qaysi dastur va kompyuter ekani ko'rinadi
 	print("Temir Vodiy %s | %s %s | %s | %s" % [ProjectSettings.get_setting("application/config/version"), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name(), Engine.get_version_info().string])
 	add_child(world)
+	if touch:
+		edge_scroll = false      # barmoq ko'tarilgan joy "kursor" bo'lib qoladi: chetida xarita o'zi surilib ketardi
+		get_tree().quit_on_go_back = false
+		# mayda tugmalar barmoqqa sig'sin: oyna balandligi ~720 nuqtaga keltiriladi
+		get_window().content_scale_factor = maxf(1.0, DisplayServer.window_get_size().y / 720.0)
 	Cursors.setup()
 	var ui := CanvasLayer.new()
 	add_child(ui)
@@ -164,6 +175,11 @@ func _warm_shaders() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_CLOSE_REQUEST: autosave()
+		# telefon: "orqaga" — Esc, orqa fonga o'tsa tizim yopib yuborishi mumkin
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if not _battle_job: _escape()
+		NOTIFICATION_APPLICATION_PAUSED:
+			if touch: autosave()
 		NOTIFICATION_EXIT_TREE:
 			_stop_demo()
 			# dastur yopilishidan oldin umumiy rasmlar bo'shatiladi, aks holda jurnalga "leaked" xatosi yoziladi
@@ -1307,6 +1323,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if S == null or menu.visible: return
 	if ev is InputEventMouseButton: _mouse_button(ev)
+	elif touch and ev is InputEventMouseMotion: _touch_move(ev)
 	elif ev is InputEventMouseMotion and _pan != Vector2.INF:
 		if ev.position.distance_to(_pan) > 6: _panned = true
 		if ev.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
@@ -1399,11 +1416,56 @@ func _box_select(a: Vector2, b: Vector2, add: bool) -> void:
 	var combat := list.filter(func(e: Ent) -> bool: return e.kind != "harvester" and e.kind != "mcv")
 	_select(list if combat.is_empty() else combat, add)
 
+## Barmoq sichqonchaning chap tugmasi bo'lib keladi (Godot taqlidi)
+func _touch_button(ev: InputEventMouseButton) -> void:
+	if ev.pressed:
+		_tp = ev.position
+		_tt = Time.get_ticks_msec()
+		_tdouble = ev.double_click
+		_tmode = ""
+		if placing == "wall":   # devor barmoq ostida chiziladi: surish xaritani siljitmasin
+			_tmode = "wall"
+			_left_down(ev)
+		return
+	var mode := _tmode
+	_tmode = "off"
+	if mode == "wall" or mode == "box": _left_up(ev)
+	elif mode == "":
+		var down := ev.duplicate() as InputEventMouseButton
+		down.pressed = true
+		down.double_click = _tdouble
+		_left_down(down)
+		_left_up(ev)
+
+func _touch_move(ev: InputEventMouseMotion) -> void:
+	if _tmode == "":
+		if ev.position.distance_to(_tp) < 14: return
+		if Time.get_ticks_msec() - _tt > HOLD_MS and placing == "" and tool == "":
+			_tmode = "box"
+			_drag = _tp
+		else:
+			_tmode = "pan"
+			cam -= ev.position - _tp
+			_clamp_cam()
+			return
+	if _tmode == "pan":
+		cam -= ev.relative
+		_clamp_cam()
+
+func _input(ev: InputEvent) -> void:
+	if not touch or S == null or menu.visible: return
+	if ev is InputEventScreenTouch and ev.pressed and ev.index == 1:
+		_tmode = "off"
+		_drag = Vector2.INF
+		world.wall_from = Vector2i(-1, -1)
+		if not _cancel_modes(): _select([])
+
 const HOLD_MS := 350   # shundan uzoq bosib turilgan o'ng tugma bekor qilmaydi
 func _mouse_button(ev: InputEventMouseButton) -> void:
 	match ev.button_index:
 		MOUSE_BUTTON_LEFT:
-			if ev.pressed: _left_down(ev)
+			if touch: _touch_button(ev)
+			elif ev.pressed: _left_down(ev)
 			else: _left_up(ev)
 		MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
 			if ev.pressed:

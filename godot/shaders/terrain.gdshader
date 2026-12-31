@@ -220,7 +220,8 @@ bool near_land(vec2 w, float d) {
 	return false;
 }
 // Uch pog'onali yumshoq dog'lar
-vec3 blot(vec3 q[3], float v) { return mix(mix(q[0], q[1], smoothstep(0.4, 0.43, v)), q[2], smoothstep(0.585, 0.615, v)); }
+// ranglar alohida uzatiladi: Adreno massiv parametrda qo'shni uniformlarni o'qib yuboradi (yerda ko'k dog'lar)
+vec3 blot(vec3 q0, vec3 q1, vec3 q2, float v) { return mix(mix(q0, q1, smoothstep(0.4, 0.43, v)), q2, smoothstep(0.585, 0.615, v)); }
 
 // s — ekrandagi nuqta (piksel kasri bilan), p — uning pikseli
 // Piksel donadorligi: o't tolasi, barg to'shami, shag'al. Faqat ichki yuzada, chegaraga ta'sir qilmaydi
@@ -387,19 +388,20 @@ vec3 ground(vec2 s, ivec2 p, int m, float pick, float face, inout float sea) {
 	}
 	vec3 earth = vec3(0.0);
 	if (sl > 0 || path > 0.0 || (t == 1 && coral < 0.5) || (t == 0 && desert)) {
-		vec3 q3[3] = sand;
-		if (desert && sl == 0) q3 = grass;
+		// massivni uniformdan butunligicha nusxalamang: Adreno (Android) shader tayyorlayotganda dastur qulaydi
+		bool sandy = desert && sl == 0;
+		vec3 q3[3] = { sandy ? grass[0] : sand[0], sandy ? grass[1] : sand[1], sandy ? grass[2] : sand[2] };
 		earth = soil(s, p, a, b, q3, sl > 0 ? 0.26 : path > 0.0 ? 0.16 : crumble(w, h0, a, b, plain) * (t == 0 ? 0.8 : 1.0));
 	}
-	if (t == 0) col = desert ? earth : blot(grass, v);   // cho'lda hamma yer qum
-	else if (t == 3) col = blot(rock, v);
-	else if (t == 4) col = blot(forest, v);
+	if (t == 0) col = desert ? earth : blot(grass[0], grass[1], grass[2], v);   // cho'lda hamma yer qum
+	else if (t == 3) col = blot(rock[0], rock[1], rock[2], v);
+	else if (t == 4) col = blot(forest[0], forest[1], forest[2], v);
 	else if (t == 1) {
 		// tuproqli yer (foydalanuvchi qarori: g'ishtga o'xshash tosh yo'lak o'rniga); orollarda oqish qum
 		float hp = hash(p.x, p.y, 45), hc = hash(p.x / 3, p.y / 2, 9);
 		if (coral > 0.5) {
 			paved = 1.0;
-			col = blot(sand, v) * (hp > 0.93 ? 1.06 : hp < 0.07 ? 0.93 : 1.0) * (fract((s.y + b.g * 16.0) / 6.0 + a.g * 3.0) < 0.2 ? 0.965 : 1.0);   // shamol izlari
+			col = blot(sand[0], sand[1], sand[2], v) * (hp > 0.93 ? 1.06 : hp < 0.07 ? 0.93 : 1.0) * (fract((s.y + b.g * 16.0) / 6.0 + a.g * 3.0) < 0.2 ? 0.965 : 1.0);   // shamol izlari
 			if (n2 > 0.63 && hp > 0.35) col = mix(col, grass[2], 0.55);
 		} else {
 			// maysa to'da-to'da kirib kelgan: chegarasi piksel bilan aralashadi
@@ -407,7 +409,7 @@ vec3 ground(vec2 s, ivec2 p, int m, float pick, float face, inout float sea) {
 			paved = drip == 0.0 || n1 + (ch - 0.5) * 0.16 + (hp - 0.5) * 0.07 > slab - 0.07 ? 1.0 : 0.0;
 			vec3 d = earth;
 			if (n2 > 0.68 && hp > 0.45) d = mix(d, grass[1], 0.6);                                // siyrak o't
-			col = paved > 0.5 ? d : blot(grass, v - 0.06);
+			col = paved > 0.5 ? d : blot(grass[0], grass[1], grass[2], v - 0.06);
 		}
 	} else if (t == 2) {
 		// chuqurlik pog'onalari chetga parallel tekis chiziqlar; ichida to'q va och dog'lar
