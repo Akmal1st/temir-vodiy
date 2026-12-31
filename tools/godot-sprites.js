@@ -1,5 +1,5 @@
 // Sprite va ikonkalarni yangi uslubda qayta yasaydi: data/atlas*.png, sprites.json, icons.png.
-//   node tools/godot-sprites.js [--model=arxiv.tar.gz yoki papka] [--korish=rasm.png kalit kalit ...] [--ikonka=1: faqat ikonkalar, tayyor tasvirlardan] [--tasvirsiz=1: faqat atlas va soyalar] [--tasvir=papka: faqat 256x256 tasvirlar, papkaga oddiy nusxasi bilan; --faqat=ltank,hq — shulardan tanlanganlari]
+//   node tools/godot-sprites.js [--model=arxiv.tar.gz yoki papka] [--korish=rasm.png kalit kalit ...] [--ikonka=1: faqat ikonkalar, tayyor tasvirlardan] [--tasvirsiz=1: faqat atlas va soyalar] [--keshsiz=1: hamma kadr boshidan; kesh dist/sprite-kesh da] [--tasvir=papka: faqat 256x256 tasvirlar, papkaga oddiy nusxasi bilan; --faqat=ltank,hq — shulardan tanlanganlari]
 // Texnika modellari tools/godot-vehicles.js da, qolgan voksel modellar loyihada emas, arxivda turadi (AGENTS.md, "Grafika va ovoz manbasi"); bu yerda faqat uslub.
 // Har model 3x kattalikda chuqurlik/material/normal qatlamlariga chiziladi, bo'yaladi, keyin 3x3 o'rtacha bilan kichraytiriladi.
 // Alfa ma'nosi (team.gdshader va Sprites.decode shuni o'qiydi):
@@ -308,6 +308,24 @@ function list(ctx) {
 }
 const draw = ([key, make, ang, o]) => make ? render(make(), ang, { deep: 1, ...o }) : o();
 
+// ---------- Kesh: modeli, burchagi va sozlamasi o'zgarmagan kadr qayta chizilmaydi ----------
+// Iz: shu fayl va godot-nature.js matni + kalit + voksel model + sozlama. Ulardan biri o'zgarsa, kadr qaytadan chiziladi.
+const KESH = path.join(__dirname, '../dist/sprite-kesh'), sha = () => require('crypto').createHash('sha1');
+let SRC = null;
+function frame([key, make, ang, o], useCache) {
+  LIGHT = DAY; const m = make && make(); let f = null;
+  if (useCache) {
+    SRC = SRC || sha().update(fs.readFileSync(__filename)).update(fs.readFileSync(path.join(__dirname, 'godot-nature.js'))).digest('hex');
+    const h = sha().update(SRC).update(JSON.stringify([key, ang, make ? o : null, m ? [m.sx, m.sy, m.sz, m.k, m.ox, m.oy, m.ant] : null])); if (m) h.update(m.v);
+    f = path.join(KESH, h.digest('hex'));
+    try { return require('v8').deserialize(zlib.inflateRawSync(fs.readFileSync(f))); } catch { /* keshda yo'q yoki buzilgan */ }
+  }
+  const p = make ? render(m, ang, { deep: 1, ...o }) : o(); LIGHT = DUSK; const e = draw([key, make, ang, o]); LIGHT = DAY;
+  const out = [trim(p), trim(e), p.sh && p.sh.map(trim)];
+  if (f) { const t = `${f}.${process.pid}.${require('worker_threads').threadId}`; fs.writeFileSync(t, zlib.deflateRawSync(require('v8').serialize(out), { level: 1 })); fs.renameSync(t, f); }
+  return out;
+}
+
 // Bo'sh chetlarni kesish
 function trim(r) {
   if (!r) return null; let x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
@@ -416,7 +434,7 @@ if (!isMainThread) {
   const ctx = load(workerData.dir); TB = ctx.TB; M = TB.VX.M; NEWB = require('./godot-buildings.js')(TB); CARS3 = require('./godot-vehicles.js')(TB); DRESS = require('./godot-dress.js')(TB); MAIL = require('./godot-armour.js')(TB); LEG = require('./godot-legion.js')(TB, CARS3, NEWB, require('./godot-robots.js')(TB));
   sharpen(workerData.pics); if (workerData.pics) { const P = portraits(ctx), n = new Int32Array(workerData.next); let i; fs.mkdirSync(OUT + 'portraits', { recursive: true }); while ((i = Atomics.add(n, 0, 1)) < P.length) portrait(P[i], workerData.view); parentPort.postMessage('tasvirlar'); } else {
     const { J } = list(ctx); let i; const buf = new Int32Array(workerData.next);
-    while ((i = Atomics.add(buf, 0, 8)) < J.length) { const r = []; for (let k = i; k < Math.min(J.length, i + 8); k++) { LIGHT = DAY; const p = draw(J[k]); LIGHT = DUSK; const e = draw(J[k]); LIGHT = DAY; r.push([k, trim(p), trim(e), p.sh && p.sh.map(trim)]); } parentPort.postMessage(r); }
+    while ((i = Atomics.add(buf, 0, 8)) < J.length) { const r = []; for (let k = i; k < Math.min(J.length, i + 8); k++) r.push([k, ...frame(J[k], !workerData.keshsiz)]); parentPort.postMessage(r); }
   }
 } else (async () => {
   let dir = opt('model') || path.join(os.homedir(), 'Downloads/temir-vodiy-brauzer-arxiv.tar.gz'), tmp = null;
@@ -427,8 +445,9 @@ if (!isMainThread) {
     for (const k of want) { const j = J.find((q) => q[0] === k.replace('!', '')); if (!j) { console.log('yo\'q', k); continue; } const r = draw(j); over(im, W, 600, r, x + 55, y + 75, k.endsWith('!') && RED); x += 110; if (x > W - 110) { x = 0; y += 110; } }
     fs.writeFileSync(opt('korish'), png(W, 600, im));
   } else {
-    const next = new SharedArrayBuffer(4), got = [], run = (o) => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: { dir, next, ...o } }); w.on('message', (r) => Array.isArray(r) && got.push(...r)); w.on('error', no); w.on('exit', ok); });
+    const next = new SharedArrayBuffer(4), got = [], run = (o) => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: { dir, next, keshsiz: opt('keshsiz'), ...o } }); w.on('message', (r) => Array.isArray(r) && got.push(...r)); w.on('error', no); w.on('exit', ok); });
     const n = opt('ikonka') || opt('tasvir') ? 0 : 3, view = opt('tasvir') && path.resolve(opt('tasvir')); if (view) fs.mkdirSync(view, { recursive: true });
+    fs.mkdirSync(KESH, { recursive: true });
     if (!view) await Promise.all([...Array.from({ length: n }, () => run({}))]);
     if (!opt('ikonka') && !opt('tasvirsiz')) { const next = new SharedArrayBuffer(4); await Promise.all(Array.from({ length: 4 }, () => run({ pics: 1, next, view, only: opt('faqat') && opt('faqat').split(',') }))); }
     if (!view && !opt('tasvirsiz')) icons();   // tasvirlardan yasaladi, shuning uchun ulardan keyin
