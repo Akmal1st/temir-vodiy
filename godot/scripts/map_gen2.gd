@@ -263,14 +263,26 @@ func _solid(f: PackedInt32Array, m: int) -> PackedInt32Array:
 	return out
 
 ## Katak qiymati: blok burchagi uch qo'shnisi bir xil bo'lsa 45° kesiladi (leg: kesik o'lchami)
+var _axis := {}   # blok o'lchami -> [blok raqami, siljish, qator eni]
+
 func _smooth(f: PackedInt32Array, b: int, x: int, y: int, leg: int) -> int:
-	var k := _k(b)
-	var m := 2 * k + 1
-	var bx := _blk(x, b)
-	var by := _blk(y, b)
+	# blok raqami va blok ichidagi siljish o'q bo'yicha bir marta hisoblanadi (xarita kvadrat)
+	var t: Array = _axis.get(b, [])
+	if t.is_empty():
+		var k := _k(b)
+		var at := PackedInt32Array()
+		var off := PackedInt32Array()
+		for v in maxi(W, H):
+			at.append(_blk(v, b))
+			off.append(v - a - (at[v] - k) * b)
+		t = [at, off, 2 * k + 1]
+		_axis[b] = t
+	var m: int = t[2]
+	var bx: int = t[0][x]
+	var by: int = t[0][y]
 	var v := f[by * m + bx]
-	var dx := x - a - (bx - k) * b
-	var dy := y - a - (by - k) * b
+	var dx: int = t[1][x]
+	var dy: int = t[1][y]
 	if b / 2 - absi(dx) + b / 2 - absi(dy) > leg or dx == 0 or dy == 0: return v
 	var nx := bx + signi(dx)
 	var ny := by + signi(dy)
@@ -533,18 +545,27 @@ func _areas() -> PackedInt32Array:
 	lab.resize(N)
 	lab.fill(-1)
 	var n := 0
+	var q := PackedInt32Array()
+	q.resize(N)
+	var steps := PackedInt32Array([1, -1, W, -W])
 	for s in N:
 		if lab[s] >= 0 or terrain[s] == WATER or terrain[s] == EDGE: continue
-		var q := PackedInt32Array([s])
+		q[0] = s
+		var top := 1
 		lab[s] = n
-		while not q.is_empty():
-			var i := q[-1]
-			q.remove_at(q.size() - 1)
-			for d: int in [1, -1, W, -W]:
-				var j := _near(i, d)
-				if j < 0 or lab[j] >= 0 or terrain[j] == WATER or terrain[j] == EDGE or height[j] != height[i]: continue
+		while top > 0:
+			top -= 1
+			var i := q[top]
+			var x := i % W
+			var h := height[i]
+			for k in 4:
+				var j := i + steps[k]
+				if j < 0 or j >= N or lab[j] >= 0 or (k == 0 and x == W - 1) or (k == 1 and x == 0): continue
+				var tj := terrain[j]
+				if tj == WATER or tj == EDGE or height[j] != h: continue
 				lab[j] = n
-				q.append(j)
+				q[top] = j
+				top += 1
 		n += 1
 	return lab
 
@@ -660,6 +681,9 @@ func _plants(fields: Array[Array]) -> void:
 		_moist(kinds[2][0], false)
 	var free := PackedInt32Array()
 	free.resize(m * m)
+	# daraxt va qoyaga yopiq kataklar: balandlik, ruda, baza va konlar bu bosqichda o'zgarmaydi, bir marta hisoblanadi
+	var shut := PackedByteArray()
+	shut.resize(N)   # 0 — hali hisoblanmagan, 1 — bo'sh, 2 — yopiq
 	for q in kinds:
 		var c := _cut(q[0], V, q[1])
 		var on := PackedInt32Array()
@@ -669,13 +693,27 @@ func _plants(fields: Array[Array]) -> void:
 		_no_touch(on, m, free)
 		for i in (N if land == 3 or lop else N / 2 + 1):
 			if terrain[i] == EDGE or terrain[i] == WATER or ice[i] or not _smooth(on, V, i % W, i / W, 0): continue
-			var p := Vector2i(i % W, i / W)
 			if q[2] != SAND:
-				if terrain[i] == SAND and _shore(i) or ore[i] > 0 or _edge_near(i): continue
-				if starts.any(func(s: Vector2i) -> bool: return U.hyp(s.x - p.x, s.y - p.y) < 10): continue
-				if fields.any(func(f: Array) -> bool: return U.hyp(f[0] - p.x, f[1] - p.y) < f[2] + 1.5 or U.hyp(_twin(p).x - f[0], _twin(p).y - f[1]) < f[2] + 1.5): continue
+				if terrain[i] == SAND and _shore(i): continue
+				if shut[i] == 0: shut[i] = 2 if _shut(i, fields) else 1
+				if shut[i] == 2: continue
 			_set_t(i, q[2])
 	if land == 1: _palms(fields)
+
+func _shut(i: int, fields: Array[Array]) -> bool:
+	if ore[i] > 0 or _edge_near(i): return true
+	var x := i % W
+	var y := i / W
+	for s: Vector2i in starts:
+		var dx := s.x - x
+		var dy := s.y - y
+		if dx * dx + dy * dy < 100 and U.hyp(dx, dy) < 10: return true
+	var tw := _twin(Vector2i(x, y))   # Yarim orolda juftlik boshqa (MapGen3)
+	for f: Array in fields:
+		var r: float = f[2] + 1.5
+		if absf(f[0] - x) < r and absf(f[1] - y) < r and U.hyp(f[0] - x, f[1] - y) < r: return true
+		if absf(tw.x - f[0]) < r and absf(tw.y - f[1]) < r and U.hyp(tw.x - f[0], tw.y - f[1]) < r: return true
+	return false
 
 ## Voha: suv atrofidagi palmazor (qirg'oqning o'zi ochiq qoladi)
 func _palms(fields: Array[Array]) -> void:

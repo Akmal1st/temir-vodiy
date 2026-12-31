@@ -690,7 +690,7 @@ var _seen_t := 0.0
 var _calm_t := 0.0
 var _calm_need := 6.0
 func _pace(dt: float) -> void:
-	if S == null or paused or _loading or menu.visible or dt > 0.4:
+	if S == null or paused or _loading or menu.visible or dt > 0.4 or not world.terrain.done():   # yer hali chizilyapti: sifat pasaytirilmaydi
 		_late = 0
 		_seen_n = 0
 		_seen_t = 0
@@ -726,7 +726,11 @@ var _pick_turn := false
 func _scenery(dt: float) -> void:
 	talk.held = menu.visible or _loading
 	_wait_text.visible = _loading
-	if _loading: _wait_text.text = "Xarita tayyorlanmoqda %d%%" % roundi(world.terrain.progress() * 100)
+	# avval ekrandagi yer chiziladi, jang shundan keyin boshlanadi; qolgani o'yin davomida
+	if S:
+		world.terrain.focus = Rect2(cam - S.rect.position, _view_size()).grow(96)
+		world.terrain.easy = not _veil.visible
+	if _loading: _wait_text.text = "Xarita tayyorlanmoqda %d%%" % roundi(world.terrain.seen_part() * 100)
 	talk.position = Vector2(floorf((_view_size().x - talk.size.x) / 2), get_viewport().get_visible_rect().size.y - talk.size.y - 58)
 	if _look != S.theme:
 		_veil.visible = true
@@ -739,7 +743,7 @@ func _scenery(dt: float) -> void:
 		_share_map()
 		side.mini.start(S)
 		_radar.start(S)
-	elif _veil.visible and world.terrain.done():
+	elif _veil.visible and world.terrain.seen():
 		_veil.color.a = maxf(0, _veil.color.a - dt * (3.0 if _loading or _fast_veil else 1.2))
 		_fast_veil = _loading or _fast_veil and _veil.color.a > 0
 		_loading = false

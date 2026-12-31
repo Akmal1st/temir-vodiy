@@ -10,6 +10,9 @@ const ICE := 7   # shader uchun yer turi (Sim da GRASS + ice)
 const CHUNK := Vector2i(1024, 768)
 const SLOW := 36.0   # kadr bundan uzun bo'lsa (ms), tasma kichrayadi, aks holda asta kattalashadi
 const ROWS := 200.0  # eng baland tasma: narxi joyiga qarab 5 baravargacha farq qiladi, kattasi kadrni uzib qo'yadi
+const EASY := 48.0   # jang boshlangach (ekran tayyor): qolgani mayda tasmalarda, kadr uzilmasin
+var focus := Rect2()   # ekranning yer rasmidagi sohasi (main beradi): shu yerdagi bo'laklar avval chiziladi
+var easy := false
 var _todo: Array[Rect2i] = []   # hali chizilmagan bo'laklar
 var _parts: Array[Array] = []   # [SubViewport, sohasi]
 var _mats: Array[ShaderMaterial] = []
@@ -46,7 +49,8 @@ func _process(_dt: float) -> void:
 			_rows = maxf(24, _rows * 0.6)
 			_hush = 3
 		else: _rows = minf(ROWS, _rows * 1.08)
-	if _now.is_empty(): _now = _chunk(_todo.pop_front())
+	if easy: _rows = minf(_rows, EASY)
+	if _now.is_empty(): _now = _chunk(_next())
 	var r: Rect2i = _now.r
 	var n := mini(ceili(_rows), r.size.y - _now.y)
 	_now.rect.position.y = _now.y
@@ -57,6 +61,37 @@ func _process(_dt: float) -> void:
 	_drawn += n * r.size.x
 	if _now.y >= r.size.y: _now = {}
 	_wait = 2
+
+## Navbatdagi bo'lak: ekranga yaqinrog'i (kamera surilsa, navbat ham ko'chadi)
+func _next() -> Rect2i:
+	var best := 0
+	if focus.has_area():
+		var at := focus.get_center()
+		var score := INF
+		for k in _todo.size():
+			var r := Rect2(_todo[k])
+			var v := at.distance_squared_to(r.get_center()) - (1e12 if focus.intersects(r) else 0.0)
+			if v < score:
+				score = v
+				best = k
+	var out := _todo[best]
+	_todo.remove_at(best)
+	return out
+
+## Ekrandagi yer chizilib bo'ldimi (soha berilmagan bo'lsa — hammasi)
+func seen() -> bool:
+	if not focus.has_area(): return done()
+	if not _now.is_empty() and focus.intersects(Rect2(_now.r)): return false
+	return not _todo.any(func(r: Rect2i) -> bool: return focus.intersects(Rect2(r)))
+
+## Ekrandagi yerning chizilgan ulushi (yuklash yozuvi uchun)
+func seen_part() -> float:
+	var all := focus.intersection(Rect2(Vector2.ZERO, _size)).get_area()
+	if all <= 0: return progress()
+	var left := 0.0
+	for r in _todo: left += focus.intersection(Rect2(r)).get_area()
+	if not _now.is_empty(): left += focus.intersection(Rect2(_now.r)).get_area()
+	return clampf(1.0 - left / all, 0.0, 1.0)
 
 func progress() -> float:
 	return float(_drawn) / maxi(1, _size.x * _size.y)
@@ -188,6 +223,8 @@ func build(S: Sim) -> void:
 	_todo.clear()
 	_now = {}
 	_drawn = 0
+	focus = Rect2()
+	easy = false
 	_rows = 96
 	_hush = 3
 	_parts.clear()

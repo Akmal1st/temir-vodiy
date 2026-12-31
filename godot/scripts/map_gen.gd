@@ -410,15 +410,25 @@ func _reach(from: int) -> Array:
 	var q := PackedInt32Array([from])
 	seen[from] = 1
 	var n := 1
-	while not q.is_empty():
-		var i := q[-1]
-		q.remove_at(q.size() - 1)
-		for k: int in [1, -1, W, -W]:
-			var j := _near(i, k)
-			if j < 0 or seen[j] or terrain[j] >= 2 or not _step_ok(i, j): continue
+	# tez-tez chaqiriladi: qo'shni va o'tish tekshiruvi shu yerning o'zida
+	q.resize(N)
+	var top := 1
+	var steps := PackedInt32Array([1, -1, W, -W])
+	while top > 0:
+		top -= 1
+		var i := q[top]
+		var x := i % W
+		var h := height[i]
+		var r := ramp[i]
+		for k in 4:
+			var j := i + steps[k]
+			if j < 0 or j >= N or seen[j] or (k == 0 and x == W - 1) or (k == 1 and x == 0) or terrain[j] >= 2: continue
+			var d := height[j] - h
+			if d != 0 and (d > 1 or d < -1 or not (r or ramp[j])): continue
 			seen[j] = 1
 			n += 1
-			q.append(j)
+			q[top] = j
+			top += 1
 	return [n, seen]
 
 func _ravine_ok(x: int, y: int, well_set: Dictionary) -> bool:
