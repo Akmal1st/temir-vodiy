@@ -13,7 +13,7 @@ var badge := false       # yashil belgi: tayyor
 func _init(id: String, tip: String, size_ := Vector2(34, 30), color := Color("ddd3d8"), key := "") -> void:
 	icon_id = id
 	tint = color
-	hot = key
+	hot = "" if OS.has_feature("mobile") else key   # telefonda klaviatura yo'q
 	tooltip_text = tip
 	custom_minimum_size = size_
 	focus_mode = Control.FOCUS_NONE

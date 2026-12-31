@@ -543,7 +543,8 @@ func _draw_info() -> void:
 			Icons.put(_info, "lock", Vector2(5, 65), 12, Color("ffb070"))
 			_str(_info, Vector2(20, 76), why, 11, Color("ffb070"), W - 24)
 		return
-	if _sel.is_empty() and S.time > 60:
+	# telefonda sichqoncha va tugma eslatmalari yo'q: darhol qo'shin hisobi
+	if _sel.is_empty() and (S.time > 60 or OS.has_feature("mobile")):
 		_draw_summary(W)
 		return
 	if _sel.is_empty():

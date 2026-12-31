@@ -15,7 +15,7 @@ Bu fayl AI kod agentlari loyihada ishni davom ettirishi uchun yozilgan.
 2. **Faqat CC0 yoki ruxsat berilgan litsenziyali assetlar.** Hozir Kenney Smoke Particles (CC0, `godot/data/KENNEY-LICENSE.txt`), ovozlar uchun Kenney va rubberduck yozuvlari (CC0, `tools/yozuvlar/README.md`) va Jersey, Tiny5 shriftlari (OFL, `godot/data/fonts/`). Yangi asset litsenziyasini README'dagi "Grafika manbalari" ga yozing.
 3. **Eski saqlashlar buzilmasin.**
 4. Simulyatsiya (`sim.gd`, `combat.gd`, `economy.gd`, `ai.gd`) renderdan mustaqil; grafika kodi o'yin holatini o'zgartirmasin.
-5. **Android** (foydalanuvchi qarori, avvalgi "telefon yo'q" qoidasi bekor): sensorli boshqaruv `main.gd` `touch` (faqat mobil) — bosish buyruq, surish xarita, bosib turib surish ramka, ikki barmoq bekor. Kompyuterdagi boshqaruv o'zgarmasin.
+5. **Android** (foydalanuvchi qarori, avvalgi "telefon yo'q" qoidasi bekor): sensorli boshqaruv `main.gd` `touch` (faqat mobil) — bosish buyruq, surish xarita, bosib turib surish ramka, ikki barmoq bekor. Kompyuterdagi boshqaruv o'zgarmasin. Telefonda ekranning eng yuqori tezligi so'raladi (`_fast_screen`: 120 Hz, FPS o'zgarib turishi mumkin). Sinab rad etilgan: `thread_model=2` (qulaydi) va Vulkan `mobile` renderi (sekinroq). Panel `TOUCH_PANEL` baravar katta, klaviatura harflari va sichqoncha eslatmalari yo'q.
 6. Har o'zgarishdan keyin `npm test` (KERAK sinovlar, ~1 daqiqa); AI, xarita, yo'l topish o'zgarsa va relizdan oldin `npm run test:full`; ko'rinishga tegsa `npm run godot:shot` ham.
 
 ## Tuzilishi va qoidalari

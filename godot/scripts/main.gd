@@ -1,7 +1,9 @@
 extends Node
 ## Asosiy tsikl, kamera, sichqoncha va klaviatura boshqaruvi. Menyular: menu.gd
 
-const SIDE := 236.0
+const PANEL := 236.0
+const TOUCH_PANEL := 1.3   # telefonda panel kattaroq: tugmalar barmoqqa mos
+var SIDE := PANEL          # panel ekranda egallagan eni
 const T := U.TILE
 
 var S: Sim
@@ -65,6 +67,7 @@ func _ready() -> void:
 	if touch:
 		edge_scroll = false      # barmoq ko'tarilgan joy "kursor" bo'lib qoladi: chetida xarita o'zi surilib ketardi
 		get_tree().quit_on_go_back = false
+		_fast_screen()
 		# mayda tugmalar barmoqqa sig'sin: oyna balandligi ~720 nuqtaga keltiriladi
 		get_window().content_scale_factor = maxf(1.0, DisplayServer.window_get_size().y / 720.0)
 	Cursors.setup()
@@ -122,8 +125,13 @@ func _ready() -> void:
 	_pause.visible = false
 	ui.add_child(_pause)
 	ui.add_child(side)
-	side.anchor_left = 1; side.anchor_right = 1; side.anchor_bottom = 1
+	side.anchor_left = 1; side.anchor_right = 1
+	var zoom := TOUCH_PANEL if touch else 1.0
+	SIDE = roundf(PANEL * zoom)
+	side.scale = Vector2(zoom, zoom)
+	side.anchor_bottom = 1.0 / zoom   # kattalashtirilgach balandligi ekranga teng bo'lsin
 	side.offset_left = -SIDE
+	side.offset_right = PANEL - SIDE
 	side.theme = UiTheme.get_theme()
 	_radar.theme = side.theme
 	side.visible = false
@@ -172,6 +180,28 @@ func _warm_shaders() -> void:
 	await get_tree().create_timer(0.5).timeout
 	vp.queue_free()
 
+## Telefon o'yinga odatda 60 Hz beradi: ekran qila oladigan eng yuqori tezlikni so'raymiz. FPS o'zgarib turadi
+## (foydalanuvchi qarori), og'ir paytda tushadi.
+func _fast_screen() -> void:
+	if not touch or not Engine.has_singleton("AndroidRuntime"): return
+	var activity: Variant = Engine.get_singleton("AndroidRuntime").getActivity()
+	var ask := func() -> void:
+		var view: Variant = activity.getWindow().getDecorView()
+		var top := 60.0
+		for m: Variant in view.getDisplay().getSupportedModes(): top = maxf(top, m.getRefreshRate())
+		_surface_rate(view, top)
+	activity.runOnUiThread(Engine.get_singleton("AndroidRuntime").createRunnableFromGodotCallable(ask))
+
+## Oynaning chizish yuzasini topib (SurfaceView), unga tezlikni aytadi
+func _surface_rate(view: Variant, hz: float) -> void:
+	var cls: String = view.getClass().getName()
+	if cls.contains("SurfaceView") or cls.contains("RenderView"):
+		view.getHolder().getSurface().setFrameRate(hz, 0)
+		print("tezlik so'raldi: %d Hz (%s)" % [hz, cls])
+		return
+	if not view.has_java_method("getChildCount"): return
+	for i: int in view.getChildCount(): _surface_rate(view.getChildAt(i), hz)
+
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_CLOSE_REQUEST: autosave()
@@ -180,6 +210,7 @@ func _notification(what: int) -> void:
 			if not _battle_job: _escape()
 		NOTIFICATION_APPLICATION_PAUSED:
 			if touch: autosave()
+		NOTIFICATION_APPLICATION_RESUMED: _fast_screen()
 		NOTIFICATION_EXIT_TREE:
 			_stop_demo()
 			# dastur yopilishidan oldin umumiy rasmlar bo'shatiladi, aks holda jurnalga "leaked" xatosi yoziladi
