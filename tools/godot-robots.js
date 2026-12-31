@@ -333,6 +333,122 @@ module.exports = (TB) => {
     for (const [x, y, z] of [[1.5, 1, 4.2], [-2, -1.6, 3.4]]) R.ball(x, y, z, 0.45, M.fire);
     return R;
   };
+  // ---------- Yangi modellar: qiyofasi yangi spraytlardan, yurish va bo'yoq o'yinnikidan ----------
+  const walkFeet = (m, kind, walk, b, H, wy, mat, trim, amp = 1.8) => {
+    for (const s of [1, -1]) { const g = walk.p === undefined ? [s * walk * amp, 0] : step(kind, walk, s > 0 ? 0 : 0.5); leg(m, s, g[0], b, H, wy, mat, trim, g[1], walk.p === undefined ? null : hop(kind, walk)); }
+  };
+  const arm = (m, sho, el, hand, b, mat = G) => { m.limb(sho, el, 0.75 * b, 0.65 * b, M.dark); m.limb(el, hand, 0.65 * b, 0.5 * b, M.dark); m.limb(mix(el, hand, 0.06), mix(el, hand, 0.82), 1.05 * b, 0.8 * b, mat); m.joint(el, 0.75 * b); m.joint(hand, 0.55 * b); };
+  const antenna = (m, x, y, z, h) => { m.rod([x, y, z], [x - 0.5, y * 1.12, z + h], 0.22, M.steel); m.ball(x - 0.5, y * 1.12, z + h, 0.38, M.lightB); };
+  // Android: baland, ingichka bel, keng yelka, uzun miltiq, ikki antenna
+  DEF.rifle = (kind, walk, aim, dead, pose) => {
+    if (pose >= 22) return DEF.soldier(kind, walk, aim, dead, pose);   // o'rnashish (qalqon) kadrlari eski modeldan
+    const m = new Bot(28, 20, 30), k = aim ? -0.5 : 0;
+    walkFeet(m, kind, walk, 0.95, 11.2, 1.35, G, M.steel); m.up = hop(kind, walk);
+    m.plate(0, 0, 11.2, 1.2, 1.9, 0.9, M.dark); m.plate(0.9, 0, 10.7, 0.6, 0.8, 1, M.teamB, 2);
+    m.plate(k, 0, 12.8, 0.9, 1.1, 1.3, M.dark, 2.6); for (const z of [12.1, 13]) m.box(k + 0.5, k + 1.1, -0.8, 0.8, z, z + 0.4, M.steel);
+    chest(m, k, 13.6, 18, 1.5, 3, 1.55, G, M.steel); m.plate(k - 1.9, 0, 15.8, 0.9, 1.6, 1.9, M.dark, 2.4); m.box(k - 2.9, k - 2.6, -0.5, 0.5, 14.8, 17, M.lightB);
+    helm(m, k + 0.3, 20.2, 1.5, M.lightB); for (const s of [1, -1]) antenna(m, k - 0.3, s * 1.5, 20.6, 2.8);
+    for (const s of [1, -1]) {
+      const sho = [k, s * 3.7, 17], el = dead ? [0.3, s * 4.6, 13.5] : [k + 0.9, s * 4.2, 14.2], hand = dead ? [1, s * 5, 10.5] : s > 0 ? [k + 2.8, 1.7, 13.6] : [k + 4.8, -0.6, 13.8];
+      arm(m, sho, el, hand, 0.95); pauldron(m, k, sho[1] + s * 0.25, 17.3, 1.45, 1.15, 1.6, s);
+    }
+    if (dead) return m;
+    const y = 0.5, z = 14.2, X = k; m.box(X + 0.2, X + 6.6, y - 0.55, y + 0.55, z - 0.7, z + 0.8, M.dark); m.box(X + 6.4, X + 11.6, y - 0.3, y + 0.3, z - 0.2, z + 0.4, M.steel); m.box(X + 2.6, X + 4, y - 0.35, y + 0.35, z - 2.2, z - 0.6, M.steel); m.box(X + 2, X + 4.6, y - 0.3, y + 0.3, z + 0.8, z + 1.5, M.steel); m.box(X + 4.4, X + 4.9, y - 0.3, y + 0.3, z + 0.9, z + 1.4, M.lightB);
+    if (aim) gunFire(m, X + 11.6, y, z, 0.6);
+    return m;
+  };
+  // Kentavr-raketa: og'ir ikki oyoqli mex, yelkasi ustida ikkita raketa bloki
+  DEF.rocket = (kind, walk, aim, dead) => {
+    const m = new Bot(30, 28, 30);
+    walkFeet(m, kind, walk, 1.4, 9.2, 2.3, G, M.steel, 1.5); m.up = hop(kind, walk);
+    m.plate(0, 0, 9.2, 1.7, 2.7, 1.2, M.dark, 2.5); m.plate(1.3, 0, 8.3, 0.8, 1.2, 1.3, M.teamB, 2);
+    m.plate(0, 0, 10.8, 1.5, 2.1, 1.1, M.dark, 2.7); chest(m, 0, 11.4, 16.6, 2.2, 4.3, 2.3, G, M.steel); m.plate(-2.6, 0, 14, 1.2, 2.8, 2.4, M.dark, 2.4);
+    helm(m, 0.9, 17.9, 1.45, M.lightB);
+    for (const s of [1, -1]) {
+      const sho = [0, s * 5.2, 14.8], el = [0.6, s * 6.1, 11.4], hand = [3, s * 5.6, aim ? 10.4 : 9.4];
+      if (dead) arm(m, sho, [0.3, s * 6.4, 10.5], [1, s * 7, 7.5], 1.25); else arm(m, sho, el, hand, 1.25);
+      pauldron(m, -0.1, s * 5.6, 15, 1.9, 1.5, 2, s);
+      if (dead) continue;
+      m.rod([-0.8, s * 4.4, 16], [-1.2, s * 4.8, 18], 0.8, M.steel);
+      m.plate(-0.6, s * 5, 20, 2.7, 1.9, 1.9, G, 2.6); m.paint(-3.6, 2.2, s * 3, s * 7, 20.9, 22.2, M.teamB);
+      m.box(1.7, 2.4, s * 3.4, s * 6.6, 18.6, 21.4, M.dark); m.tubes(2.4, s * 5, 20, 1.5, 1.3, 3, 2, 0.5, M.steel); m.tubes(2.6, s * 5, 20, 1.5, 1.3, 3, 2, 0.28, M.dark);
+      m.box(2.4, 5.4, s * 5.2, s * 6, hand[2] - 0.5, hand[2] + 0.5, M.steel);
+      if (aim) { m.ball(3.6, s * 5, 20, 1, M.fire); m.ball(3.2, s * 4.2, 19.4, 0.7, M.lightY); m.box(-5, -3.4, s * 4.4, s * 5.6, 19.4, 20.6, M.lightY); }
+    }
+    return m;
+  };
+  // Minomyot-android: ikki qo'lda og'ir uzun to'p, orqasida o'q barabani
+  DEF.grenad = (kind, walk, aim, dead) => {
+    const m = new Bot(34, 24, 30), k = aim ? -0.8 : 0;
+    walkFeet(m, kind, walk, 1.15, 10, 1.9, G, M.steel); m.up = hop(kind, walk);
+    m.plate(0, 0, 10, 1.4, 2.3, 1, M.dark); m.plate(1.1, 0, 9.5, 0.7, 1, 1.1, G, 2); m.plate(k, 0, 11.6, 1.2, 1.7, 1.1, M.dark, 2.6);
+    chest(m, k, 12.2, 17, 1.9, 3.5, 1.9, G, M.steel); m.plate(k - 2.4, 0, 14.6, 1.2, 2.2, 2.2, M.dark, 2.4); m.fill(k - 4.4, k - 2.4, -1.6, 1.6, 12.8, 16, M.olive, (x, y, z) => (x - k + 3.4) ** 2 + (z - 14.4) ** 2 <= 2);
+    helm(m, k + 0.4, 19, 1.55, M.lightR); antenna(m, k - 1.6, -1.6, 17, 4);
+    for (const s of [1, -1]) {
+      const sho = [k, s * 4.3, 15.8], el = dead ? [0.3, s * 5.3, 12] : [k + 0.6, s * 4.9, 12.6], hand = dead ? [1, s * 5.6, 9] : s > 0 ? [k + 2.2, 2.2, 11.6] : [k + 5.6, -0.2, 12];
+      arm(m, sho, el, hand, 1.1); pauldron(m, k, sho[1] + s * 0.35, 16.1, 1.7, 1.35, 1.8, s);
+    }
+    if (dead) return m;
+    const y = 1, z = 12.4, X = k; m.box(X - 1.6, X + 4.6, y - 1.1, y + 1.1, z - 1.1, z + 1.2, M.dark); m.box(X + 0.4, X + 3.4, y - 1.2, y + 1.2, z + 1, z + 1.6, M.teamB);
+    for (const d of [-0.55, 0.55]) m.box(X + 4.4, X + 12.8, y + d - 0.35, y + d + 0.35, z - 0.45, z + 0.45, M.steel); for (const x of [6.4, 9.4, 12.2]) m.box(X + x, X + x + 0.7, y - 1.2, y + 1.2, z - 0.7, z + 0.7, M.dark);
+    m.box(X + 4.6, X + 11.6, y - 0.2, y + 0.2, z + 0.5, z + 0.8, M.lightR);
+    if (aim) gunFire(m, X + 13, y, z, 0.8);
+    return m;
+  };
+  // Gorilla-mex: juda keng yelka, yergacha yetadigan bilaklar va mushtlar, kalta oyoq
+  DEF.guard = (kind, walk, aim, dead) => {
+    const m = new Bot(30, 32, 28);
+    walkFeet(m, kind, walk, 1.5, 7.6, 2.7, G, M.steel, 1.4); m.up = hop(kind, walk);
+    m.plate(0, 0, 7.6, 1.8, 2.7, 1.3, M.dark, 2.6); m.plate(1.4, 0, 7, 1, 1.4, 1.4, M.teamB, 2);
+    m.plate(0, 0, 9.2, 1.7, 2.2, 1.2, M.dark, 2.7); chest(m, 0.3, 9.6, 16.2, 2.4, 5.6, 2.8, G, M.steel);
+    m.plate(-2.8, 0, 13.6, 1.6, 3.6, 3, G, 2.4); for (const s of [1, -1]) { m.rod([-3.6, s * 2, 15.6], [-4.2, s * 2.2, 18.8], 0.8, M.steel); m.ball(-4.3, s * 2.2, 19, 0.6, M.lightB); }
+    helm(m, 2, 16.4, 1.4, M.lightB);
+    for (const s of [1, -1]) {
+      const g = walk.p === undefined ? 0 : step(kind, walk, s > 0 ? 0.5 : 0)[0] * 0.35, el = [0.6 + g * 0.5, s * 8.4, 10], hand = dead ? [2, s * 9.4, 6] : [aim ? 4.2 : 2 + g, s * 8.2, aim ? 8.6 : 5];
+      m.limb([0, s * 5.8, 14.6], el, 1.3, 1.2, M.dark); m.joint(el, 1.3); m.limb(el, hand, 1.1, 1, M.dark); m.limb(mix(el, hand, 0.15), hand, 1.6, 2.1, G); m.limb(mix(el, hand, 0.45), mix(el, hand, 0.8), 2.15, 2.25, M.teamB);
+      m.plate(hand[0] + 0.3, hand[1], hand[2] - 0.9, 1.8, 1.7, 1.5, G, 2.2); for (const d of [-0.8, 0, 0.8]) m.box(hand[0] + 1.6, hand[0] + 2.8, hand[1] + d - 0.3, hand[1] + d + 0.3, hand[2] - 1.9, hand[2] - 0.9, M.steel);
+      pauldron(m, -0.2, s * 6.9, 15.6, 2.9, 2.5, 3.1, s);
+      if (aim && !dead) gunFire(m, hand[0] + 2.8, hand[1], hand[2] - 1.2, 0.7);
+    }
+    return m;
+  };
+  // Snayper: to'rt oyoqli past mex, uzun relsli to'p, katta ko'z
+  DEF.sniper = (kind, walk, aim) => {
+    const m = new Bot(34, 26, 24), z = aim ? 12.8 : 12.4;
+    [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([a, b]) => { const g = walk.p === undefined ? [walk * a * b * 1.2, Math.max(0, walk * a * b) * 0.8] : step(kind, walk, a * b > 0 ? 0 : 0.5); claw(m, [a * 2, b * 1.8, 7.6], Math.atan2(b * 1.15, a), 6.2, 10.4, 1.1, g[1], g[0]); });
+    m.up = hop(kind, walk);
+    m.plate(-0.4, 0, 8.4, 3.2, 2.6, 1.5, G, 2.2); m.plate(-0.4, 0, 10.6, 3.6, 2.9, 1.3, M.teamB, 2.3); m.paint(-4.4, 3.6, -0.6, 0.6, 9, 12.2, M.steel);
+    m.plate(-3.8, 0, 10.6, 1.3, 1.8, 1.4, M.dark, 2.5); antenna(m, -3.6, 1.6, 11.6, 5);
+    m.plate(1.6, 0, z, 1.8, 1.6, 1.2, G, 2.4); m.ball(3.3, 0, z + 0.2, 0.85, M.dark); m.ball(3.75, 0, z + 0.2, 0.55, M.lightR);
+    m.box(1.4, 6, -0.9, 0.9, z - 1.7, z - 0.2, M.dark); for (const y of [-0.5, 0.5]) m.box(5.8, 14.2, y - 0.28, y + 0.28, z - 1.4, z - 0.5, M.steel); m.box(6, 13.6, -0.2, 0.2, z - 1.1, z - 0.8, M.lightB); for (const x of [8, 11]) m.box(x, x + 0.6, -0.9, 0.9, z - 1.7, z - 0.2, M.dark);
+    for (const s of [1, -1]) m.plate(-1.2, s * 3, 10, 2.2, 0.7, 1.2, M.teamB, 2.3);
+    if (aim) gunFire(m, 15.2, 0, z - 0.95, 0.7);
+    return m;
+  };
+  // Shar-muhandis: katta shar g'ildirak, gumbaz bosh, ikki antenna, orqada kran qo'l
+  DEF.engineer = (kind, walk, aim) => {
+    const m = new Bot(24, 22, 26), R = 4.2;
+    m.ball(0, 0, R, R, G); m.paint(-5, 5, -5, 5, 0, 9, M.tread, (x, y) => Math.abs(y) < 1.5); m.paint(-5, 5, -1.5, 1.5, 0, 9, M.steel, (x, y, z) => (((Math.atan2(z - R, x) / TAU * 3 + (walk.p || 0) * 3) % 1) + 1) % 1 < 0.28);
+    for (const s of [1, -1]) { m.fill(-2.2, 2.2, s * 3.2, s * 4.6, R - 2.2, R + 2.2, M.teamB, (x, y, z) => x * x + (z - R) ** 2 <= 4.4); m.ball(0, s * 4.5, R, 0.8, M.lightB); }
+    m.plate(0, 0, 9, 2.2, 2.6, 1, M.dark, 2.5); m.plate(0, 0, 11, 2.2, 2.8, 1.8, G, 2.4); m.paint(-3, 3, -3, 3, 11.6, 13, M.teamB);
+    m.egg(0.2, 0, 13.4, 2.1, 2.3, 1.7, M.steel); m.ball(2, 0, 13.4, 0.9, M.dark); m.ball(2.5, 0, 13.4, 0.55, M.lightB);
+    for (const s of [1, -1]) antenna(m, -0.4, s * 1.4, 14.6, 4);
+    m.limb([-2.2, 0, 11], [-4, 0, 15.4], 0.7, 0.6, M.steel); m.joint([-4, 0, 15.4], 0.8); m.limb([-4, 0, 15.4], [-1.4, 0, 17.6], 0.55, 0.45, G); m.ball(-1.2, 0, 17.6, 0.6, M.fire);
+    for (const s of [1, -1]) { const sho = [0, s * 3.1, 11.4], el = [1.4, s * 4.4, 9.4], hand = [3.8, s * 3.4, aim ? 10 : 8.4]; arm(m, sho, el, hand, 0.95); for (const d of [-0.5, 0.5]) m.rod(hand, [hand[0] + 1.6, hand[1] + d, hand[2] - 0.2], 0.35, M.steel); if (aim) m.ball(hand[0] + 2.2, hand[1], hand[2], 0.7, M.lightB); }
+    return m;
+  };
+  // Chayon-robot: keng yassi o'rgimchak, oltita oyoq, old qurollar va kalta nurli dum
+  DEF.scorpion = (kind, walk, aim) => {
+    const m = new Bot(32, 30, 22);
+    [-3, 0, 3].forEach((x, i) => { for (const s of [1, -1]) { const odd = (i + (s > 0 ? 0 : 1)) % 2, w = walk * (odd ? 1 : -1), g = walk.p === undefined ? [w * 1.1, Math.max(0, w) * 0.7] : step(kind, walk, odd ? 0 : 0.5); claw(m, [x * 0.9, s * 2.6, 4.6], s * (Math.PI / 2 - x * 0.24), 7, 8.6, 0.95, g[1], g[0]); } });
+    m.up = hop(kind, walk);
+    m.plate(-0.4, 0, 5.2, 4.6, 3.8, 1.6, G, 2.2); m.plate(-1, 0, 7, 3.6, 3.1, 1.2, M.teamB, 2.3); m.paint(-5, 3, -0.45, 0.45, 6, 9, M.dark);
+    m.plate(4.4, 0, 5.6, 1.6, 2.1, 1.3, G, 2.1); for (const s of [1, -1]) { m.ball(5.9, s * 0.9, 6, 0.5, M.lightG); m.box(3, 8.6, s * 2.6, s * 3.6, 6.4, 7.4, M.dark); m.box(8.4, 10, s * 2.85, s * 3.35, 6.6, 7.1, M.steel); if (aim) gunFire(m, 10, s * 3.1, 6.9, 0.45); }
+    const t = [[-4.4, 0, 6.4], [-6.6, 0, 9.2], [-5.4, 0, 12]]; for (let i = 1; i < 3; i++) { m.limb(t[i - 1], t[i], 0.9, 0.75, i % 2 ? G : M.teamB); m.joint(t[i], 0.85); }
+    m.plate(-4.4, 0, 12.4, 1.4, 1, 0.9, M.steel, 2.2); m.ball(-2.9, 0, 12.3, aim ? 1.1 : 0.8, M.lightG);
+    return m;
+  };
+  FALL.add('rocket');
   V.inf = (kind, pose) => {
     const key = kind + pose + (TB.FINE || 0); if (!made.has(key)) made.set(key, (pose === 5 ? wreck(kind) : DEF[kind](kind, pose > 5 && pose < 22 ? { p: (pose - 6) / 16 } : 0, pose === 4 || pose === 25, false, pose)).m); return made.get(key);
   };

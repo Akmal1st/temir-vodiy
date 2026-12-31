@@ -282,13 +282,24 @@ module.exports = (TB) => {
       for (const s of [1, -1]) { q.rod(3, s * 2.6, 4.6, 4, s * 4.4, 1.6, 0.6, M.dark); q.cylY(4, 1.4, 1.4, s * 4.6 - 0.6, s * 4.6 + 0.6, M.tread); } q.rod(-19, 0, 7.4, -20, 0, 5, 0.5, M.dark);
       return { hull: q, rotors: [[-1.5, 0, 14.6, 1]] };   // to'rtinchi son — katta parrak
     },
-    // Dron to'dasi: uchta kichik kvadrokopter
-    drone(f) {   // f — parrak kadri (4 ta, yarim aylanish)
-      const q = kit(32, 32, 10);
-      for (const [cx, cy] of [[7, 0], [-5, 8], [-5, -8]]) {
-        for (const a of [1, -1]) for (const b of [1, -1]) { q.rod(cx, cy, 3, cx + a * 4, cy + b * 4, 3.3, 0.6, M.dark); q.cylZ(cx + a * 4, cy + b * 4, 1.1, 2.6, 4.2, M.steel); const t = 0.46 * a * b + f * Math.PI / 4, X = Math.cos(t) * 2.2, Y = Math.sin(t) * 2.2; q.rod(cx + a * 4 - X, cy + b * 4 - Y, 4.7, cx + a * 4 + X, cy + b * 4 + Y, 4.7, 0.4, M.dark); }
-        q.box(cx - 2.6, cx + 2.6, cy - 1.7, cy + 1.7, 2, 4.6, G); q.box(cx - 1.5, cx + 0.5, cy - 1, cy + 1, 4.6, 5.4, M.teamB); q.box(cx + 2.4, cx + 3, cy - 1.2, cy + 1.2, 2, 4.2, M.dark); q.cylX(cx + 3, cx + 3.4, cy, 3.1, 0.6, M.lightB); for (const s of [1, -1]) q.cylX(cx + 1, cx + 4, cy + s * 0.9, 1.6, 0.35, M.steel); q.box(cx - 1.5, cx + 2, cy - 1, cy + 1, 1, 2, G);
+    // Bitta yirik kvadrokopter (stil/drone_sprite namunasi): qutisimon gavda, oldida ikki linzali kamera, ustida antenna diski, ostida batareya
+    drone(f) {
+      const q = kit(52, 52, 22), arm = [[9, 10], [9, -10], [-9, 10], [-9, -10]];
+      for (const [x, y] of arm) {
+        q.rod(Math.sign(x) * 4, Math.sign(y) * 2.5, 6, x, y, 6.2, 1.15, M.tread); q.cylZ(x, y, 2.7, 4.6, 8, G); q.cylZ(x, y, 2.9, 5.6, 6.4, M.teamB); q.cylZ(x, y, 1.6, 8, 8.8, M.steel); q.cylZ(x, y, 0.9, 3.6, 4.6, M.dark);
+        const t = 0.6 * Math.sign(x * y) + f * Math.PI / 4 * Math.sign(x * y), c = Math.cos(t), s = Math.sin(t);
+        q.fill(x - 7, x + 7, y - 7, y + 7, 8.8, 9.4, M.steel, (X, Y) => { const u = (X - x) * c + (Y - y) * s, v = -(X - x) * s + (Y - y) * c; return Math.abs(u) <= 6.6 && Math.abs(v) <= 1.25 - Math.abs(u) * 0.1; });
+        q.cylZ(x, y, 0.8, 8.8, 9.8, M.dark);
       }
+      q.fill(-8, 8, -4, 4, 4, 8, G, (x, y, z) => Math.abs(y) <= 4 - Math.max(0, z - 6.5) * 0.7 && x <= 8 - Math.max(0, z - 6) * 0.8);      // gavda
+      q.fill(-6.5, 3.5, -3, 3, 8, 10, G, (x, y, z) => x <= 3.5 - (z - 8) * 1.4 && Math.abs(y) <= 3 - (z - 8) * 0.4); q.box(-5, 0.5, -2, 2, 10, 10.6, M.teamB);   // ustki qopqoq
+      q.box(-8, 8, -4.3, -3.6, 5.4, 6.4, M.teamB); q.box(-8, 8, 3.6, 4.3, 5.4, 6.4, M.teamB);                                              // yon chiziq
+      q.box(2.5, 5.5, -2.2, 2.2, 8, 8.6, M.dark);
+      q.box(7, 10.4, -2.8, 2.8, 2.2, 5, M.dark); for (const y of [-1.35, 1.35]) { q.cylX(10.4, 11.2, y, 3.6, 1.15, M.steel); q.cylX(11.2, 11.6, y, 3.6, 0.75, M.lightB); }   // kamera
+      q.box(-5.5, 4, -3, 3, 1.4, 4, M.tread); q.box(-3.8, -2.6, -3.2, 3.2, 1.2, 4.2, M.dark); q.box(1, 2.2, -3.2, 3.2, 1.2, 4.2, M.dark);   // batareya va kamarlar
+      q.box(-8.6, -8, -1.6, 1.6, 5.2, 6.4, M.lightR);
+      q.cylZ(-6, -1.6, 0.75, 9, 15, M.steel); q.cylZ(-6, -1.6, 2.1, 15, 16.4, M.dark); q.cylZ(-6, -1.6, 1.2, 16.4, 17, M.steel);              // disk antenna
+      for (const s of [1, -1]) { q.rod(-3, s * 3, 4, -4, s * 5, 0.4, 0.75, G); q.rod(4, s * 3, 4, 5, s * 5, 0.4, 0.75, G); q.box(-5.5, 6.5, s * 5 - 0.6, s * 5 + 0.6, 0, 0.9, M.dark); }   // qo'nish chang'isi
       return { hull: q };
     },
     // Qiruvchi: qirrali uchuvchisiz samolyot, kabina o'rnida sensor
@@ -353,7 +364,6 @@ module.exports = (TB) => {
     harvester(q) { q.rungs(4.9, 8.4, 6.5, 13).grille(15, 5, 7, 8.6); for (const s of [1, -1]) { q.rod(9, s * 8.8, 8, 17, s * 9.6, 3.4, 0.8, M.steel); q.rod(9, s * 8.8, 8, 13, s * 9.2, 5.7, 1.1, M.dark); } q.cylZ(9, 4, 0.9, 13.5, 15, M.lightB); q.box(6.4, 8.8, -1.6, 1.6, 13.5, 14.6, M.steel); for (const x of [-12, -5.4, 1]) q.sbox(x, x + 3, 9, 9.4, 10, 11, M.dark); q.cylX(-16.4, -14, -5, 9, 0.8, M.rust); q.hose(M.dark, 0.5, [5.4, 6, 12], [5.6, 8.6, 9], [10, 9, 7]); for (let y = -8; y < 9; y += 2) q.box(18.4, 19.8, y, y + 0.8, 1.8, 2.8, M.steel); },
     mcv(q) { q.grille(19.2, 4, 5.4, 7.4).rungs(8.4, 7.4, 5, 12); for (const x of [-15, -6.5]) q.sbox(x, x + 3, 7.6, 8.1, 9.8, 11.2, M.dark); for (const x of [-17, 5]) { q.sbox(x, x + 1.6, 7.6, 9.4, 3.6, 5, M.gold); q.sbox(x + 0.3, x + 1.3, 8.6, 9.4, 1, 4, M.steel); } q.box(-9, -5, 2.8, 6.4, 12.4, 14, M.steel); q.cylZ(-7, 4.6, 1.3, 14, 14.4, M.dark); q.box(-4, 1, -6, -3, 12.4, 13.6, G); q.hatch(15, -2, 12, 1.4); q.hose(M.dark, 0.35, [8, 0, 13], [10, 0, 10.4]); for (let x = -17; x < 7; x += 2.2) q.sbox(x, x + 0.5, 7.6, 8, 6.4, 7, M.steel); },
     heli(q) { for (const s of [1, -1]) { q.sbox(-26, -25.4, 0, 0.4, 15.6, 16.4, M.lightR); q.box(-1, 0, s * 11.4 - 0.4, s * 11.4 + 0.4, 7, 7.8, s > 0 ? M.lightG : M.lightR); q.bolts(-6, 8, 3.5, 6, 2).bolts(-20, -10, 1.3, 8.4, 2); q.box(-7, -4, s * 3.6 - 0.3, s * 3.6 + 0.3, 6, 8, M.dark); } q.antenna(-14, 0, 10, 5); },
-    drone(q) { for (const [x, y] of [[7, 0], [-5, 8], [-5, -8]]) { q.box(x - 2.8, x - 2.4, y - 0.8, y + 0.8, 2.6, 4, M.dark); for (const s of [1, -1]) { q.box(x - 1.6, x + 1.6, y + s * 1.7 - 0.25, y + s * 1.7 + 0.25, 3, 3.6, M.steel); q.box(x + 3.6, x + 4.4, y + s * 4 - 0.4, y + s * 4 + 0.4, 2, 2.6, M.lightR); } q.box(x + 0.8, x + 2, y - 0.5, y + 0.5, 4.6, 5.2, M.dark); q.antenna(x - 2, y + 1, 4.6, 4); } },
     jet(q) { q.paint(-9.4, -9, -11, 11, 2.5, 3.6, M.steel); for (const s of [1, -1]) { q.box(-4, 1, s * 4.6 - 0.2, s * 4.6 + 0.2, 3.5, 3.7, M.dark); q.box(-7.4, -6.4, s * 11.6 - 0.6, s * 11.6 + 0.6, 3, 4, s > 0 ? M.lightG : M.lightR); q.box(4, 4.6, s * 3.4 - 0.8, s * 3.4 + 0.8, 2.2, 4.4, M.steel); q.sbox(-4, -2.6, 6.3, 7.8, 1.2, 1.9, M.steel); for (const x of [-7, -4, -1, 2]) q.box(x, x + 0.5, s * 6 - 0.3, s * 6 + 0.3, 3.5, 3.8, M.steel); } q.cylX(16, 20, 0, 3.2, 0.35, M.steel); q.box(-8, -6, -0.5, 0.5, 6, 6.8, M.steel); q.peri(0.8, 0, 6); },
     bomber(q) { q.cylZ(-3.5, 0, 1.6, 9, 10.2, M.dark); for (const y of [-0.6, 0.6]) q.cylX(-3, 0.4, y, 9.8, 0.35, M.steel); for (const s of [1, -1]) { for (const y of [5, 11, 17]) q.box(-6.8, -5.6, s * y - 1.8, s * y + 1.8, 5.5, 5.8, M.steel); q.box(0, 1, s * 22 - 0.5, s * 22 + 0.5, 4.4, 5.6, s > 0 ? M.lightG : M.lightR); for (let x = -8; x < 12; x += 2.6) q.box(x, x + 1.2, s * 3.6 - 0.3, s * 3.6 + 0.3, 5.4, 6.4, M.glass); for (const y of [8, 14]) { q.cylX(-1, 0, s * y, 3.6, 2, M.steel); q.box(5.6, 6.4, s * y - 0.4, s * y + 0.4, 1.8, 5.4, M.dark); } } q.box(6, 9, -0.9, 0.9, 8.6, 9.4, M.steel); q.hose(M.steel, 0.3, [18, -2.4, 6], [22, -2.4, 6]); },
     gunboat(q, t) { q.rails(14, 4.8, 4.6).crate(-12, 0, 6.5, 1.4, 2, 1).hatch(-9.4, 0, 9, 1); for (const s of [1, -1]) { q.cylX(-8, -4, s * 4.6, 5.6, 0.9, M.white); for (const x of [-7, -4, -1]) q.box(x, x + 1.2, s * 4 - 0.3, s * 4 + 0.3, 6.6, 7.8, M.glass); } q.cylZ(12, 0, 0.8, 4.6, 5.6, M.dark); t.peri(0, 1.4, 3.4).bolts(-2, 1.4, 2.3, 1.3); },
@@ -386,7 +396,6 @@ module.exports = (TB) => {
     harvester(q) { q.dye(-15, 5, -9.6, 9.6, 6.5, 13, (x) => (x > -8 && x < -1.6)); q.sfacet(7, 13.4, 7, 8.8, 7.4, 11, G, 2.3); q.dye(6, 16, -9, 9, 7, 14, (x, y, z) => y > 4.6 || z > 12.4); q.eyes(14.6, 2, 5.4, 8.4); },
     mcv(q) { q.dye(-9, -1, -8, 8, 6, 13, (x, y) => y > 3.4); q.dye(-18, -15, -8, 8, 6, 13); q.sfacet(10, 17, 6.8, 8.2, 6, 9, G, 2.3); q.dye(9, 21, -9, 9, 6, 13, (x, y, z) => y > 4.2 || z > 11.4 && x < 13); q.eyes(18.6, 1.6, 5, 7.6); },
     heli(q) { q.dye(-8, 5, -5, 5, 4.6, 9, (x, y) => y > 2.4 && x > -6.4 && x < -1); q.dye(-28, -20, -1, 1, 10, 17); q.dye(-3.6, 3, -12, 12, 6, 8, (x, y) => y > 6); q.dye(-7, 0, -6, 6, 10.6, 13, (x, y) => y > 2.6); q.dye(5, 13, -4, 4, 4, 7.4, (x, y) => y > 1.4); },
-    drone(q) { q.dye(-20, 20, -20, 20, 2.6, 5, (x) => { const u = x > 2 ? x - 7 : x + 5; return u > -1.6 && u < 1.2; }); },
     jet(q) { q.dye(-12, 6, -14, 14, 2, 4, (x, y) => y > 5.4 && y < 11.6 && x < 7 - y * 0.5); q.dye(-15, -8, -7, 7, 5, 9); q.fill(9, 12, -1, 1, 3.6, 4.8, M.lightB, (x, y, z) => q.m && Math.abs(y) < 0.9 && z < 4.6 - (x - 9) * 0.2); },
     bomber(q) { q.dye(-7, 7, -18, 18, 4, 6, (x, y) => y > 9.6 && y < 17.5); q.dye(-20, -14, -10, 10, 4.5, 11, (x, y) => y > 4); q.dye(6, 10.5, -4, 4, 2, 9); q.eyes(17.4, 0.8, 1.8, 5.6); },
     gunboat(q, t) { q.dye(-10, 5, -5, 5, 7.6, 10); q.dye(-10, -4, -5, 5, 5, 10); q.dye(-10, 1, -8, 8, 2, 5); q.eyes(3.4, 1, 2.6, 5.8); t.dye(-3, 3, -3, 3, 2.4, 4, (x, y) => y > 0.8); },

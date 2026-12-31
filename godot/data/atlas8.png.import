@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://o2ktmtu3ee5d"
+path="res://.godot/imported/atlas8.png-89deaec1535025b6b0716d8d722d367d.image"
+
+[deps]
+
+source_file="res://data/atlas8.png"
+dest_files=["res://.godot/imported/atlas8.png-89deaec1535025b6b0716d8d722d367d.image"]
+
+[params]
+

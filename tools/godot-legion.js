@@ -46,7 +46,7 @@ module.exports = (TB, CARS, NEWB, BOTS) => {
     if (TB.FINE === 2) { for (const s of [1, -1]) { m.cable([-1.6, s * 1.6, 14.4], [0.4, s * 1.9, 15.4], [1.6, s * 1.3, 15]); for (const e of [-1, 0, 1]) m.bolt(2.2, s * 1.6, 10 + e * 0.1 + 0.9 * (e + 1), 0.14); } for (let i = -3; i <= 3; i++) m.box(1.3 - Math.abs(i) * 0.12, 2 - Math.abs(i) * 0.12, i * 0.55 - 0.18, i * 0.55 + 0.18, 9.1, 10, M.gold); }
     return m;
   };
-  RD.rifle_l = RD.grenad = raider;
+  RD.rifle_l = raider;
   // Zanjirli raketachi: past zanjir ustida minorasimon gavda, ikki yelkasida katta raketa qutisi
   RD.rocket_l = (kind, walk, aim) => {
     const m = new Bot(28, 28, 24), f = walk.p === undefined ? 0 : walk.p * 4.8;
@@ -528,7 +528,7 @@ module.exports = (TB, CARS, NEWB, BOTS) => {
     return { body: m, h: straight ? 16 : 26 };
   };
   // Jangovar robot: tekis qirrali plitalar. Tor bel, V simon ko'krak, qavat-qavat yelka, bilagida uch stvolli pulemyot, chap yelkasida raketa bloki
-  RD.rifle_l = RD.grenad = (kind, walk, aim, dead, pose) => {
+  RD.rifle_l = (kind, walk, aim, dead, pose) => {
     const dig = DIG(pose), m = new Bot(30, 28, 30), F = TB.FINE === 2, gr = kind === 'grenad';
     // qiya quti: p dan q gacha, ko'ndalangi a (x) va b (y), burchagi kesik
     const beam = (p, q, a, b, a1, b1, mat, e = 1.7) => { const X = Math.max(a, a1), Y = Math.max(b, b1), z0 = Math.min(p[2], q[2]), z1 = Math.max(p[2], q[2]); return m.fill(Math.min(p[0], q[0]) - X, Math.max(p[0], q[0]) + X, Math.min(p[1], q[1]) - Y, Math.max(p[1], q[1]) + Y, z0, z1, mat, (x, y, z) => { const t = (z - p[2]) / (q[2] - p[2]), u = Math.abs(x - p[0] - (q[0] - p[0]) * t) / (a + (a1 - a) * t), v = Math.abs(y - p[1] - (q[1] - p[1]) * t) / (b + (b1 - b) * t); return u <= 1 && v <= 1 && u + v <= e; }); };

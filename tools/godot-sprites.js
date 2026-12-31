@@ -272,6 +272,7 @@ function list(ctx) {
     const tilts = CARS3.LEAN[kind], spin = kind === 'drone' ? 4 : 1; if (tilts) Object.assign(models[kind], { tilts, spin }); if (CARS3.JETS[kind]) models[kind].jets = CARS3.JETS[kind]; if (CARS3.WAKE[kind]) models[kind].wake = CARS3.WAKE[kind];
     for (const [fly, lift] of d.plane ? [[1, TB.alt(d)], [0, 3]] : [[1, TB.alt(d)]]) for (let q = 0; q < QN; q++) {
       const a = q / QN * TAU, o = { car: 1, leg: legion(kind), off: hue(kind), mud: land ? 1 : d.naval ? 0 : 0.35 };
+      if (kind === 'drone') { o.scale = 1.55; o.mud = 0; }
       if (tilts) for (let i = 0; i < (fly ? tilts.length : 1); i++) for (let s = 0; s < (fly ? spin : 1); s++) {   // kadr = og'ish * spin + parrak
         const id = `${kind}|${s}|${i}`, make = () => leans.get(id) || (leans.size > 40 && leans.delete(leans.keys().next().value), leans.set(id, CARS3.lean(CARS3.get(kind, s).hull, tilts[i], d.naval)), leans.get(id)), D = drops.has(id) ? drops.get(id) : (drops.set(id, make()[1]), drops.get(id)); put(`u|${kind}|0|${q}|${i * spin + s}|0|${fly}`, () => make()[0], a, { ...o, lift: lift - D, z0: D });
       }
