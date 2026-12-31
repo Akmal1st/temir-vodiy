@@ -92,6 +92,9 @@ var _decals := Node2D.new()          # yerda yotadigan narsalar: ruda, vayrona, 
 var _still_shadows := Node2D.new()   # daraxt va qoyalarniki: faqat ro'yxati o'zgarganda chiziladi
 var _objects := Node2D.new()
 var _upper := Node2D.new()           # havodagilar
+const Weather := preload("res://scripts/weather.gd")
+var _weather := Weather.new()          # qor, barg, qum (faqat ko'rinish)
+var _was_clk := 0.0
 var _clouds := Sprite2D.new()         # yer va obyektlar ustidan suzib o'tadigan bulut soyasi (faqat ko'rinish)
 const CLOUD_PX := 5.0                 # bulut rasmining bir pikseli ekranda
 const CLOUD_WIND := Vector2(11, 4)    # ekran pikseli / soniya
@@ -106,7 +109,7 @@ var _over := Node2D.new()
 ## Qatlamlar pastdan yuqoriga. Balandligi bor va yerda turgan har narsa `_objects` da, chuqurlik (x + y) tartibida bo'lsin:
 ## aks holda orqadagisi oldindagining ustiga chiqib qoladi
 func _init() -> void:
-	for n: Node2D in [terrain, _bridges, _marks, _sh_group, _decals, _objects, _upper, _clouds, _glow, _fx, _fog, _over]: add_child(n)
+	for n: Node2D in [terrain, _bridges, _marks, _sh_group, _decals, _objects, _upper, _clouds, _weather, _glow, _fx, _fog, _over]: add_child(n)
 	_sh_group.add_child(_still_shadows)
 	_sh_group.add_child(_shadows)
 	_marks.material = DB.team_mat
@@ -162,6 +165,7 @@ func start(sim: Sim) -> void:
 	look = Look.of(S.theme)
 	_sh_group.self_modulate = look.shadow
 	Sprites.set_theme(S.theme)
+	_weather.set_theme(S.theme)
 	(_shadows.material as ShaderMaterial).set_shader_parameter("pages", Sprites.shades)
 	DB.team_mat.set_shader_parameter("night", look.night)
 	DB.team_mat.set_shader_parameter("dim", look.dim)
@@ -373,6 +377,9 @@ func refresh(p_view: Rect2, p_alpha: float) -> void:
 	alpha = p_alpha
 	clk = S.time + _time_lag()
 	_drift_clouds()
+	# past sifatda yo'q, o'rtada va kadrlar kechikkanda kamroq
+	_weather.follow(view, 0.0 if quality == 0 else (1.0 if quality == 2 else 0.5) * (1.0 - 0.3 * ease_), clk != _was_clk)
+	_was_clk = clk
 	var big := view.grow_individual(150, 180, 150, 140)   # yonlari keng: ekrandan tashqaridagi obyektning uzun soyasi ham kiradi
 	_air.clear()
 	_yard.clear()
@@ -750,7 +757,7 @@ func _update_fog() -> void:
 			if not first and vis.slice(p, q) == _fog_vis.slice(p, q) and expl.slice(p, q) == _fog_exp.slice(p, q): continue
 			var o := ((y + 2) * fw + 2 + x0) * 2 + 1
 			for i in range(p, q):
-				_fog_d[o] = 0 if vis[i] or S.terrain[i] == 5 else 120 if expl[i] else 255
+				_fog_d[o] = 0 if vis[i] or expl[i] or S.terrain[i] == 5 else 255   # bir ochilgan joy yorug' qoladi; raqib baribir faqat ko'rinishda
 				o += 2
 	if not first and vis == _fog_vis and expl == _fog_exp: return
 	_fog_vis = vis.duplicate()

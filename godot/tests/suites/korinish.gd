@@ -2,6 +2,7 @@ extends "res://tests/suite.gd"
 ## Atlas, kadrlar, ovoz, ikonka va shrift to'liqligi; silliq harakat, tuman va radar hisobi (oynasiz)
 
 const TESTS := {
+	obhavo = KERAK,
 	devor = KERAK,
 	spritelar = KERAK,
 	fraksiyalar = KERAK,
@@ -169,6 +170,17 @@ func kadrlar() -> void:
 	S.close()
 
 ## Kun vaqti va fasl: ranglar to'liq, sprite'lar bor, simulyatsiyaga ta'sir qilmaydi
+func obhavo() -> void:
+	var w: GPUParticles2D = load("res://scripts/weather.gd").new()
+	for t: String in Look.ALL:
+		w.set_theme(t)
+		w.follow(Rect2(0, 0, 800, 600), 1.0, true)
+		ok(w.visible == (t in ["qish", "kuz", "chol"]), "ob-havo faqat fasl mavzularida: " + t)
+	w.set_theme("qish")
+	w.follow(Rect2(0, 0, 800, 600), 0.0, true)
+	ok(not w.visible, "past sifatda zarracha yo'q")
+	w.free()
+
 func mavzular() -> void:
 	ok(Look.NAMES.keys() == Look.ALL.keys(), "mavzu nomlari")
 	for id: String in Look.ALL:
@@ -415,7 +427,7 @@ func tuman_ruda() -> void:
 		rim[view._fog_rim[i]] = true
 		var c := view._fog_rim[i + 1] / 2
 		var src := (c / (S.W + 4) - 2) * S.W + c % (S.W + 4) - 2
-		if S.terrain[src] == 5 or view._fog_d[view._fog_rim[i]] != (0 if S.vis[0][src] else 120 if S.explored[src] else 255): bad_fog += 1
+		if S.terrain[src] == 5 or view._fog_d[view._fog_rim[i]] != (0 if S.vis[0][src] or S.explored[src] else 255): bad_fog += 1
 	ok(rim.size() > 0, "xarita cheti kataklari topilmadi")
 	for i in S.W * S.H:
 		var o := ((i / S.W + 2) * (S.W + 4) + 2 + i % S.W) * 2 + 1
@@ -423,7 +435,7 @@ func tuman_ruda() -> void:
 			if S.terrain[i] != 5: bad_fog += 1
 			continue
 		var v := view._fog_d[o]
-		if v != (0 if S.vis[0][i] or S.terrain[i] == 5 else 120 if S.explored[i] else 255): bad_fog += 1
+		if v != (0 if S.vis[0][i] or S.explored[i] or S.terrain[i] == 5 else 255): bad_fog += 1
 	ok(bad_fog == 0, "tumanda %d noto'g'ri katak" % bad_fog)
 	# ruda: ro'yxat to'liq va saralangan (keyin paydo bo'lgan katak ham), ekrandagilari to'g'ri tanlangan
 	S.ore_seen[S.W * 40 + 60] = true

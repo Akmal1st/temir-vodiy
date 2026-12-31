@@ -33,6 +33,8 @@ var land := 0
 var lop := false                   # nosimmetrik
 var wild := false                  # tizma va namlik
 var rift := false                  # to'g'ri jarlar o'rniga yer yoriqlari
+var tidy := false                  # mayda ko'lmaklar yo'q (gen 43-45)
+const PUDDLE := 30                 # shundan kichik suv (muz) havzasi — ko'lmak; baza ko'li kattaroq
 var dense := false                 # kichik xarita (gen 3): tekis joylar torroq, tepalik ko'proq
 
 func _init(seed_: int, size_: int, relief := true, gen := 3, slots_ := 2) -> void:
@@ -40,6 +42,7 @@ func _init(seed_: int, size_: int, relief := true, gen := 3, slots_ := 2) -> voi
 	lop = gen > 10 and gen < 100
 	wild = gen > 20 and gen < 30
 	rift = gen > 30 and gen < 100
+	tidy = gen > 40 and gen < 100
 	if lop: gen %= 10
 	dense = gen >= 3 and size_ < 64
 	land = maxi(0, gen - 3)
@@ -364,6 +367,7 @@ func _shape(relief: bool, fields: Array[Array]) -> void:
 		for y in range(-3, 4):
 			for x in range(-4, 5):
 				if absi(x) + absi(y) <= 5: _set_t((lake.y + y) * W + lake.x + x, WATER)
+	if tidy: _drain()
 	var beach := PackedInt32Array()
 	for i in N:
 		if terrain[i] != GRASS: continue
@@ -372,6 +376,31 @@ func _shape(relief: bool, fields: Array[Array]) -> void:
 		for yy in range(maxi(0, y - 1), mini(H, y + 2)):
 			for xx in range(maxi(0, x - 1), mini(W, x + 2)): if terrain[yy * W + xx] == WATER: beach.append(i)
 	for i in beach: terrain[i] = SAND
+
+## Mayda ko'lmaklar quritiladi (foydalanuvchi qarori): PUDDLE dan kichik suv yoki muz bo'lagi o'tga aylanadi, balandligi o'zgarmaydi
+func _drain() -> void:
+	var seen := PackedByteArray()
+	seen.resize(N)
+	for i in N:
+		if seen[i] or not (terrain[i] == WATER or ice[i]): continue
+		var part := PackedInt32Array([i])
+		seen[i] = 1
+		var k := 0
+		while k < part.size():
+			var c := part[k]
+			k += 1
+			for d in NB4:
+				var x := c % W + d.x
+				var y := c / W + d.y
+				if x < 0 or y < 0 or x >= W or y >= H: continue
+				var j := y * W + x
+				if seen[j] or not (terrain[j] == WATER or ice[j]): continue
+				seen[j] = 1
+				part.append(j)
+		if part.size() >= PUDDLE: continue
+		for c in part:
+			ice[c] = 0
+			if terrain[c] == WATER: terrain[c] = GRASS
 
 ## Tog' tizmalari: bo'sh joylardan (baza, kon va suvdan tashqarida) o'tadigan uzun egri chiziqlar, eni 2 blok, ba'zi joyi 3 (cho'qqi uchun).
 ## Yo'li shovqin arzon ko'rsatgan bloklardan qidiriladi, shuning uchun egri chiqadi. Uzun tizma dovon bilan bo'linadi.

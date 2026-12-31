@@ -7,6 +7,7 @@ const TESTS := {
 	shaharcha = KERAK,
 	nosimmetrik = KERAK,
 	yoriqlar = KERAK,
+	kolmaklar = KERAK,
 	jar_labi = KERAK,
 	qoidalar = KERAK,
 	muz = KERAK,
@@ -132,6 +133,31 @@ func _rules(last: int, first := 1) -> void:
 			ok(m.bridges.size() > 0 or size == 48 or gen > 3 or m.rift, n + "ko'prik yo'q")
 		var all: int = sum[0] + sum[1] + sum[2] + sum[4]
 		print("xarita %s: suv %d%%, tepalik %d%%, pastlik %d%%, qiyalik kataklari o'rtacha %d, eng sekin %d ms" % [kind, sum[0] * 100 / all, sum[1] * 100 / all, sum[2] * 100 / all, sum[3] / (last - first + 1), slow])
+
+## Mayda ko'lmak yo'q: har suv havzasi PUDDLE dan katta, baza ko'li joyida
+func kolmaklar() -> void:
+	for q: Array in [[43, 74, 2], [43, 96, 4], [44, 96, 4], [45, 96, 4]]:
+		for seed_ in 3:
+			var m := MapGen2.new(seed_ * 37 + 5, q[1], true, q[0], q[2])
+			var n := "ko'lmak %s/%d: " % [q, seed_]
+			ok(m.tidy and m.rift and m.land == q[0] - 43, n + "turi")
+			var done := {}
+			for at in m.N:
+				if done.has(at) or not (m.terrain[at] == U.Ter.WATER or m.ice[at]): continue
+				var part := [at]
+				done[at] = true
+				var k := 0
+				while k < part.size():
+					for d in MapGen.NB4:
+						var x: int = part[k] % m.W + d.x
+						var y: int = part[k] / m.W + d.y
+						if x < 0 or y < 0 or x >= m.W or y >= m.H: continue
+						var j := y * m.W + x
+						if not done.has(j) and (m.terrain[j] == U.Ter.WATER or m.ice[j]):
+							done[j] = true
+							part.append(j)
+					k += 1
+				ok(part.size() >= MapGen2.PUDDLE, n + "%d katakli ko'lmak" % part.size())
 
 ## Yer yoriqlari: to'g'ri quti emas, ko'priksiz, hech bir joyni o'rab qo'ymaydi
 func yoriqlar() -> void:

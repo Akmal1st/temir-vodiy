@@ -15,7 +15,7 @@ const LANDS := [["Vodiy", "Köllar, tepaliklar va örmonlar", ""],
 
 ## Xarita turi -> Sim.gen (yarim orol, 6 — faqat eski saqlashlarda)
 static func gen_of(land: int) -> int:
-	return [33, 34, 35, 17][land]
+	return [43, 44, 45, 17][land]
 
 ## Vodiy xaritasida tanlanadigan mavzular
 static func times() -> Array:
